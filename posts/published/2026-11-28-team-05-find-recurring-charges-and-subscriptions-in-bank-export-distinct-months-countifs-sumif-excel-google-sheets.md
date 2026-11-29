@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/11/how-to-find-recurring-charges-and.html
 title: How to Find Recurring Charges and Subscriptions in a Bank Export in Excel and Google Sheets
 labels: excel-formulas, small-business, expenses
 tested_in: LibreOffice Calc 24.2.7.2 (Linux): template recalculated and compared with an independent Python model, 224 workbooks and 433,598 cell comparisons, 0 mismatches, plus the edge cases listed in the post. Not tested in Excel or Google Sheets. The wildcard miscount was reproduced in LibreOffice Calc only.

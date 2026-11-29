@@ -1290,3 +1290,11 @@ Edge cases run: 12:00 AM (counts on its day), 11:59:59 PM and 11:59:59.999 PM (i
 NOT tested (so not for the post): anything in Excel or Google Sheets (including whether they show 2:29 PM for a plain MOD or FALSE for `MOD(...)=TIME(...)`; only LibreOffice was seen), typing or pasting by hand in the GUI, a real POS/Shopify/Square export file, time zones or UTC offsets, text date-times converted by the sheet (they are flagged, not converted), day-first or non-US locale settings, TRUE/FALSE in the date-time column, more than 2,000 rows or 62 days, whole-column references like B:B (the template uses rows 5 to 2004).
 
 
+
+## 2026-11-30 리서치 (researcher)
+No tasks/search-stats.md: 데이터 없음 / no Search Console data. 3-gate test only; "who ranks" notes come from one standard WebSearch per topic on 2026-11-28 (titles and the tool's summary only), a guess, not a measured ranking. Full detail, duplicate check (posts/ready 9, posts/published 279, templates/ 276, seed, every team-topics file and its dropped lines), LibreOffice 24.2.7.2 probe findings and help links (21 Microsoft HEAD 200, 21 Google GET 200; note: Google EOMONTH answer 3093543 linked in the 10-28 recurring-billing post returns 404, 3093044 works) are in tasks/team-topics-2026-11-30.md. Ranked best first:
+1. Invoiced vs collected by month and unpaid at each month end (EOMONTH, SUMIFS to date; trap: `">"&EOMONTH(end,-1)` double-counts a 12/31 3:00 PM payment, use `">="&EOMONTH(end,-1)+1`) - tidy-tabs-invoiced-vs-collected.xlsx
+2. Reconcile a check register with the bank statement (outstanding checks, deposits in transit, Difference $0.00; trap: "C " counted as not cleared, -$75.00) - tidy-tabs-bank-statement-reconciliation.xlsx
+3. Look up a SKU across several supplier tabs and see which tab (COUNTIF per tab, MATCH(1,...), INDIRECT; traps: first tab wins on a 2-tab SKU, number 1001 misses text "1001") - tidy-tabs-lookup-across-supplier-tabs.xlsx
+4. Retainer hours that roll over with a cap and a year-end reset (carry MIN(cap,unused), overage, expired, CHECK 0) - tidy-tabs-retainer-rollover-hours.xlsx
+5. Bill lessons from an attendance grid with no-shows (2D SUMPRODUCT by month; "p" counts, "P " and typos do not) - tidy-tabs-lesson-attendance-billing.xlsx

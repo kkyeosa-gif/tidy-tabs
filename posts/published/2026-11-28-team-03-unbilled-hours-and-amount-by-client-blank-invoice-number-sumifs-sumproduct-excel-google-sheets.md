@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/11/how-to-total-unbilled-hours-by-client.html
 title: How to Total Unbilled Hours by Client in Excel and Google Sheets
 labels: excel-formulas, freelancers, time-tracking
 tested_in: LibreOffice Calc 24.2.7.2 (Linux): template recalculated and compared with an independent Python model, 222 workbooks and 167,740 cell comparisons, 0 mismatches, plus the edge cases listed in the post. Not tested in Excel or Google Sheets. The SUMIFS blank-criterion result and the CHAR(160) difference were seen in LibreOffice Calc only.

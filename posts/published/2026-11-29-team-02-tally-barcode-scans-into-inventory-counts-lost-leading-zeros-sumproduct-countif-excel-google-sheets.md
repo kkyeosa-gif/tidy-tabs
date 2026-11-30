@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/11/how-to-count-barcode-scans-in-excel-and.html
 title: How to Count Barcode Scans in Excel and Google Sheets
 labels: excel-formulas, small-business, inventory
 tested_in: LibreOffice Calc 24.2.7.2 (Linux): template recalculated and compared with an independent Python model, 216 workbooks and 2,272,536 cell comparisons, 0 mismatches, plus the edge cases listed in the post. Not tested in Excel or Google Sheets, and no barcode scanner was used. The COUNTIF number-versus-text results were seen in LibreOffice Calc only.

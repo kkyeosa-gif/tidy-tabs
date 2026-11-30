@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/11/how-to-split-date-and-time-into.html
 title: How to Split a Date and Time Into Separate Columns in Excel and Google Sheets
 labels: excel-formulas, small-business, dates, sales-tracking
 tested_in: LibreOffice Calc 24.2.7.2 (Linux): template recalculated and compared with an independent Python model, 226 workbooks and 2,348,592 cell comparisons, 0 mismatches, plus the edge cases listed in the post. Not tested in Excel or Google Sheets. The 2:29 PM display of a plain MOD, the FALSE time match and the $0.00 and $69.75 date-only totals were seen in LibreOffice Calc only.

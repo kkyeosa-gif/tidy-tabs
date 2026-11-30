@@ -24742,6 +24742,901 @@ def split_date_and_time():
     wb.save(OUT / "tidy-tabs-split-date-and-time.xlsx")
 
 
+IVC_INV_LAST = 1004
+IVC_PAY_LAST = 2004
+IVC_MONTHS_LAST = 16
+IVC_NOT_ON_LIST = "Check: not on the invoice list"
+IVC_SAMPLE_INVOICES = [
+    (1001, "Cedar & Pine Realty", date(2026, 9, 8), 1200.00),
+    (1002, "Lakeside Yoga", date(2026, 9, 22), 850.00),
+    (1003, "Juniper Bakery", date(2026, 10, 6), 600.00),
+    (1004, "Main St. Gifts", date(2026, 10, 20), 1500.00),
+    (1005, "Harbor Dental", date(2026, 11, 16), 975.50),
+    (1006, "Birch Studio", date(2026, 12, 1), 2250.00),
+    (1007, "Fox Hollow Farm", date(2026, 12, 14), 320.00),
+    (1008, "Northgate Brewing", date(2027, 1, 5), 1800.00),
+]
+IVC_SAMPLE_PAYMENTS = [
+    (1001, date(2026, 10, 5), 1200.00),
+    (1002, date(2026, 10, 21), 400.00),
+    (1003, date(2026, 11, 3), 600.00),
+    (1002, date(2026, 12, 2), 450.00),
+    (1008, date(2026, 12, 20), 500.00),
+    (1007, date(2026, 12, 28), 320.00),
+    (1006, datetime(2026, 12, 31, 15, 0), 1000.00),
+    (1004, date(2027, 1, 8), 1500.00),
+]
+
+
+def _ivc_sum_head(ws, label_col, value_col):
+    for c_, t_ in ((f"{label_col}4", "Totals and checks"), (f"{value_col}4", "Value")):
+        ws[c_] = t_
+        ws[c_].fill, ws[c_].font = HEADER_FILL, HEADER_FONT
+        ws[c_].alignment = Alignment(vertical="center", wrap_text=True)
+
+
+def invoiced_vs_collected():
+    wb = Workbook()
+    mo = wb.active
+    mo.title = "Months"
+    iv = wb.create_sheet("Invoices")
+    py = wb.create_sheet("Payments")
+    il, pl, ml = IVC_INV_LAST, IVC_PAY_LAST, IVC_MONTHS_LAST
+    ia, ic, idd = (f"Invoices!${c}$5:${c}${il}" for c in "ACD")
+    pa, pb, pc, pdf = (f"Payments!${c}$5:${c}${pl}" for c in "ABCD")
+    iok, mok = "$J$5", "$H$5"
+
+    # Invoices tab
+    _settings_rows(iv, [(1, "As of", date(2026, 12, 31), US_DATE,
+                         "The date to check (yellow; no TODAY). Invoices dated after it show Not yet invoiced.")])
+    iv["A2"] = (f"Type one row per invoice (yellow A:D, rows 5 to {il}): invoice no., client, invoice date and amount. "
+                "Payments go on the Payments tab. Fictional clients of a freelance designer.")
+    iv["A2"].font = Font(italic=True)
+    _head_row(iv, 4, ["Invoice no.", "Client", "Invoice date", "Amount", "Paid by the as-of date",
+                      "Open at the as-of date", "Status"], [11, 24, 13, 12, 14, 14, 30], height=46)
+    for r in range(5, il + 1):
+        for col in "ABCD":
+            iv[f"{col}{r}"].fill = INPUT_FILL
+        iv[f"C{r}"].number_format = US_DATE
+        iv[f"D{r}"].number_format = USD
+        iv[f"E{r}"] = (f'=IF(OR(TRIM(A{r}&"")="",{iok}<>"OK"),"",'
+                       f'ROUND(SUMIFS({pc},{pa},A{r},{pb},"<"&$B$1+1),2))')
+        iv[f"F{r}"] = (f'=IF(OR(E{r}="",NOT(ISNUMBER(C{r})),NOT(ISNUMBER(D{r}))),"",'
+                       f'IF(C{r}>=$B$1+1,"",ROUND(D{r}-E{r},2)))')
+        iv[f"G{r}"] = (f'=IF(AND(TRIM(A{r}&"")="",TRIM(B{r}&"")="",C{r}="",D{r}=""),"",'
+                       f'IF({iok}<>"OK","Check: as-of date (B1)",'
+                       f'IF(TRIM(A{r}&"")="","Check: no invoice no.",'
+                       f'IF(NOT(ISNUMBER(C{r})),"Check: date blank or text",'
+                       f'IF(NOT(ISNUMBER(D{r})),"Check: amount blank or text",'
+                       f'IF(SUMPRODUCT(--($A$5:$A${il}=A{r}))>1,"Check: invoice no. listed twice",'
+                       f'IF(C{r}>=$B$1+1,"Not yet invoiced",'
+                       f'IF(F{r}<0,"Check: overpaid",IF(F{r}=0,"Paid",IF(E{r}>0,"Part paid",'
+                       f'IF(E{r}<0,"Check: payments below zero","Unpaid")))))))))))')
+        for col in "EF":
+            iv[f"{col}{r}"].number_format = USD
+        _fill_cells(iv, "EF", [r], FORMULA_FILL)
+        _fill_cells(iv, "G", [r], FORMULA_FILL, align_right=False)
+    for i, (n, cl, d, a) in enumerate(IVC_SAMPLE_INVOICES):
+        r = 5 + i
+        iv[f"A{r}"], iv[f"B{r}"], iv[f"C{r}"], iv[f"D{r}"] = n, cl, d, a
+    iv.column_dimensions["H"].width = 3
+    iv.column_dimensions["I"].width = 40
+    iv.column_dimensions["J"].width = 14
+    g = lambda f: f'=IF({iok}<>"OK","",{f})'
+    _ivc_sum_head(iv, "I", "J")
+    _summary_block(iv, "I", "J", [
+        (5, "As-of date (B1)", '=IF(NOT(ISNUMBER(B1)),"Check",IF(OR(B1<>INT(B1),B1<367),"Check","OK"))', "General"),
+        (6, "Invoiced through B1", g(f'ROUND(SUMIFS(D5:D{il},C5:C{il},"<"&B1+1),2)'), USD),
+        (7, "Paid through B1 (every payment row)", g(f'ROUND(SUMIFS({pc},{pb},"<"&B1+1),2)'), USD),
+        (8, "Open at B1, by date (J6 - J7)", g("ROUND(J6-J7,2)"), USD),
+        (9, "Sum of Open at the as-of date (F)", g(f"ROUND(SUM(F5:F{il}),2)"), USD),
+        (10, "- Paid ahead on invoices dated after B1", g(f'ROUND(SUMIFS(E5:E{il},C5:C{il},">="&B1+1),2)'), USD),
+        (11, "- Paid through B1, invoice no. not on this list",
+         g(f'ROUND(SUMIFS({pc},{pdf},"{IVC_NOT_ON_LIST}",{pb},"<"&B1+1),2)'), USD),
+        (12, "Difference (J8 - (J9 - J10 - J11))", g("ROUND(J8-(J9-J10-J11),2)"), USD),
+        (13, "Invoice rows showing Check", f'=SUMPRODUCT(--(LEFT(G5:G{il},5)="Check"))', "0"),
+        (14, f"Typed below row {il} (not read)", f"=COUNTA(A{il + 1}:G6000)", "0"),
+        (15, "Payments CHECK", "=Payments!H11", "General"),
+        (16, "CHECK", f'=IF({iok}<>"OK","Check",IF(AND(J12=0,J13=0,J14=0,J15="OK"),"OK","Check"))', "General"),
+    ])
+    iv["I17"] = "CHECK is OK when every row is clean and the open amounts tie."
+    iv["I17"].font = Font(italic=True)
+    iv.conditional_formatting.add(f"G5:G{il}", FormulaRule(formula=['LEFT($G5,5)="Check"'], fill=ALERT_FILL))
+    iv.conditional_formatting.add(f"G5:G{il}", FormulaRule(formula=['$G5="Paid"'], fill=DONE_FILL))
+    iv.conditional_formatting.add(f"G5:G{il}", FormulaRule(formula=['OR($G5="Part paid",$G5="Unpaid")'],
+                                                           fill=CHECK_ORANGE))
+    for c_ in ("J5", "J15", "J16"):
+        iv.conditional_formatting.add(c_, FormulaRule(formula=[f'${c_[0]}${c_[1:]}<>"OK"'], fill=ALERT_FILL))
+    iv.conditional_formatting.add("J12", FormulaRule(formula=['AND($J$12<>"",$J$12<>0)'], fill=ALERT_FILL))
+    iv.conditional_formatting.add("J13:J14", FormulaRule(formula=['J13>0'], fill=ALERT_FILL))
+    iv.conditional_formatting.add("J8", FormulaRule(formula=['TRUE'], fill=DONE_FILL))
+    iv.freeze_panes = "A5"
+
+    # Payments tab
+    py["A1"] = (f"Type one row per payment (yellow A:C, rows 5 to {pl}): the invoice no. it pays, the date it came in "
+                "(a time of day is fine) and the amount. Part payments are separate rows. Any order.")
+    py["A2"] = ("A refund or credit is a negative amount. Type each invoice no. the same way as on the Invoices tab: "
+                "1007 typed as text does not match the number 1007.")
+    py["A1"].font = py["A2"].font = Font(italic=True)
+    _head_row(py, 4, ["Invoice no.", "Date paid", "Amount", "Flag", "Counted in month"], [11, 20, 12, 30, 13],
+              height=32)
+    for r in range(5, pl + 1):
+        for col in "ABC":
+            py[f"{col}{r}"].fill = INPUT_FILL
+        py[f"B{r}"].number_format = US_DATETIME
+        py[f"C{r}"].number_format = USD
+        py[f"D{r}"] = (f'=IF(AND(TRIM(A{r}&"")="",B{r}="",C{r}=""),"",'
+                       f'IF(TRIM(A{r}&"")="","Check: no invoice no.",'
+                       f'IF(NOT(ISNUMBER(B{r})),"Check: date blank or text",'
+                       f'IF(NOT(ISNUMBER(C{r})),"Check: amount blank or text",'
+                       f'IF(SUMPRODUCT(--({ia}=A{r}))=0,"{IVC_NOT_ON_LIST}",'
+                       f'IF(INT(B{r})<INT(N(INDEX({ic},MATCH(A{r},{ia},0)))),"Paid before invoice date",'
+                       f'IF(C{r}<0,"Refund or credit","OK")))))))')
+        py[f"E{r}"] = f'=IF(ISNUMBER(B{r}),EOMONTH(B{r},0),"")'
+        py[f"E{r}"].number_format = US_DATE
+        _fill_cells(py, "D", [r], FORMULA_FILL, align_right=False)
+        _fill_cells(py, "E", [r], FORMULA_FILL)
+    for i, (n, d, a) in enumerate(IVC_SAMPLE_PAYMENTS):
+        r = 5 + i
+        py[f"A{r}"], py[f"B{r}"], py[f"C{r}"] = n, d, a
+    py.column_dimensions["F"].width = 3
+    py.column_dimensions["G"].width = 34
+    py.column_dimensions["H"].width = 13
+    _ivc_sum_head(py, "G", "H")
+    _summary_block(py, "G", "H", [
+        (5, "Payment rows", f"=COUNT(C5:C{pl})", "0"),
+        (6, "Payments total", f"=ROUND(SUM(C5:C{pl}),2)", USD),
+        (7, "Rows showing Check", f'=SUMPRODUCT(--(LEFT(D5:D{pl},5)="Check"))', "0"),
+        (8, "Paid before invoice date (rows)", f'=COUNTIF(D5:D{pl},"Paid before invoice date")', "0"),
+        (9, "Refund or credit (rows)", f'=COUNTIF(D5:D{pl},"Refund or credit")', "0"),
+        (10, f"Typed below row {pl} (not read)", f"=COUNTA(A{pl + 1}:E8000)", "0"),
+        (11, "CHECK", '=IF(AND(H7=0,H10=0),"OK","Check")', "General"),
+    ])
+    py.conditional_formatting.add(f"D5:D{pl}", FormulaRule(formula=['LEFT($D5,5)="Check"'], fill=ALERT_FILL))
+    py.conditional_formatting.add(f"D5:D{pl}", FormulaRule(formula=['OR($D5="Paid before invoice date",'
+                                                                    '$D5="Refund or credit")'], fill=CHECK_ORANGE))
+    py.conditional_formatting.add("H11", FormulaRule(formula=['$H$11<>"OK"'], fill=ALERT_FILL))
+    py.conditional_formatting.add("H7", FormulaRule(formula=['$H$7>0'], fill=ALERT_FILL))
+    py.conditional_formatting.add("H10", FormulaRule(formula=['$H$10>0'], fill=ALERT_FILL))
+    py.freeze_panes = "A5"
+
+    # Months tab
+    _settings_rows(mo, [(1, "First month", date(2026, 9, 1), US_DATE,
+                         "Any date in the first month (yellow). The table shows 12 month ends from there.")])
+    mo["A2"] = ("Each month runs from the 1st through the end of its last day, so a payment at 3:00 PM on 12/31 counts "
+                "in December only. Open = invoiced through the month end minus paid through the month end.")
+    mo["A2"].font = Font(italic=True)
+    _head_row(mo, 4, ["Month end", "Invoiced", "Collected", "Open at month end", "Change in open"],
+              [13, 13, 13, 14, 13], height=46)
+    for r in range(5, ml + 1):
+        mo[f"A{r}"] = f'=IF({mok}<>"OK","",EOMONTH($B$1,ROW()-5))'
+        mo[f"B{r}"] = (f'=IF(A{r}="","",ROUND(SUMIFS({idd},{ic},">="&EOMONTH(A{r},-1)+1,{ic},"<"&A{r}+1),2))')
+        mo[f"C{r}"] = (f'=IF(A{r}="","",ROUND(SUMIFS({pc},{pb},">="&EOMONTH(A{r},-1)+1,{pb},"<"&A{r}+1),2))')
+        mo[f"D{r}"] = (f'=IF(A{r}="","",ROUND(SUMIFS({idd},{ic},"<"&A{r}+1)-SUMIFS({pc},{pb},"<"&A{r}+1),2))')
+        prev = "$H$6" if r == 5 else f"D{r - 1}"
+        mo[f"E{r}"] = f'=IF(A{r}="","",ROUND(D{r}-{prev},2))'
+        mo[f"A{r}"].number_format = US_DATE
+        for col in "BCDE":
+            mo[f"{col}{r}"].number_format = USD
+        _fill_cells(mo, "ABCDE", [r], FORMULA_FILL)
+    mo.column_dimensions["F"].width = 3
+    mo.column_dimensions["G"].width = 44
+    mo.column_dimensions["H"].width = 16
+    w0, w1 = 'EOMONTH($B$1,-1)+1', f'$A${ml}+1'
+    gm = lambda f: f'=IF({mok}<>"OK","",{f})'
+    _ivc_sum_head(mo, "G", "H")
+    _summary_block(mo, "G", "H", [
+        (5, "First month (B1)", '=IF(NOT(ISNUMBER(B1)),"Check",IF(B1<367,"Check","OK"))', "General"),
+        (6, "Open before the first month", gm(f'ROUND(SUMIFS({idd},{ic},"<"&{w0})-SUMIFS({pc},{pb},"<"&{w0}),2)'), USD),
+        (7, "Invoiced, sum of the 12 months", gm(f"ROUND(SUM(B5:B{ml}),2)"), USD),
+        (8, "Invoices dated in the 12 months (one SUMIFS)",
+         gm(f'ROUND(SUMIFS({idd},{ic},">="&{w0},{ic},"<"&{w1}),2)'), USD),
+        (9, "Collected, sum of the 12 months", gm(f"ROUND(SUM(C5:C{ml}),2)"), USD),
+        (10, "Payments dated in the 12 months (one SUMIFS)",
+         gm(f'ROUND(SUMIFS({pc},{pb},">="&{w0},{pb},"<"&{w1}),2)'), USD),
+        (11, "Open at the last month end, rebuilt (H6 + H7 - H9)", gm("ROUND(H6+H7-H9,2)"), USD),
+        (12, "Invoices tab as-of date", '=IF(ISNUMBER(Invoices!B1),Invoices!B1,"")', US_DATE),
+        (13, "Open at that date, from this table",
+         f'=IF(H12="","Not one of the month ends",IF(COUNTIF(A5:A{ml},H12)=0,"Not one of the month ends",'
+         f'VLOOKUP(H12,A5:D{ml},4,0)))', USD),
+        (14, "Open at that date, Invoices tab (J8)", "=Invoices!J8", USD),
+        (15, "Invoices CHECK", "=Invoices!J16", "General"),
+        (16, "CHECK",
+         f'=IF({mok}<>"OK","Check",IF(AND(ROUND(H7-H8,2)=0,ROUND(H9-H10,2)=0,ROUND(H11-D{ml},2)=0,'
+         f'OR(H13="Not one of the month ends",ROUND(N(H13)-N(H14),2)=0),H15="OK"),"OK","Check"))', "General"),
+    ])
+    mo["G17"] = "CHECK is OK when the months add up to the lists and the Invoices tab CHECK is OK."
+    mo["G17"].font = Font(italic=True)
+    mo.conditional_formatting.add(f"D5:D{ml}", FormulaRule(formula=['TRUE'], fill=DONE_FILL))
+    for c_ in ("H5", "H15", "H16"):
+        mo.conditional_formatting.add(c_, FormulaRule(formula=[f'$H${c_[1:]}<>"OK"'], fill=ALERT_FILL))
+    mo.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Invoiced vs Collected by Month, and What Was Still Owed at Each Month End",
+        "",
+        f"1. Invoices tab, A5:D{il} (yellow): invoice no., client, invoice date and amount, one row per invoice. The sample is a fictional freelance designer's 8 invoices, 09/08/2026 to 01/05/2027.",
+        f"2. Payments tab, A5:C{pl} (yellow): one row per payment with the invoice no. it pays, the date it came in and the amount. A part payment is its own row; a time of day in the date is fine. The sample has 8 payments, 10/05/2026 to 01/08/2027, including $1,000.00 at 3:00 PM on 12/31/2026.",
+        "3. Months tab, B1: any date in the first month. A5:A16 are the 12 month ends, =EOMONTH($B$1,ROW()-5).",
+        f"4. Invoiced, B5: =ROUND(SUMIFS(Invoices!$D$5:$D${il},Invoices!$C$5:$C${il},\">=\"&EOMONTH(A5,-1)+1,Invoices!$C$5:$C${il},\"<\"&A5+1),2). Collected, C5, is the same window on the payment dates. The month starts at the 1st (>= the day after last month's end) and ends before the next day starts, so a payment with a time of day on the last day counts once, in its own month.",
+        f"5. Open at month end, D5: =ROUND(SUMIFS(Invoices!$D$5:$D${il},Invoices!$C$5:$C${il},\"<\"&A5+1)-SUMIFS(Payments!$C$5:$C${pl},Payments!$B$5:$B${pl},\"<\"&A5+1),2). Everything invoiced through the month end minus everything paid through it, so a payment that came in later never lowers an earlier month end. In the sample, 12/31/2026 shows $3,225.50 although invoice 1004 was paid in full on 01/08/2027.",
+        "6. Invoices tab, B1: the as-of date (type it; the sheet does not use TODAY). E is what was paid on each invoice by that date, F what was still open, G the Status: Paid, Part paid, Unpaid, Not yet invoiced (dated after B1), or a Check.",
+        "7. The two open amounts: J8 is the open amount by date, like the Months tab. J9 adds up F. They differ by money paid ahead on invoices dated after B1 (a deposit, J10) and by payments whose invoice no. is not on the list (J11). J12 should be $0.00.",
+        "8. Payments Flag: OK, Paid before invoice date (a deposit; the month table counts it when it came in), Refund or credit (negative amount), Check: not on the invoice list (a typo, a missing invoice, or a number typed as text), Check: no invoice no., Check: date blank or text, Check: amount blank or text. Counted in month shows the month end the payment lands in.",
+        "9. CHECK on each tab: OK when every row is clean and the totals tie to the cent. Months CHECK also compares its open amount with the Invoices tab when the Invoices as-of date is one of the 12 month ends.",
+        "10. Type invoice numbers the same way on both tabs (all numbers, or all text) and leave * ? ~ out of them. A refund or credit typed as a negative payment raises the open amount again.",
+        "11. This is a list of unpaid amounts by date. It is not a receivables figure for taxes or your books; cash vs accrual, bad debts and write-offs are not covered here.",
+        "",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    for ws_ in (mo, iv, py):
+        ws_.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-invoiced-vs-collected.xlsx")
+
+
+BSR_REG_LAST = 1004
+BSR_LIST_FIRST = 6
+BSR_LIST_LAST = 35
+
+
+def _bsr_sample_register():
+    """Fictional candle shop December register: (date, description, payment, deposit, cleared mark)."""
+    return [
+        (date(2026, 12, 1), "Etsy payout", None, 412.80, "C"),
+        (date(2026, 12, 3), "Check 1041, Prairie Wax Supply", 386.40, None, "C"),
+        (date(2026, 12, 5), "Deposit, Saturday market cash", None, 640.00, "c"),
+        (date(2026, 12, 8), "Check 1042, Glass jars and lids", 512.75, None, "C"),
+        (date(2026, 12, 10), "Debit card, shipping labels", 96.35, None, "C"),
+        (date(2026, 12, 15), "Etsy payout", None, 735.20, "C"),
+        (date(2026, 12, 18), "Check 1043, Holiday market booth fee", 145.00, None, None),
+        (date(2026, 12, 20), "Check 1044, Gift boxes and tissue", 75.00, None, "C "),
+        (date(2026, 12, 22), "Shopify payout", None, 318.60, "C"),
+        (date(2026, 12, 28), "Check 1045, Studio rent share", 650.00, None, "C"),
+        (date(2026, 12, 30), "Deposit, holiday market cash", None, 480.00, None),
+        (date(2027, 1, 2), "Check 1046, Cotton wicks", 88.20, None, None),
+    ]
+
+
+def bank_statement_reconciliation():
+    wb = Workbook()
+    reg = wb.active
+    reg.title = "Register"
+    rc = wb.create_sheet("Reconcile")
+    rl = BSR_REG_LAST
+    ra, rcol, rd, rg, rh, ri = (f"Register!${c}$5:${c}${rl}" for c in "ACDGHI")
+    upto = f'{ra},"<"&$B$2+1'
+
+    # Register tab: one line per check, card payment or deposit.
+    reg["A1"] = (f"One register line per row (yellow A:E, rows 5 to {rl}): every check, card payment and deposit "
+                 "since the opening balance on Reconcile B1. Fictional candle shop entries.")
+    reg["A2"] = ("Cleared: type C when the item appears on a bank statement, leave it blank when it does not. "
+                 "Balance runs in row order. Arithmetic only, not accounting advice.")
+    reg["A1"].font = reg["A2"].font = Font(italic=True)
+    _head_row(reg, 4, ["Date", "Description (check no.)", "Payment", "Deposit", "Cleared (type C)", "Balance",
+                       "Cleared?", "Reconcile as", "Open item #"], [12, 36, 11, 11, 10, 12, 30, 34, 8], height=46)
+    for r in range(5, rl + 1):
+        for col in "ABCDE":
+            reg[f"{col}{r}"].fill = INPUT_FILL
+        reg[f"A{r}"].number_format = US_DATE
+        reg[f"C{r}"].number_format = reg[f"D{r}"].number_format = USD
+        reg[f"E{r}"].alignment = Alignment(horizontal="center")
+        reg[f"F{r}"] = f'=IF(G{r}="","",ROUND(N(Reconcile!$B$1)+SUM(D$5:D{r})-SUM(C$5:C{r}),2))'
+        reg[f"G{r}"] = (f'=IF(AND(A{r}="",TRIM(B{r})="",C{r}="",D{r}="",TRIM(E{r})=""),"",'
+                        f'IF(NOT(ISNUMBER(A{r})),"Check: date blank or text",'
+                        f'IF(AND(C{r}="",D{r}=""),"Check: no amount",'
+                        f'IF(AND(C{r}<>"",D{r}<>""),"Check: payment and deposit on one row",'
+                        f'IF(OR(AND(C{r}<>"",NOT(ISNUMBER(C{r}))),AND(D{r}<>"",NOT(ISNUMBER(D{r})))),"Check: amount is text",'
+                        f'IF(OR(N(C{r})<0,N(D{r})<0),"Check: amount below 0",'
+                        f'IF(UPPER(TRIM(E{r}))="C","Cleared",'
+                        f'IF(TRIM(E{r})="","Not cleared","Check mark: type C or leave blank"))))))))')
+        reg[f"H{r}"] = (f'=IF(OR(Reconcile!$B$4<>"OK",G{r}="",LEFT(G{r},5)="Check"),"",'
+                        f'IF(A{r}>=Reconcile!$B$2+1,IF(G{r}="Cleared","Check: marked C, dated after the statement",'
+                        f'"After the statement (left out)"),'
+                        f'IF(G{r}="Cleared","Cleared",IF(C{r}<>"","Outstanding payment","Deposit in transit"))))')
+        reg[f"I{r}"] = f'=IF(OR(H{r}="Outstanding payment",H{r}="Deposit in transit"),MAX(I$4:I{r - 1})+1,"")'
+        reg[f"F{r}"].number_format = USD
+        reg[f"I{r}"].number_format = "0"
+        _fill_cells(reg, "FGHI", [r], FORMULA_FILL)
+        reg[f"G{r}"].alignment = reg[f"H{r}"].alignment = Alignment(horizontal="left")
+    for i, row in enumerate(_bsr_sample_register()):
+        for col, v in zip("ABCDE", row):
+            if v is not None:
+                reg[f"{col}{5 + i}"] = v
+    mark = DataValidation(type="list", formula1='"C"', allow_blank=True, errorStyle="warning",
+                          errorTitle="Cleared", error="Type C for cleared, or leave the cell blank.")
+    mark.showErrorMessage = True
+    reg.add_data_validation(mark)
+    mark.add(f"E5:E{rl}")
+    open_rule = 'OR($H5="Outstanding payment",$H5="Deposit in transit")'
+    reg.conditional_formatting.add(f"G5:H{rl}", FormulaRule(formula=['LEFT(G5,5)="Check"'], fill=ALERT_FILL))
+    reg.conditional_formatting.add(f"A5:F{rl}", FormulaRule(formula=[open_rule], fill=CHECK_ORANGE))
+    reg.conditional_formatting.add(f"A5:F{rl}", FormulaRule(formula=['$H5="After the statement (left out)"'],
+                                                         font=Font(color="808080")))
+    reg.conditional_formatting.add(f"H5:I{rl}", FormulaRule(formula=[open_rule], fill=CHECK_ORANGE))
+    reg.freeze_panes = "A5"
+
+    # Reconcile tab: settings, both sides, the Difference, hints and CHECK.
+    _settings_rows(rc, [
+        (1, "Opening balance (last reconciled)", 2500, USD, "Register balance before the first Register row (yellow)."),
+        (2, "Statement end date", date(2026, 12, 31), US_DATE, "The last day on the bank statement."),
+        (3, "Statement ending balance", 2886.10, USD, "Typed from the statement."),
+    ])
+    _summary_block(rc, "A", "B", [
+        (4, "Settings (B1:B3)", '=IF(AND(ISNUMBER(B1),ISNUMBER(B2),ISNUMBER(B3)),'
+                                'IF(AND(B2>=1,B2=INT(B2)),"OK","Check"),"Check")', "General"),
+    ])
+    _head_row(rc, 5, ["Reconciliation", "Amount", "How it is worked out", None, "#", "Date",
+                      "Not cleared, up to the end date", "Outstanding payment", "Deposit in transit"],
+              [46, 15, 44, 3, 5, 12, 34, 13, 13])
+    rc["D5"].fill = PatternFill()
+    rc["D5"].font = Font()
+    rc["D5"].alignment = Alignment()
+    ok = '$B$4<>"OK"'
+    lines = [
+        (6, "Register: opening balance", f'=IF({ok},"",B1)', USD, "Reconcile B1"),
+        (7, "Plus deposits dated on or before the end date",
+         f'=IF({ok},"",ROUND(SUMIFS({rd},{upto}),2))', USD, "Every Register deposit up to B2"),
+        (8, "Minus payments dated on or before the end date",
+         f'=IF({ok},"",ROUND(SUMIFS({rcol},{upto}),2))', USD, "Every Register payment up to B2"),
+        (9, "Register balance on the end date", f'=IF({ok},"",ROUND(B6+B7-B8,2))', USD, "B6 + B7 - B8"),
+        (11, "Statement ending balance", f'=IF({ok},"",B3)', USD, "Reconcile B3"),
+        (12, "Plus deposits in transit (not cleared)",
+         f'=IF({ok},"",ROUND(SUMIFS({rd},{rg},"Not cleared",{upto}),2))', USD, "Deposits not marked C, up to B2"),
+        (13, "Minus outstanding payments (not cleared)",
+         f'=IF({ok},"",ROUND(SUMIFS({rcol},{rg},"Not cleared",{upto}),2))', USD,
+         "Checks and payments not marked C, up to B2"),
+        (14, "Adjusted bank balance", f'=IF({ok},"",ROUND(B11+B12-B13,2))', USD, "B11 + B12 - B13"),
+        (16, "Difference (adjusted bank minus register)", f'=IF({ok},"",ROUND(B14-B9,2))', USD, "Should be $0.00"),
+        (17, "Result", f'=IF({ok},"Check settings",IF(B16=0,IF(B33+B34>0,"Balanced, but "&(B33+B34)&" Register row(s) show Check",'
+         '"OK: balanced"),"Off by "&TEXT(ABS(B16),"$#,##0.00")))',
+         "General", None),
+        (18, "Cleared balance (opening plus cleared items up to B2)",
+         f'=IF({ok},"",ROUND(B1+SUMIFS({rd},{rg},"Cleared",{upto})-SUMIFS({rcol},{rg},"Cleared",{upto}),2))', USD,
+         "Second way: what the bank should show"),
+        (19, "Statement minus cleared balance", f'=IF({ok},"",ROUND(B3-B18,2))', USD,
+         "Same as B16 when no row shows Check"),
+    ]
+    off = f'OR({ok},N(B16)=0)'
+    hints = [
+        (22, "Which side is higher",
+         f'=IF({off},"",IF(B16>0,"Bank side: a deposit or interest not in the register?",'
+         '"Register side: a fee or payment not in the register?"))', "General", None),
+        (23, "Register rows up to B2 with exactly this amount",
+         f'=IF({off},"",COUNTIFS({rcol},ABS(B16),{upto})+COUNTIFS({rd},ABS(B16),{upto}))', "0",
+         "A mark may be wrong on that row"),
+        (24, "Register rows up to B2 with half this amount",
+         f'=IF({off},"",COUNTIFS({rcol},ABS(B16)/2,{upto})+COUNTIFS({rd},ABS(B16)/2,{upto}))', "0",
+         "Typed in the wrong column?"),
+        (25, "Divisible by 9 (two digits swapped?)",
+         f'=IF({off},"",IF(MOD(ROUND(ABS(B16)*100,0),9)=0,"Yes","No"))', "General",
+         "Swapped digits always give a multiple of 9"),
+    ]
+    bold_rows = (9, 14, 16, 17)
+    for r, label, f, fmt, note in lines + hints:
+        rc[f"A{r}"], rc[f"B{r}"] = label, f
+        rc[f"B{r}"].number_format = fmt
+        rc[f"B{r}"].fill = FORMULA_FILL
+        rc[f"B{r}"].alignment = Alignment(horizontal="left" if r == 22 else "right")
+        if r in bold_rows:
+            rc[f"A{r}"].font = rc[f"B{r}"].font = Font(bold=True)
+        rc[f"C{r}"] = note
+        rc[f"C{r}"].font = Font(italic=True)
+    for r in (21, 27):
+        for col in "ABC":
+            c = rc[f"{col}{r}"]
+            c.fill, c.font = HEADER_FILL, HEADER_FONT
+            c.alignment = Alignment(vertical="center", wrap_text=True)
+        rc.row_dimensions[r].height = 24
+    rc["A21"], rc["A27"] = "If the Difference is not $0.00", "Counts and CHECK"
+    _summary_block(rc, "A", "B", [
+        (28, "Register rows filled", f'=SUMPRODUCT(--({rg}<>""))', "0"),
+        (29, "Cleared, up to the end date", f'=COUNTIF({rh},"Cleared")', "0"),
+        (30, "Outstanding payments", f'=COUNTIF({rh},"Outstanding payment")', "0"),
+        (31, "Deposits in transit", f'=COUNTIF({rh},"Deposit in transit")', "0"),
+        (32, "Dated after the end date (left out)", f'=COUNTIF({rh},"After*")', "0"),
+        (33, "Marked C but dated after the end date", f'=COUNTIF({rh},"Check*")', "0"),
+        (34, "Register rows showing Check", f'=COUNTIF({rg},"Check*")', "0"),
+        (35, "Of those, a mark other than C", f'=COUNTIF({rg},"Check mark*")', "0"),
+        (36, f"Open items not listed in E:I (more than {BSR_LIST_LAST - BSR_LIST_FIRST + 1})",
+         f"=MAX(0,COUNT({ri})-{BSR_LIST_LAST - BSR_LIST_FIRST + 1})", "0"),
+        (37, f"Typed below row {rl} on Register (not read)", f"=COUNTA(Register!A{rl + 1}:E5000)", "0"),
+        (38, "CHECK", '=IF(AND(B4="OK",B33=0,B34=0,B37=0,N(B16)=0,B16<>""),"OK","Check")', "General"),
+    ])
+    rc["B38"].font = Font(bold=True)
+
+    # E6:I35: the not-cleared items up to the end date, numbered by Register I.
+    for r in range(BSR_LIST_FIRST, BSR_LIST_LAST + 1):
+        n = r - BSR_LIST_FIRST + 1
+        m = f"MATCH(E{r},{ri},0)"
+        rc[f"E{r}"] = f'=IF({n}>COUNT({ri}),"",{n})'
+        rc[f"F{r}"] = f'=IF(E{r}="","",INDEX({ra},{m}))'
+        rc[f"G{r}"] = f'=IF(E{r}="","",INDEX(Register!$B$5:$B${rl},{m})&"")'
+        rc[f"H{r}"] = f'=IF(E{r}="","",IF(INDEX({rh},{m})="Outstanding payment",INDEX({rcol},{m}),""))'
+        rc[f"I{r}"] = f'=IF(E{r}="","",IF(INDEX({rh},{m})="Deposit in transit",INDEX({rd},{m}),""))'
+        rc[f"E{r}"].number_format = "0"
+        rc[f"F{r}"].number_format = US_DATE
+        rc[f"H{r}"].number_format = rc[f"I{r}"].number_format = USD
+        _fill_cells(rc, "EFGHI", [r], FORMULA_FILL)
+        rc[f"G{r}"].alignment = Alignment(horizontal="left")
+    tl = BSR_LIST_LAST + 1
+    rc[f"G{tl}"] = "Total of the listed items"
+    rc[f"G{tl}"].font = Font(bold=True)
+    for col in "HI":
+        rc[f"{col}{tl}"] = f"=SUM({col}{BSR_LIST_FIRST}:{col}{BSR_LIST_LAST})"
+        rc[f"{col}{tl}"].number_format = USD
+        rc[f"{col}{tl}"].fill = FORMULA_FILL
+        rc[f"{col}{tl}"].font = Font(bold=True)
+
+    rc.conditional_formatting.add("B17", FormulaRule(formula=['LEFT($B$17,8)="Balanced"'], fill=CHECK_ORANGE,
+                                                     stopIfTrue=True))
+    rc.conditional_formatting.add("B16:B17", FormulaRule(formula=['AND($B$16<>"",$B$16=0)'], fill=DONE_FILL))
+    rc.conditional_formatting.add("B16:B17", FormulaRule(formula=['OR($B$16="",$B$16<>0)'], fill=ALERT_FILL))
+    rc.conditional_formatting.add("B4", FormulaRule(formula=['$B$4<>"OK"'], fill=ALERT_FILL))
+    rc.conditional_formatting.add("B38", FormulaRule(formula=['$B$38<>"OK"'], fill=ALERT_FILL))
+    rc.conditional_formatting.add("B33:B35", FormulaRule(formula=['B33>0'], fill=ALERT_FILL))
+    rc.conditional_formatting.add("B36:B37", FormulaRule(formula=['B36>0'], fill=CHECK_ORANGE))
+    rc.conditional_formatting.add(f"E{BSR_LIST_FIRST}:I{BSR_LIST_LAST}",
+                                  FormulaRule(formula=[f'$E{BSR_LIST_FIRST}<>""'], fill=CHECK_ORANGE))
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Reconcile a Check Register With the Bank Statement",
+        "",
+        "1. Reconcile tab, B1:B3 (yellow): the opening balance (the register balance before the first Register row, from your last reconciliation), the statement end date and the statement ending balance typed from the bank statement. The sample is a fictional candle shop's December 2026: $2,500.00 opening, statement through 12/31/2026, ending balance $2,886.10.",
+        f"2. Register tab, A5:E{rl} (yellow): one line per check, card payment or deposit since the opening balance, with the date, a description (put the check number in it), the amount in Payment or Deposit (not both) and C in Cleared when the item is on a bank statement. Leave Cleared blank for items the bank has not shown yet. Balance (F) runs in row order: =ROUND(N(Reconcile!$B$1)+SUM(D$5:D5)-SUM(C$5:C5),2).",
+        "3. Cleared?, Register G5: " + reg["G5"].value + ". The core is UPPER(TRIM(E5))=\"C\": a lowercase c and a C with a space after it both count as cleared.",
+        f"4. Why the key: in LibreOffice Calc, a plain =SUMIFS(Register!C5:C{rl},Register!E5:E{rl},\"<>C\",...) treated c as cleared but counted \"C \" (C and a space) as not cleared. In the sample that made outstanding payments $220.00 instead of $145.00 and the Difference -$75.00 instead of $0.00 (check 1044, row 12).",
+        f"5. Register balance on the end date, Reconcile B9: opening balance + deposits - payments dated on or before B2. Deposits, B7: =ROUND(SUMIFS({rd},{upto}),2). \"<\"&$B$2+1 keeps an entry dated 12/31/2026 with a time of day.",
+        f"6. Outstanding payments, B13: =ROUND(SUMIFS({rcol},{rg},\"Not cleared\",{upto}),2). Deposits in transit, B12: the same on the Deposit column. Adjusted bank balance, B14: =ROUND(B11+B12-B13,2), the statement balance plus deposits in transit minus outstanding payments.",
+        "7. Difference, B16: =ROUND(B14-B9,2). It is $0.00 when the register and the statement agree. B18 works it out a second way (opening balance plus cleared items only) and B19 compares that with the statement; B19 matches B16 when no Register row shows Check. Result, B17: OK: balanced, Off by the amount, or Balanced, but some Register rows show Check (a row with a text amount or text date is left out of both sides, so the Difference can still be $0.00).",
+        "8. Items dated after the end date (check 1046 on 01/02/2027 in the sample) are left out of both sides and shown in gray. An item marked C but dated after the end date shows Check: the date or the mark is wrong.",
+        f"9. Register H says how each row is used (Cleared, Outstanding payment, Deposit in transit, After the statement); outstanding items are orange. Reconcile E{BSR_LIST_FIRST}:I{BSR_LIST_LAST} lists the first {BSR_LIST_LAST - BSR_LIST_FIRST + 1} not-cleared items with their total.",
+        "10. If the Difference is not $0.00: a bank fee, interest or a payment that is on the statement but not in the register makes the Difference that amount; add it as a Register row and mark it C. B23 counts register rows with exactly the Difference (a wrong mark), B24 rows with half of it (typed in the wrong column), B25 says if it divides by 9 (two digits swapped, see the Tidy Tabs transposed digits post).",
+        "11. CHECK (Reconcile B38) is OK when the settings are OK, the Difference is $0.00, no Register row shows Check, nothing is marked C after the end date and nothing is typed below the last row. Next month: keep the same opening balance and register, mark the new statement's items C, and change B2 and B3; or start a new copy with the new register balance as B1 and the still-open items copied over.",
+        "12. Arithmetic only, not accounting advice: the sheet does not import bank files and does not decide how to record a bank error. It does not change your bank's records.",
+        "",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    reg.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-bank-statement-reconciliation.xlsx")
+
+
+LAT_TAB_LAST = 500
+LAT_LOOKUP_LAST = 104
+LAT_SAMPLE_TABS = {
+    "Supplier A": [
+        ("WX-100", "Soy wax flakes, 10 lb", 32.50),
+        ("TIN-4", "Candle tin, 4 oz, silver", 0.85),
+        ("TIN-8", "Candle tin, 8 oz, silver", 1.10),
+        ("WICK-2", "Cotton wicks, 6 in (100)", 7.25),
+        ("DYE-RED", "Candle dye chips, red", 4.60),
+    ],
+    "Supplier B": [
+        ("JAR-8", "Amber glass jar, 8 oz", 1.45),
+        ("1001", "Kraft gift box, small", 0.62),
+        ("JAR-12", "Amber glass jar, 12 oz", 1.95),
+        ("LID-58", "Black metal lid, 58 mm", 0.35),
+        ("LBL-RND", "Round labels, 2 in (250)", 12.40),
+    ],
+    "Supplier C": [
+        ("WICK-6", "Wooden wicks, 6 in (50)", 9.75),
+        ("TIN-4", "Candle tin, 4 oz", 0.79),
+        ("FO-LAV ", "Lavender fragrance oil, 16 oz", 18.90),
+        ("CW-10", "Coconut wax blend, 10 lb", 41.00),
+        ("WARN-1", "Warning labels (500)", 8.80),
+    ],
+}
+LAT_SAMPLE_LOOKUPS = ["WX-100", "JAR-8", "WICK-6", "TIN-4", 1001, "LID-70", "jar-8", "FO-LAV"]
+
+
+def _lat_build(tab_names, tab_rows, lookups, path):
+    """Lookup across n supplier tabs. tab_names: sheet names in search order (also typed on Tabs)."""
+    from openpyxl.utils import get_column_letter as col_of
+    n = len(tab_names)
+    tl, ll = LAT_TAB_LAST, LAT_LOOKUP_LAST
+    wb = Workbook()
+    lk = wb.active
+    lk.title = "Lookup"
+    sups = []
+    for name in tab_names:
+        ws = wb.create_sheet(name)
+        header(ws, ["SKU", "Item", "Price"], [14, 34, 11])
+        for r in range(2, tl + 1):
+            for c_ in "ABC":
+                ws[f"{c_}{r}"].fill = INPUT_FILL
+            ws[f"C{r}"].number_format = USD
+        for i, (sku, item, price) in enumerate(tab_rows.get(name, []), start=2):
+            ws[f"A{i}"], ws[f"B{i}"], ws[f"C{i}"] = sku, item, price
+        ws.column_dimensions["D"].width = 3
+        ws.column_dimensions["E"].width = 60
+        ws["E1"] = (f"Paste this supplier's list as it came: SKU in A, item in B, price in C, rows 2 to {tl}. "
+                    "Fictional sample rows.")
+        ws["E1"].font = Font(italic=True)
+        ws["E1"].alignment = Alignment(wrap_text=True, vertical="top")
+        sups.append(ws)
+
+    tb = wb.create_sheet("Tabs")
+    tlast = 1 + n
+    tmax = 11  # Tabs rows the checks read (room to copy the formulas down for more tabs)
+    header(tb, ["Tab name (search order)", "Status", "SKUs on the tab", "Stored as numbers", "Stored as text",
+                "Text SKUs with extra spaces", f"Typed below row {tl} (not read)"], [36, 32, 10, 10, 10, 12, 12])
+    tb.row_dimensions[1].height = 46
+    for i, name in enumerate(tab_names, start=2):
+        rng = f'INDIRECT("\'"&A{i}&"\'!$A$2:$A${tl}")'
+        tb[f"A{i}"] = name
+        tb[f"A{i}"].fill = INPUT_FILL
+        tb[f"B{i}"] = (f'=IF(A{i}="","",IF(COUNTIF($A$2:$A${tmax},A{i})>1,"Check: listed twice",'
+                       f'IF(ISREF(INDIRECT("\'"&A{i}&"\'!A1")),"OK",'
+                       f'IF(ISNUMBER(FIND("\'",A{i})),"Check: type the apostrophe twice","Check: no tab with this name"))))')
+        tb[f"C{i}"] = f'=IF(B{i}<>"OK","",COUNTA({rng}))'
+        tb[f"D{i}"] = f'=IF(B{i}<>"OK","",SUMPRODUCT(ISNUMBER({rng})*1))'
+        tb[f"E{i}"] = f'=IF(B{i}<>"OK","",SUMPRODUCT(ISTEXT({rng})*1))'
+        tb[f"F{i}"] = f'=IF(B{i}<>"OK","",SUMPRODUCT(ISTEXT({rng})*(LEN({rng})<>LEN(TRIM({rng})))))'
+        tb[f"G{i}"] = f'=IF(B{i}<>"OK","",COUNTA(INDIRECT("\'"&A{i}&"\'!$A${tl + 1}:$C$5000")))'
+        _fill_cells(tb, "BCDEFG", [i], FORMULA_FILL)
+        tb[f"B{i}"].alignment = Alignment(horizontal="left")
+        for c_ in "CDEFG":
+            tb[f"{c_}{i}"].number_format = "0"
+    s0 = max(tmax + 2, tlast + 2)
+    tb[f"A{s0}"] = (f"Type the tab names exactly as they appear on the tabs, in the order to search (yellow A2:A{tlast}). "
+                    "A name with an apostrophe is typed with the apostrophe twice: O''Neil Supply.")
+    tb[f"A{s0}"].font = Font(italic=True)
+    _summary_block(tb, "A", "B", [
+        (s0 + 2, "Tab names to fix", f'=COUNTIF(B2:B{tmax},"Check*")', "0"),
+        (s0 + 3, "Tabs found", f'=COUNTIF(B2:B{tmax},"OK")', "0"),
+        (s0 + 4, f"Rows typed below row {tl} on the tabs", f"=SUM(G2:G{tmax})", "0"),
+        (s0 + 5, "CHECK", f'=IF(AND(B{s0 + 2}=0,B{s0 + 3}>=1,B{s0 + 4}=0),"OK","Check")', "General"),
+    ])
+    tb_check = f"Tabs!$B${s0 + 5}"
+    tb.conditional_formatting.add(f"B2:B{tmax}", FormulaRule(formula=['LEFT($B2,5)="Check"'], fill=ALERT_FILL))
+    tb.conditional_formatting.add(f"B{s0 + 5}", FormulaRule(formula=[f'$B${s0 + 5}<>"OK"'], fill=ALERT_FILL))
+
+    # Lookup columns
+    fc = [col_of(2 + k) for k in range(n)]                 # found 1/0 per tab
+    c_e, c_f, c_g, c_h, c_i = (col_of(2 + n + k) for k in range(5))
+    pc = [col_of(7 + n + k) for k in range(n)]             # price on each tab
+    c_m, c_n, c_o, c_p, c_q, c_r = (col_of(7 + 2 * n + k) for k in range(6))
+    c_lab, c_val = col_of(14 + 2 * n), col_of(15 + 2 * n)
+    f_rng = f"${fc[0]}$3:${fc[-1]}$3"
+    lk["A1"] = (f"Type or paste the SKUs to look up in A5:A{ll} (yellow). Each SKU is counted on every tab listed on the "
+                "Tabs tab; the first tab with a hit gives Item and Price. Fictional suppliers and prices.")
+    lk["A2"] = ("Lowest list price is the lowest price on the lists, not advice to switch suppliers. "
+                "Column " + c_o + " is the nested IFERROR(VLOOKUP) version: it stops at the first tab.")
+    lk["A1"].font = lk["A2"].font = Font(italic=True)
+    lk["A3"] = "Tab names:"
+    lk["A3"].font = Font(bold=True)
+    heads = (["SKU"] + ["Found on this tab (1 = yes)"] * n +
+             ["Tabs found", "First tab with the SKU", "Item (first tab)", "Price (first tab)", "On 2+ tabs"] +
+             ["Price on this tab"] * n +
+             ["Lowest list price", "Tab with the lowest price", "IFERROR chain (no INDIRECT)",
+              "Rows counted, all tabs", "Same text after TRIM, all tabs", "Status"])
+    widths = [14] + [9] * n + [7, 14, 26, 10, 10] + [10] * n + [10, 14, 12, 9, 10, 44]
+    _head_row(lk, 4, heads, widths, height=60)
+    for k in range(n):
+        for col in (fc[k], pc[k]):
+            lk[f"{col}3"] = f'=IF(Tabs!$A${2 + k}="","",Tabs!$A${2 + k})'
+            lk[f"{col}3"].font = Font(bold=True)
+            lk[f"{col}3"].alignment = Alignment(horizontal="center", wrap_text=True, vertical="center")
+    lk.row_dimensions[3].height = 30
+    ind = 'INDIRECT("\'"&{t}&"\'!${c}$2:${c}$' + str(tl) + '")'
+    for r in range(5, ll + 1):
+        a = f"$A{r}"
+        lk[f"A{r}"].fill = INPUT_FILL
+        for k in range(n):
+            t = f"{fc[k]}$3"
+            lk[f"{fc[k]}{r}"] = (f'=IF(OR({a}="",{t}=""),"",IFERROR(IF(COUNTIF({ind.format(t=t, c="A")},{a})>0,1,0),'
+                                 '"Check"))')
+            lk[f"{pc[k]}{r}"] = (f'=IF(N({fc[k]}{r})<>1,"",IFERROR(INDEX({ind.format(t=t, c="C")},'
+                                 f'MATCH({a},{ind.format(t=t, c="A")},0)),"Check"))')
+        found = f"{fc[0]}{r}:{fc[-1]}{r}"
+        prices = f"{pc[0]}{r}:{pc[-1]}{r}"
+        lk[f"{c_e}{r}"] = f'=IF({a}="","",SUM({found}))'
+        lk[f"{c_f}{r}"] = f'=IF({a}="","",IF({c_e}{r}=0,"Not found",INDEX({f_rng},MATCH(1,{found},0))))'
+        ft = f"{c_f}{r}"
+        lk[f"{c_g}{r}"] = (f'=IF(N({c_e}{r})=0,"",IFERROR(INDEX({ind.format(t=ft, c="B")},'
+                           f'MATCH({a},{ind.format(t=ft, c="A")},0))&"","Check"))')
+        lk[f"{c_h}{r}"] = (f'=IF(N({c_e}{r})=0,"",IFERROR(INDEX({ind.format(t=ft, c="C")},'
+                           f'MATCH({a},{ind.format(t=ft, c="A")},0)),"Check"))')
+        lk[f"{c_i}{r}"] = f'=IF(N({c_e}{r})>1,"On 2+ tabs","")'
+        lk[f"{c_m}{r}"] = f'=IF(COUNT({prices})=0,"",MIN({prices}))'
+        lk[f"{c_n}{r}"] = f'=IF({c_m}{r}="","",INDEX({f_rng},MATCH({c_m}{r},{prices},0)))'
+        chain = '"Not found"'
+        for name in reversed(tab_names):
+            q = name.replace("'", "''")
+            chain = f"IFERROR(VLOOKUP({a},'{q}'!$A$2:$C${tl},3,FALSE),{chain})"
+        lk[f"{c_o}{r}"] = f'=IF({a}="","",{chain})'
+        cnt = "+".join(f'IF({fc[k]}$3="",0,IFERROR(COUNTIF({ind.format(t=fc[k] + "$3", c="A")},{a}),0))'
+                       for k in range(n))
+        lk[f"{c_p}{r}"] = f'=IF({a}="","",{cnt})'
+        near = "+".join(f'IF({fc[k]}$3="",0,IFERROR(SUMPRODUCT((TRIM({ind.format(t=fc[k] + "$3", c="A")}&"")'
+                        f'=TRIM({a}&""))*1),0))' for k in range(n))
+        lk[f"{c_q}{r}"] = f'=IF({a}="","",IF(TRIM({a}&"")="",0,{near}))'
+        e = f"{c_e}{r}"
+        lk[f"{c_r}{r}"] = (
+            f'=IF({a}="","",IF(TRIM({a}&"")="","Check: SKU is only spaces",'
+            f'IF(COUNTIF({found},"Check")>0,"Check: tab name (see the Tabs tab)",'
+            f'IF(OR(ISNUMBER(FIND("*",{a})),ISNUMBER(FIND("?",{a})),ISNUMBER(FIND("~",{a})),'
+            f'LEFT({a})="<",LEFT({a})=">",LEFT({a})="="),"Check: * ? ~ < > or = in the SKU",'
+            f'IF({e}=0,IF({c_q}{r}>0,"Not found as typed: number vs text or extra spaces","Not found"),'
+            f'IF(OR({c_g}{r}="Check",{c_h}{r}="Check",COUNTIF({prices},"Check")>0),'
+            '"Check: counted but not matched (number vs text)",'
+            f'IF(OR(COUNT({prices})<{e},COUNTIF({prices},"<=0")>0),"Check: price blank, 0 or text",'
+            f'IF({c_p}{r}>{e},"Check: on one tab more than once (first row used)",'
+            f'IF({c_q}{r}>{c_p}{r},"Check: also on a tab with extra spaces or as text vs number","OK")))))))))')
+        _fill_cells(lk, fc + [c_e, c_f, c_g, c_h, c_i] + pc + [c_m, c_n, c_o, c_p, c_q, c_r], [r], FORMULA_FILL)
+        for col in [c_f, c_g, c_i, c_n, c_r]:
+            lk[f"{col}{r}"].alignment = Alignment(horizontal="left")
+        for col in [c_h, c_m, c_o] + pc:
+            lk[f"{col}{r}"].number_format = USD
+        for col in fc + [c_e, c_p, c_q]:
+            lk[f"{col}{r}"].number_format = "0"
+            lk[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    for i, v in enumerate(lookups):
+        lk[f"A{5 + i}"] = v
+        if isinstance(v, (int, float)):
+            lk[f"A{5 + i}"].alignment = Alignment(horizontal="right")
+    lk.column_dimensions[col_of(13 + 2 * n)].width = 3
+    lk.column_dimensions[c_lab].width = 40
+    lk.column_dimensions[c_val].width = 10
+    rr = f"{c_r}5:{c_r}{ll}"
+    v_ = c_val
+    _summary_block(lk, c_lab, c_val, [
+        (4, "SKUs on the list", f"=COUNTA(A5:A{ll})", "0"),
+        (5, "Found, status OK", f'=COUNTIF({rr},"OK")', "0"),
+        (6, "Not found", f'=COUNTIF({c_f}5:{c_f}{ll},"Not found")', "0"),
+        (7, "Of those, number vs text or extra spaces", f'=COUNTIF({rr},"Not found as typed*")', "0"),
+        (8, "SKUs typed as numbers that a tab has as text",
+         f"=SUMPRODUCT(ISNUMBER(A5:A{ll})*ISNUMBER({c_e}5:{c_e}{ll})*({c_e}5:{c_e}{ll}=0)*({c_q}5:{c_q}{ll}>0))", "0"),
+        (9, "On 2+ tabs", f'=COUNTIF({c_i}5:{c_i}{ll},"On 2+ tabs")', "0"),
+        (10, "Rows showing Check", f'=COUNTIF({rr},"Check*")', "0"),
+        (11, "IFERROR chain price differs from the first-tab price",
+         f'=SUMPRODUCT(ISNUMBER({c_e}5:{c_e}{ll})*({c_e}5:{c_e}{ll}>0)*(({c_h}5:{c_h}{ll}&"")<>({c_o}5:{c_o}{ll}&"")))',
+         "0"),
+        (12, f"Typed below row {ll} (not read)", f"=COUNTA(A{ll + 1}:A2000)", "0"),
+        (13, "Tabs tab CHECK", f"={tb_check}", "General"),
+        (14, "CHECK", f'=IF(AND({v_}7=0,{v_}10=0,{v_}12=0,{v_}13="OK"),"OK","Check")', "General"),
+    ])
+    lk[f"{c_lab}11"].alignment = Alignment(wrap_text=True)
+    lk.row_dimensions[11].height = 30
+    lk.conditional_formatting.add(f"{c_r}5:{c_r}{ll}", FormulaRule(formula=[f'LEFT(${c_r}5,5)="Check"'], fill=ALERT_FILL))
+    lk.conditional_formatting.add(f"{c_r}5:{c_r}{ll}", FormulaRule(formula=[f'LEFT(${c_r}5,9)="Not found"'],
+                                                                fill=CHECK_ORANGE))
+    lk.conditional_formatting.add(f"{c_i}5:{c_i}{ll}", FormulaRule(formula=[f'${c_i}5<>""'], fill=CHECK_ORANGE))
+    lk.conditional_formatting.add(f"{v_}7:{v_}10", FormulaRule(formula=[f"{v_}7>0"], fill=CHECK_ORANGE))
+    lk.conditional_formatting.add(f"{v_}14", FormulaRule(formula=[f'${v_}$14<>"OK"'], fill=ALERT_FILL))
+    lk.freeze_panes = "B5"
+
+    last_f, last_p = fc[-1], pc[-1]
+    notes_sheet(wb, [
+        "Tidy Tabs: Look Up a SKU Across Several Supplier Tabs (and See Which Tab It's On)",
+        "",
+        f"1. Supplier tabs ({', '.join(tab_names)}): paste each supplier's price list as it came, SKU in A, item in B, price in C, rows 2 to {tl} (yellow). The sample lists are fictional: a candle maker restocking for January.",
+        f"2. Tabs tab, A2:A{tlast}: the tab names in the order to search. If you rename a tab, retype its name here: the formulas read the name as text, so a renamed tab shows Check: no tab with this name (Tabs B) and Check: tab name on the Lookup rows. A name with an apostrophe is typed with it twice (O''Neil Supply). Tabs C:F count the SKUs on each tab, how many are numbers and how many are text.",
+        f"3. Lookup tab, A5:A{ll}: type or paste the SKUs to look up. Row 3 shows the tab names from the Tabs tab.",
+        f"4. Found on this tab, {fc[0]}5: =IF(COUNTIF(INDIRECT(\"'\"&{fc[0]}$3&\"'!$A$2:$A${tl}\"),$A5)>0,1,0) (with guards for blanks and a missing tab). INDIRECT turns the tab name in {fc[0]}3 into the range 'Supplier A'!$A$2:$A${tl}; the single quotes let a name with spaces work.",
+        f"5. Tabs found, {c_e}5: =SUM({fc[0]}5:{last_f}5). First tab, {c_f}5: =IF({c_e}5=0,\"Not found\",INDEX({f_rng},MATCH(1,{fc[0]}5:{last_f}5,0))): the first 1 in the row, in Tabs-list order.",
+        f"6. Item and Price, {c_g}5 and {c_h}5: =INDEX(INDIRECT(\"'\"&{c_f}5&\"'!$C$2:$C${tl}\"),MATCH($A5,INDIRECT(\"'\"&{c_f}5&\"'!$A$2:$A${tl}\"),0)) (column B for the item). The price comes from the first tab only.",
+        f"7. On 2+ tabs ({c_i}) flags a SKU that more than one supplier lists. {pc[0]}:{last_p} show the price on every tab, {c_m} the lowest list price and {c_n} its tab. In the sample TIN-4 is $0.85 on Supplier A and $0.79 on Supplier C. Lowest list price is the number on the lists, not advice to switch suppliers.",
+        f"8. Column {c_o} is the nested version without INDIRECT: =IFERROR(VLOOKUP(A5,'{tab_names[0]}'!$A$2:$C${tl},3,FALSE),IFERROR(VLOOKUP(A5,'{tab_names[1]}'!$A$2:$C${tl},3,FALSE),...\"Not found\")). It names the tabs in the formula, so it follows a renamed tab, but it stops at the first tab that has the SKU: for TIN-4 it gives $0.85 and nothing shows the $0.79.",
+        f"9. Status ({c_r}) says OK or why not. Not found as typed means a tab has the same SKU after TRIM but stored differently: in LibreOffice Calc, 1001 typed as a number did not find \"1001\" stored as text, and FO-LAV did not find \"FO-LAV \" with a trailing space. Fix: format the SKU column as Plain text (Text) on every tab and on the Lookup list before you paste, and remove extra spaces.",
+        "10. Other checks: counted but not matched (COUNTIF read text such as 0012 as the number 12, MATCH did not), a SKU listed twice on one tab (the first row is used), a blank or 0 price, and * ? ~ < > = in a SKU (COUNTIF and MATCH treat * and ? as wildcards). Matching ignores upper and lower case: jar-8 finds JAR-8 (seen in LibreOffice Calc).",
+        f"11. CHECK ({c_val}14) is OK when no row shows Check or Not found as typed, the Tabs tab is OK and nothing is typed below row {ll}. A SKU no supplier lists (LID-70) is just Not found. The sample shows Check because of 1001 and FO-LAV.",
+        f"12. To search a 4th tab: add the tab and type its name in Tabs A{tlast + 1} (copy the Tabs formulas down one row). On Lookup, insert one column to the left of {last_f} and one to the left of {last_p}, so the ranges such as {f_rng} and {fc[0]}5:{last_f}5 grow by a column; copy the formulas from the column to the left into each new column, then set row 3 of the tab columns to the Tabs names in order (=Tabs!A2, =Tabs!A3, =Tabs!A4, =Tabs!A5). Add the new tab to the sums in the Rows counted and Same text columns and one more IFERROR(VLOOKUP()) level to the chain. (A 4-tab version of this layout was tested in LibreOffice Calc, built by our script, not by inserting columns by hand.)",
+        "13. INDIRECT recalculates whenever anything changes; with many SKUs and long lists the sheet can get slow.",
+        "",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    lk.print_title_rows = "3:4"
+    wb.save(path)
+
+
+def lookup_across_supplier_tabs():
+    _lat_build(list(LAT_SAMPLE_TABS), LAT_SAMPLE_TABS, LAT_SAMPLE_LOOKUPS,
+               OUT / "tidy-tabs-lookup-across-supplier-tabs.xlsx")
+
+
+RRH_LOG_LAST = 1004
+RRH_MONTHS_FIRST = 10
+RRH_MONTHS_LAST = 33
+RRH_MONTH_FMT = "mmm yyyy"
+
+
+def _rrh_sample_log():
+    """Fictional bookkeeping retainer, 07/2026 to 12/2026: (date or date-time, hours, task)."""
+    return [
+        (date(2026, 7, 8), 4, "July close: bank and card reconciliations"),
+        (date(2026, 7, 22), 2.5, "Payroll setup questions"),
+        (date(2026, 8, 3), 6, "Catch-up on vendor bills"),
+        (date(2026, 8, 17), 8, "Mid-year cleanup of categories"),
+        (date(2026, 9, 9), 2, "August close"),
+        (date(2026, 10, 1), 5.25, "September close and sales report"),
+        (date(2026, 10, 30), 7, "New point-of-sale export mapping"),
+        (date(2026, 11, 12), 9.5, "October close and inventory count help"),
+        (datetime(2026, 12, 31, 16, 30), 1.5, "Year-end call (4:30 PM)"),
+        (date(2026, 12, 9), 2.5, "November close"),
+    ]
+
+
+def retainer_rollover_hours():
+    wb = Workbook()
+    mo = wb.active
+    mo.title = "Months"
+    lg = wb.create_sheet("Log")
+    ll, m1, m2 = RRH_LOG_LAST, RRH_MONTHS_FIRST, RRH_MONTHS_LAST
+    nmax = m2 - m1 + 1
+    lb, ld, lf = (f"Log!${c}$5:${c}${ll}" for c in "BDF")
+    dec_reset = 'AND($B$3="Yes",MONTH(A{r})=12)'
+
+    # Months: settings B1:B7 (the reader's own terms)
+    _settings_rows(mo, [
+        (1, "Included hours per month", 10, "0.00",
+         "Hours the client pays for each month, from your own agreement (yellow)."),
+        (2, "Most hours that roll over", 5, "0.00",
+         "Cap: at most this many unused hours carry into the next month. 0 = no rollover."),
+        (3, "Reset at year end (Yes/No)", "Yes", "General",
+         "Yes: nothing carries out of December, every unused December hour expires."),
+        (4, "Opening carry (hours)", 0, "0.00", "Hours already carried into the first month (blank = 0)."),
+        (5, "Overage rate ($/hour, optional)", 85, USD,
+         "Hours over the available hours times this rate. Blank = hours only."),
+        (6, "First month", date(2026, 7, 1), US_DATE, "Any date in the first month to show; the sheet uses the 1st."),
+        (7, "Months to show", 6, "0", f"1 to {nmax}. One row per month from the first month."),
+    ])
+    yes_no = DataValidation(type="list", formula1='"Yes,No"', allow_blank=False)
+    mo.add_data_validation(yes_no)
+    yes_no.add("B3")
+    n_months = DataValidation(type="whole", operator="between", formula1="1", formula2=str(nmax), allow_blank=False)
+    mo.add_data_validation(n_months)
+    n_months.add("B7")
+    mo["A8"] = ("Fictional sample: a freelance bookkeeper's monthly retainer, 10 hours a month, up to 5 unused hours "
+                f"roll over, reset at year end. Log the hours on the Log tab (rows 5 to {ll}).")
+    mo["A8"].font = Font(italic=True)
+    _head_row(mo, 9, ["Month", "Included", "Carried in", "Available", "Used", "Overage (hours)", "Unused",
+                      "Carry out (next month)", "Expired", "Overage to bill", "Note"],
+              [30, 10, 10, 10, 10, 10, 10, 12, 10, 12, 34], height=46)
+    for r in range(m1, m2 + 1):
+        dr = dec_reset.format(r=r)
+        if r == m1:
+            mo[f"A{r}"] = '=IF($N$9<>"OK","",DATE(YEAR($B$6),MONTH($B$6),1))'
+            mo[f"C{r}"] = f'=IF(A{r}="","",N($B$4))'
+        else:
+            mo[f"A{r}"] = (f'=IF(OR(A{r - 1}="",{r - m1 + 1}>$B$7),"",'
+                           f'DATE(YEAR(A{r - 1}),MONTH(A{r - 1})+1,1))')
+            mo[f"C{r}"] = f'=IF(A{r}="","",H{r - 1})'
+        mo[f"B{r}"] = f'=IF(A{r}="","",$B$1)'
+        mo[f"D{r}"] = f'=IF(A{r}="","",ROUND(B{r}+C{r},2))'
+        mo[f"E{r}"] = f'=IF(A{r}="","",ROUND(SUMIF({ld},A{r},{lb}),2))'
+        mo[f"F{r}"] = f'=IF(A{r}="","",MAX(0,ROUND(E{r}-D{r},2)))'
+        mo[f"G{r}"] = f'=IF(A{r}="","",MAX(0,ROUND(D{r}-E{r},2)))'
+        mo[f"H{r}"] = f'=IF(A{r}="","",IF({dr},0,MIN($B$2,G{r})))'
+        mo[f"I{r}"] = f'=IF(A{r}="","",ROUND(G{r}-H{r},2))'
+        mo[f"J{r}"] = f'=IF(OR(A{r}="",$B$5=""),"",ROUND(F{r}*$B$5,2))'
+        mo[f"K{r}"] = (f'=IF(A{r}="","",IF(F{r}>0,IF({dr},"Overage; year-end reset","Overage"),'
+                       f'IF(G{r}=0,"All hours used",IF({dr},"Year-end reset: unused hours expire",'
+                       f'IF(I{r}>0,"Above the cap: some hours expire","Unused hours roll over")))))')
+        mo[f"A{r}"].number_format = RRH_MONTH_FMT
+        for col in "BCDEFGHI":
+            mo[f"{col}{r}"].number_format = "0.00"
+        mo[f"J{r}"].number_format = USD
+        _fill_cells(mo, "ABCDEFGHIJK", [r], FORMULA_FILL)
+        mo[f"A{r}"].alignment = mo[f"K{r}"].alignment = Alignment(horizontal="left")
+    mo.column_dimensions["L"].width = 3
+    mo.column_dimensions["M"].width = 40
+    mo.column_dimensions["N"].width = 12
+    mo["M8"] = "Totals for the months shown"
+    mo["M8"].font = Font(bold=True)
+    rng = lambda c: f"{c}{m1}:{c}{m2}"  # noqa: E731
+    _summary_block(mo, "M", "N", [
+        (9, "Settings (B1:B7)",
+         '=IF(AND(ISNUMBER(B1),ISNUMBER(B2),OR(B4="",ISNUMBER(B4)),OR(B5="",ISNUMBER(B5)),ISNUMBER(B6),'
+         'ISNUMBER(B7)),IF(AND(B1>=0,ROUND(B1,2)=B1,B2>=0,ROUND(B2,2)=B2,OR(B3="Yes",B3="No"),N(B4)>=0,'
+         f'ROUND(N(B4),2)=N(B4),N(B5)>=0,B6>=1,B7>=1,B7<={nmax},B7=INT(B7)),"OK","Check"),"Check")', "General"),
+        (10, "Months shown", f'=IF(N9<>"OK",0,COUNT({rng("A")}))', "0"),
+        (11, "First month", f'=IF(N10=0,"",A{m1})', RRH_MONTH_FMT),
+        (12, "Last month", f'=IF(N10=0,"",INDEX({rng("A")},N10))', RRH_MONTH_FMT),
+        (13, "Included hours", f"=SUM({rng('B')})", "0.00"),
+        (14, "Opening carry", "=N(B4)", "0.00"),
+        (15, "Hours used", f"=SUM({rng('E')})", "0.00"),
+        (16, "Overage hours", f"=SUM({rng('F')})", "0.00"),
+        (17, "Overage to bill", f'=IF(B5="","",SUM({rng("J")}))', USD),
+        (18, "Hours expired", f"=SUM({rng('I')})", "0.00"),
+        (19, "Carry out after the last month", f'=IF(N10=0,"",INDEX({rng("H")},N10))', "0.00"),
+        (20, "Hours balance (should be 0.00)", '=IF(N10=0,"",ROUND(N13+N14-(N15-N16)-N18-N19,2))', "0.00"),
+        (21, "Log rows showing Check (not counted)", "=Log!I6", "0"),
+        (22, "Log rows outside the months shown", f'=COUNTIF({lf},"No*")', "0"),
+        (23, "Hours on those rows (not counted)", f'=ROUND(SUMIF({lf},"No*",{lb}),2)', "0.00"),
+        (24, f"Log rows typed below row {ll} (not read)", "=Log!I10", "0"),
+        (25, "CHECK", '=IF(AND(N9="OK",N20=0,N21=0,N22=0,N24=0),"OK","Check")', "General"),
+    ])
+    mo.conditional_formatting.add(rng("F"), FormulaRule(formula=[f"N($F{m1})>0"], fill=CHECK_ORANGE))
+    mo.conditional_formatting.add(rng("J"), FormulaRule(formula=[f"N($F{m1})>0"], fill=CHECK_ORANGE))
+    mo.conditional_formatting.add(rng("I"), FormulaRule(formula=[f"N($I{m1})>0"], fill=PatternFill("solid", fgColor="DDEBF7")))
+    mo.conditional_formatting.add(rng("H"), FormulaRule(formula=[f"N($H{m1})>0"], fill=DONE_FILL))
+    mo.conditional_formatting.add(rng("K"), FormulaRule(formula=[f'LEFT($K{m1},7)="Overage"'], fill=CHECK_ORANGE))
+    mo.conditional_formatting.add(rng("K"), FormulaRule(formula=[f'OR(LEFT($K{m1},4)="Year",LEFT($K{m1},5)="Above")'],
+                                                        fill=PatternFill("solid", fgColor="DDEBF7")))
+    mo.conditional_formatting.add("N16:N17", FormulaRule(formula=["N($N$16)>0"], fill=CHECK_ORANGE))
+    mo.conditional_formatting.add("N18", FormulaRule(formula=["N($N$18)>0"], fill=PatternFill("solid", fgColor="DDEBF7")))
+    mo.conditional_formatting.add("N20", FormulaRule(formula=["N($N$20)<>0"], fill=ALERT_FILL))
+    mo.conditional_formatting.add("N21:N24", FormulaRule(formula=["N(N21)>0"], fill=ALERT_FILL))
+    mo.conditional_formatting.add("N9", FormulaRule(formula=['$N$9<>"OK"'], fill=ALERT_FILL))
+    mo.conditional_formatting.add("N25", FormulaRule(formula=['$N$25<>"OK"'], fill=ALERT_FILL))
+    mo.freeze_panes = f"A{m1}"
+
+    # Log: one row per work session
+    lg["A1"] = (f"One row per work session (yellow A:C, rows 5 to {ll}), in any order. Hours as decimals "
+                "(1 hour 15 minutes = 1.25, not 1:15). Fictional sample.")
+    lg["A2"] = ("Month key = the 1st of the entry's month, so a 12/31 4:30 PM entry counts in December. "
+                "Rows that show Check are not counted.")
+    lg["A1"].font = lg["A2"].font = Font(italic=True)
+    _head_row(lg, 4, ["Date", "Hours", "Task", "Month key", "Status", "Counted in a month shown?"],
+              [20, 9, 34, 11, 26, 28], height=46)
+    for r in range(5, ll + 1):
+        for col in "ABC":
+            lg[f"{col}{r}"].fill = INPUT_FILL
+        lg[f"A{r}"].number_format = US_DATE
+        lg[f"B{r}"].number_format = "0.00"
+        lg[f"D{r}"] = f'=IF(E{r}="OK",DATE(YEAR(A{r}),MONTH(A{r}),1),IF(E{r}="","","Check"))'
+        lg[f"E{r}"] = (f'=IF(AND(A{r}="",B{r}="",TRIM(C{r})=""),"",IF(A{r}="","Check: no date",'
+                       f'IF(NOT(ISNUMBER(A{r})),"Check: date is text",IF(A{r}<1,"Check: date below 1",'
+                       f'IF(B{r}="","Check: no hours",IF(NOT(ISNUMBER(B{r})),"Check: hours are text",'
+                       f'IF(B{r}<0,"Check: hours below 0",IF(ROUND(B{r},2)<>B{r},"Check: over 2 decimals","OK"))))))))')
+        lg[f"F{r}"] = (f'=IF(OR(E{r}<>"OK",Months!$N$9<>"OK"),"",IF(COUNTIF(Months!$A${m1}:$A${m2},D{r})>0,'
+                       '"Yes","No: outside the months shown"))')
+        lg[f"D{r}"].number_format = RRH_MONTH_FMT
+        _fill_cells(lg, "DEF", [r], FORMULA_FILL)
+        lg[f"E{r}"].alignment = lg[f"F{r}"].alignment = Alignment(horizontal="left")
+    for i, (d, h, task) in enumerate(_rrh_sample_log()):
+        r = 5 + i
+        lg[f"A{r}"], lg[f"B{r}"], lg[f"C{r}"] = d, h, task
+        if isinstance(d, datetime):
+            lg[f"A{r}"].number_format = US_DATETIME
+    lg.column_dimensions["G"].width = 3
+    lg.column_dimensions["H"].width = 34
+    lg.column_dimensions["I"].width = 12
+    _summary_block(lg, "H", "I", [
+        (4, "Rows OK", f'=COUNTIF(E5:E{ll},"OK")', "#,##0"),
+        (5, "Hours on OK rows", f'=ROUND(SUMIF(E5:E{ll},"OK",B5:B{ll}),2)', "0.00"),
+        (6, "Rows showing Check", f'=COUNTIF(E5:E{ll},"Check*")', "0"),
+        (7, "OK rows outside the months shown", f'=COUNTIF(F5:F{ll},"No*")', "0"),
+        (8, "Earliest month in the log", f'=IF(I4=0,"",MIN(D5:D{ll}))', RRH_MONTH_FMT),
+        (9, "Latest month in the log", f'=IF(I4=0,"",MAX(D5:D{ll}))', RRH_MONTH_FMT),
+        (10, f"Typed below row {ll} (not read)", f"=COUNTA(A{ll + 1}:C5000)", "0"),
+    ])
+    lg.conditional_formatting.add(f"E5:E{ll}", FormulaRule(formula=['LEFT($E5,5)="Check"'], fill=ALERT_FILL))
+    lg.conditional_formatting.add(f"F5:F{ll}", FormulaRule(formula=['LEFT($F5,2)="No"'], fill=CHECK_ORANGE))
+    lg.conditional_formatting.add("I6:I7", FormulaRule(formula=["I6>0"], fill=ALERT_FILL))
+    lg.conditional_formatting.add("I10", FormulaRule(formula=["$I$10>0"], fill=ALERT_FILL))
+    lg.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Retainer Hours That Roll Over (With a Cap)",
+        "",
+        f"1. Months tab, B1:B7 (yellow): your own terms. Included hours per month, the most unused hours that roll over (the cap), Yes or No for a reset at year end, any hours already carried into the first month, an optional overage rate, the first month and how many months to show (1 to {nmax}). Hours with up to 2 decimals. The sample is a fictional bookkeeping client from 07/2026 to 12/2026.",
+        f"2. Log tab, A5:C{ll} (yellow): one row per work session with the date (a time is fine), the hours as a decimal with up to 2 decimals (1 hour 15 minutes = 1.25) and the task. Any order. Do not type 1:15: that is a time of day, and the sheet would read it as 0.05 hours.",
+        f"3. Month key, Log D5: =IF(E5=\"OK\",DATE(YEAR(A5),MONTH(A5),1),...). Every entry gets the 1st of its month, so 12/31/2026 4:30 PM counts in December. Used, Months E{m1}: =ROUND(SUMIF(Log!$D$5:$D${ll},A{m1},Log!$B$5:$B${ll}),2).",
+        f"4. Carried in, C{m1 + 1}: =H{m1}, last month's carry out. The first month, C{m1}, takes the opening carry (B4). Available, D{m1}: =ROUND(B{m1}+C{m1},2). Carried hours and new hours are pooled; the sheet does not use one kind first.",
+        f"5. Overage, F{m1}: =MAX(0,ROUND(E{m1}-D{m1},2)), the hours used beyond the available hours. Overage to bill, J{m1}: F{m1} times the rate in B5, rounded to the cent. Unused, G{m1}: =MAX(0,ROUND(D{m1}-E{m1},2)). An overage month carries 0 into the next month.",
+        f"6. Carry out, H{m1}: =IF(AND($B$3=\"Yes\",MONTH(A{m1})=12),0,MIN($B$2,G{m1})). The smaller of the cap and the unused hours rolls into the next month; in December with B3 = Yes nothing rolls. Expired, I{m1}: =ROUND(G{m1}-H{m1},2), the unused hours that do not roll.",
+        "7. Totals (N13:N19) and the hours balance, N20: included + opening carry - (used - overage) - expired - carry out after the last month. It is 0.00 when every hour is accounted for.",
+        "8. CHECK (N25) is OK when the settings are valid, the balance is 0.00, no Log row shows Check, no Log entry falls outside the months shown and nothing is typed below the Log rows. A Log entry before the first month or after the last month is not counted (Log F says No).",
+        "9. Log Status shows Check for a missing date, a date typed as text, missing hours, hours typed as text, hours below 0 and hours with more than 2 decimals (such as 1:15 typed as a time, or 0.125). Those rows are left out of Used.",
+        "10. One rule only: unused hours roll over up to the cap, and carried hours mix with new ones. Rules such as rolled hours expiring after one month, using rolled hours first, a contract year that ends in a month other than December, or a cap on the total balance are not modeled.",
+        "11. The terms are the ones in your own agreement; this sheet does the arithmetic on what you type and does not read or interpret a contract. Overage is hours times your rate, with no tax.",
+        "",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    mo.print_title_rows = "9:9"
+    lg.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-retainer-rollover-hours.xlsx")
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     inventory()
@@ -25009,4 +25904,8 @@ if __name__ == "__main__":
     pack_boxes_by_weight()
     product_mix_quadrant()
     split_date_and_time()
+    invoiced_vs_collected()
+    bank_statement_reconciliation()
+    lookup_across_supplier_tabs()
+    retainer_rollover_hours()
     print("\n".join(sorted(p.name for p in OUT.iterdir())))

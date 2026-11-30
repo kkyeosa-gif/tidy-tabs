@@ -1280,7 +1280,40 @@ def heroes_2026_11_29_05():
          render(compact_copy(src, "By day", 6, "sdt", hide_rows=[1, 2, 3]), "By day", hide_cols="GHI", name="sdt"))
 
 
+T_1130 = "templates/"
+D_1130 = "images/2026-11-30-team-0%d-%s/"
+
+
+def heroes_2026_11_30_01():
+    src = T_1130 + "tidy-tabs-invoiced-vs-collected.xlsx"
+    save(D_1130 % (1, "invoiced-vs-collected-by-month-and-unpaid-balance-at-each-month-end-eomonth-sumifs-excel-google-sheets") + "invoiced-collected-open-at-month-end-template.png",
+         render(compact_copy(src, "Months", 10, "ivc", hide_rows=[2, 3], clear=["C1"]), "Months", hide_cols="FGH", name="ivc"))
+
+
+def heroes_2026_11_30_02():
+    src = T_1130 + "tidy-tabs-bank-statement-reconciliation.xlsx"
+    save(D_1130 % (2, "reconcile-check-register-to-bank-statement-outstanding-checks-deposits-in-transit-sumifs-trim-excel-google-sheets") + "check-register-bank-reconciliation-template.png",
+         render(compact_copy(src, "Reconcile", 17, "bsr"), "Reconcile", hide_cols="C", name="bsr"))
+
+
+def heroes_2026_11_30_03():
+    src = T_1130 + "tidy-tabs-lookup-across-supplier-tabs.xlsx"
+    save(D_1130 % (3, "look-up-sku-across-multiple-supplier-tabs-which-tab-iferror-vlookup-indirect-excel-google-sheets") + "sku-lookup-across-supplier-tabs-template.png",
+         render(compact_copy(src, "Lookup", 12, "lst", hide_rows=[1, 2, 3], labels={"T11": "Chain differs"}), "Lookup", hide_cols="BCDJKLOPQSTU", name="lst"))
+
+
+def heroes_2026_11_30_04():
+    src = T_1130 + "tidy-tabs-retainer-rollover-hours.xlsx"
+    save(D_1130 % (4, "retainer-rollover-hours-with-cap-carried-in-overage-expired-min-max-sumif-excel-google-sheets") + "retainer-rollover-hours-template.png",
+         render(compact_copy(src, "Months", 15, "rrh", hide_rows=[4, 5, 6, 7, 8]), "Months", hide_cols="LMN", name="rrh", widths={"A": 24}))
+
+
 def main():
+    if "--only-2026-11-30" in sys.argv:
+        for n in "1234":
+            if not any(a.startswith("--only-2026-11-30-0") for a in sys.argv) or f"--only-2026-11-30-0{n}" in sys.argv:
+                globals()[f"heroes_2026_11_30_0{n}"]()
+        return
     if "--only-2026-11-29" in sys.argv:
         for n in "12345":
             if not any(a.startswith("--only-2026-11-29-0") for a in sys.argv) or f"--only-2026-11-29-0{n}" in sys.argv:

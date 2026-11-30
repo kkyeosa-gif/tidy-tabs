@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/11/how-to-split-items-into-boxes-under.html
 title: How to Split Items Into Boxes Under a Weight Limit in Excel and Google Sheets
 labels: excel-formulas, small-business, shipping
 tested_in: LibreOffice Calc 24.2.7.2 (Linux) only. The template was recalculated there and every formula cell was compared with an independent Python model, 645 workbooks (45 edge cases plus 600 random lists) and 2,011,755 cell comparisons, 0 mismatches, 0 error values. The heaviest-first result (5 boxes to 4) and the same boxes without ROUND were seen in LibreOffice Calc only, on scratch copies. Not tested in Excel or Google Sheets.

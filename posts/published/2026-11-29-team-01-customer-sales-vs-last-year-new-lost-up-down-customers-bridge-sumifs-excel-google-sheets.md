@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/11/how-to-compare-each-customers-sales-to.html
 title: How to Compare Each Customer's Sales to Last Year in Excel and Google Sheets
 labels: excel-formulas, small-business, customers
 tested_in: LibreOffice Calc 24.2.7.2 (Linux): template recalculated and compared with an independent Python model, 240 workbooks and 608,400 cell comparisons, 0 mismatches, plus the edge cases listed in the post. Not tested in Excel or Google Sheets. The "<=" end-date result and the * wildcard result were seen in LibreOffice Calc only.

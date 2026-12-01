@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-carry-over-unused-retainer-hours.html
 title: How to Carry Over Unused Retainer Hours in Excel and Google Sheets
 labels: excel-formulas, freelancers, time-tracking, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): template compared with an independent Python model, 246 workbooks and 808,848 cell comparisons, 0 mismatches, plus the edge cases and wrong-formula copies described in the post. Not opened in Excel or Google Sheets. The 12/31/2026 4:30 PM entry, the 1:15 time-as-hours result and the "yes" in lower case were seen in LibreOffice Calc only.

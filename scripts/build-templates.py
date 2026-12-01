@@ -25637,6 +25637,642 @@ def retainer_rollover_hours():
     wb.save(OUT / "tidy-tabs-retainer-rollover-hours.xlsx")
 
 
+TOT_STAFF_LAST = 34
+TOT_REQ_LAST = 1004
+TOT_HOL_LAST = 104
+TOT_TYPES = ["Vacation", "Sick", "Personal"]
+TOT_SAMPLE_STAFF = [("Ana R.", 15), ("Ben T.", 10), ("Cara L.", 12), ("Dev P.", 10), ("Eva M.", 15)]
+TOT_SAMPLE_HOLIDAYS = [
+    (date(2026, 1, 1), "New Year's Day"),
+    (date(2026, 5, 25), "Memorial Day"),
+    (date(2026, 7, 3), "Independence Day (observed)"),
+    (date(2026, 7, 4), "Independence Day (a Saturday)"),
+    (date(2026, 9, 7), "Labor Day"),
+    (date(2026, 11, 26), "Thanksgiving"),
+    (date(2026, 12, 25), "Christmas Day"),
+    (date(2027, 1, 1), "New Year's Day"),
+    (date(2027, 5, 31), "Memorial Day"),
+    (date(2027, 7, 5), "Independence Day (observed)"),
+    (date(2027, 9, 6), "Labor Day"),
+    (date(2027, 11, 25), "Thanksgiving"),
+    (date(2027, 12, 24), "Christmas Eve (closed)"),
+]
+
+
+def _tot_sample_requests():
+    """Fictional bakery staff: (employee, start, end, type, half day)."""
+    return [
+        ("Ana R.", date(2026, 11, 23), date(2026, 11, 27), "Vacation", None),
+        ("Ana R.", date(2026, 12, 28), date(2027, 1, 4), "Vacation", None),
+        ("Ben T.", date(2026, 9, 8), date(2026, 9, 11), "Vacation", None),
+        ("Ben T.", date(2026, 12, 24), date(2026, 12, 24), "Personal", "Y"),
+        ("Ben T.", date(2027, 1, 11), date(2027, 1, 15), "Vacation", None),
+        ("Cara L.", date(2026, 6, 1), date(2026, 6, 5), "Vacation", None),
+        ("Cara L.", date(2026, 12, 21), date(2026, 12, 24), "Vacation", None),
+        ("Dev P.", date(2026, 3, 9), date(2026, 3, 9), "Sick", None),
+        ("Dev P.", date(2026, 3, 10), date(2026, 3, 10), "Sick", "Y"),
+        ("Dev P.", date(2026, 7, 2), date(2026, 7, 7), "Vacation", None),
+        ("Eva M.", date(2026, 8, 3), date(2026, 8, 14), "Vacation", None),
+        ("Eva M.", date(2026, 10, 19), date(2026, 10, 23), "Vacation", None),
+        ("Eva M.", date(2026, 12, 31), date(2026, 12, 31), "Personal", None),
+    ]
+
+
+def time_off_tracker():
+    wb = Workbook()
+    sm = wb.active
+    sm.title = "Summary"
+    rq = wb.create_sheet("Requests")
+    hl = wb.create_sheet("Holidays")
+    sl, rl, hlast = TOT_STAFF_LAST, TOT_REQ_LAST, TOT_HOL_LAST
+    yr = "Summary!$B$1"
+    hol = f"Holidays!$A$5:$A${hlast}"
+    ra, rb, rc, rd, rf, rg, rh, ri = (f"Requests!${c}$5:${c}${rl}" for c in "ABCDFGHI")
+
+    # Summary: the year (B1) and one row per person (A5:B54 typed)
+    _settings_rows(sm, [
+        (1, "Year", 2026, "0",
+         "Type the year to count (yellow). Each request counts only its weekdays inside this year."),
+    ])
+    sm["A2"] = ("Fictional sample: a bakery with five staff. Type each person once in A (yellow) with their "
+                "days off for the year in B. Requests go on the Requests tab, closed days on the Holidays tab.")
+    sm["A2"].font = Font(italic=True)
+    year_ok = DataValidation(type="whole", operator="between", formula1="2000", formula2="2099", allow_blank=False)
+    sm.add_data_validation(year_ok)
+    year_ok.add("B1")
+    _head_row(sm, 4, ["Employee", "Allowance (days)", "Used in the year", "Left", TOT_TYPES[0], TOT_TYPES[1],
+                      TOT_TYPES[2], "Status"],
+              [16, 11, 10, 9, 10, 9, 10, 20], height=46)
+    for r in range(5, sl + 1):
+        sm[f"A{r}"].fill = sm[f"B{r}"].fill = INPUT_FILL
+        sm[f"C{r}"] = f'=IF(A{r}="","",SUMIFS({rf},{ra},A{r}))'
+        sm[f"D{r}"] = f'=IF(OR(A{r}="",NOT(ISNUMBER(B{r}))),"",B{r}-C{r})'
+        for col in "EFG":
+            sm[f"{col}{r}"] = f'=IF($A{r}="","",SUMIFS({rf},{ra},$A{r},{rd},{col}$4))'
+        sm[f"H{r}"] = (f'=IF(A{r}="","",IF(COUNTIF($A$5:$A${sl},A{r})>1,"Check: listed twice",'
+                       f'IF(NOT(ISNUMBER(B{r})),"Check: allowance",IF(D{r}<0,"Over by "&-D{r}&" day(s)",'
+                       f'IF(D{r}=0,"All used","OK")))))')
+        for col in "BCDEFG":
+            sm[f"{col}{r}"].number_format = "0.0"
+        _fill_cells(sm, "CDEFGH", [r], FORMULA_FILL)
+        sm[f"H{r}"].alignment = Alignment(horizontal="left", indent=1)
+    for i, (name, allowance) in enumerate(TOT_SAMPLE_STAFF):
+        sm[f"A{5 + i}"], sm[f"B{5 + i}"] = name, allowance
+    sm.column_dimensions["I"].width = 3
+    sm.column_dimensions["J"].width = 40
+    sm.column_dimensions["K"].width = 11
+    for col, t in (("J", "Totals and checks"), ("K", "Value")):
+        sm[f"{col}4"] = t
+        sm[f"{col}4"].fill, sm[f"{col}4"].font = HEADER_FILL, HEADER_FONT
+        sm[f"{col}4"].alignment = Alignment(vertical="center", wrap_text=True)
+    srng = lambda c: f"{c}5:{c}{sl}"  # noqa: E731
+    _summary_block(sm, "J", "K", [
+        (5, "Year (B1)", '=IF(ISNUMBER(B1),IF(AND(B1=INT(B1),B1>=2000,B1<=2099),"OK","Check"),"Check")', "General"),
+        (6, "Staff listed", f'=SUMPRODUCT(({srng("A")}<>"")*1)', "0"),
+        (7, "Total allowance", f"=SUM({srng('B')})", "0.0"),
+        (8, "Days used in the year (Summary)", f"=SUM({srng('C')})", "0.0"),
+        (9, "Days left (Summary)", f"=SUM({srng('D')})", "0.0"),
+        (10, "Days in the year on Requests (OK rows)", f"=SUM({rf})", "0.0"),
+        (11, "Difference (should be 0)", "=ROUND(K8-K10,2)", "0.0"),
+        (12, "Request rows OK", f'=COUNTIF({ri},"OK")', "0"),
+        (13, "Requests split at the year end", f'=COUNTIFS({rf},">0",{rh},">0")', "0"),
+        (14, "Requests entirely in another year", f'=COUNTIFS({ri},"OK",{rf},0,{rh},">0")', "0"),
+        (15, "People over their allowance", f'=COUNTIF({srng("H")},"Over*")', "0"),
+        (16, "Request rows showing Check (not counted)", f'=COUNTIF({ri},"Check*")', "0"),
+        (17, "Staff rows showing Check", f'=COUNTIF({srng("H")},"Check*")', "0"),
+        (18, "Holiday rows showing Check", f'=COUNTIF(Holidays!$C$5:$C${hlast},"Check*")', "0"),
+        (19, "Typed below the last row (not read)",
+         f"=COUNTA(A{sl + 1}:B300)+COUNTA(Requests!A{rl + 1}:E5000)+COUNTA(Holidays!A{hlast + 1}:B500)", "0"),
+        (20, "CHECK", '=IF(AND(K5="OK",K11=0,K16=0,K17=0,K18=0,K19=0),"OK","Check")', "General"),
+    ])
+    sm.conditional_formatting.add(srng("H"), FormulaRule(formula=['LEFT($H5,4)="Over"'], fill=CHECK_ORANGE))
+    sm.conditional_formatting.add(srng("H"), FormulaRule(formula=['LEFT($H5,5)="Check"'], fill=ALERT_FILL))
+    sm.conditional_formatting.add(srng("D"), FormulaRule(formula=["AND(ISNUMBER($D5),$D5<0)"], fill=CHECK_ORANGE))
+    sm.conditional_formatting.add("K15", FormulaRule(formula=["N($K$15)>0"], fill=CHECK_ORANGE))
+    sm.conditional_formatting.add("K16:K19", FormulaRule(formula=["N(K16)>0"], fill=ALERT_FILL))
+    sm.conditional_formatting.add("K11", FormulaRule(formula=["N($K$11)<>0"], fill=ALERT_FILL))
+    sm.conditional_formatting.add("K5", FormulaRule(formula=['$K$5<>"OK"'], fill=ALERT_FILL))
+    sm.conditional_formatting.add("K20", FormulaRule(formula=['$K$20<>"OK"'], fill=ALERT_FILL))
+    sm.freeze_panes = "A5"
+
+    # Requests: one row per request (A5:E1004 typed)
+    rq["A1"] = (f"One row per request (yellow A:E, rows 5 to {rl}), in any order. Start and End are the first and "
+                "last day off. Half day: Y for a half day (one-day requests only).")
+    rq["A2"] = ("Weekends (Sat/Sun) and the Holidays tab are skipped. A request that crosses 12/31 counts only its "
+                "days inside the year in Summary B1. Rows that show Check are not counted.")
+    rq["A1"].font = rq["A2"].font = Font(italic=True)
+    _head_row(rq, 4, ["Employee", "Start", "End", "Type", "Half day (Y)", '="Days in "&Summary!$B$1',
+                      "Whole request (all years)", "Days in other years", "Check"],
+              [16, 12, 12, 11, 9, 10, 11, 10, 34], height=46)
+    for r in range(5, rl + 1):
+        for col in "ABCDE":
+            rq[f"{col}{r}"].fill = INPUT_FILL
+        rq[f"B{r}"].number_format = rq[f"C{r}"].number_format = US_DATE
+        s, e = f"MAX(B{r},DATE({yr},1,1))", f"MIN(C{r},DATE({yr},12,31))"
+        rq[f"F{r}"] = (f'=IF(I{r}<>"OK","",IF({s}>{e},0,'
+                       f'IF(E{r}="Y",0.5,1)*NETWORKDAYS({s},{e},{hol})))')
+        rq[f"G{r}"] = f'=IF(I{r}<>"OK","",IF(E{r}="Y",0.5,1)*NETWORKDAYS(B{r},C{r},{hol}))'
+        rq[f"H{r}"] = f'=IF(I{r}<>"OK","",G{r}-F{r})'
+        rq[f"I{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}="",E{r}=""),"",'
+                       f'IF(Summary!$K$5<>"OK","Check: Year on Summary",'
+                       f'IF(A{r}="","Check: no employee",'
+                       f'IF(COUNTIF(Summary!$A$5:$A${sl},A{r})=0,"Check: not on Summary",'
+                       f'IF(OR(B{r}="",C{r}=""),"Check: start or end blank",'
+                       f'IF(OR(NOT(ISNUMBER(B{r})),NOT(ISNUMBER(C{r}))),"Check: date is text",'
+                       f'IF(OR(B{r}<>INT(B{r}),C{r}<>INT(C{r})),"Check: date has a time",'
+                       f'IF(C{r}<B{r},"Check: end before start",'
+                       f'IF(AND(D{r}<>"{TOT_TYPES[0]}",D{r}<>"{TOT_TYPES[1]}",D{r}<>"{TOT_TYPES[2]}"),"Check: pick a type",'
+                       f'IF(AND(E{r}<>"",E{r}<>"Y"),"Check: half day is Y or blank",'
+                       f'IF(AND(E{r}="Y",C{r}<>B{r}),"Check: half day on more than one day",'
+                       f'IF(COUNTIFS($A$5:$A${rl},A{r},$B$5:$B${rl},"<="&C{r},$C$5:$C${rl},">="&B{r})>1,'
+                       f'"Check: overlaps another request","OK"))))))))))))')
+        for col in "FGH":
+            rq[f"{col}{r}"].number_format = "0.0"
+        _fill_cells(rq, "FGHI", [r], FORMULA_FILL)
+        rq[f"I{r}"].alignment = Alignment(horizontal="left", indent=1)
+    for i, (emp, start, end, typ, half) in enumerate(_tot_sample_requests()):
+        r = 5 + i
+        rq[f"A{r}"], rq[f"B{r}"], rq[f"C{r}"], rq[f"D{r}"] = emp, start, end, typ
+        if half:
+            rq[f"E{r}"] = half
+    who = DataValidation(type="list", formula1=f"=Summary!$A$5:$A${sl}", allow_blank=True)
+    kind = DataValidation(type="list", formula1='"' + ",".join(TOT_TYPES) + '"', allow_blank=True)
+    half_day = DataValidation(type="list", formula1='"Y"', allow_blank=True)
+    for dv, ref in ((who, "A"), (kind, "D"), (half_day, "E")):
+        rq.add_data_validation(dv)
+        dv.add(f"{ref}5:{ref}{rl}")
+    rq.conditional_formatting.add(f"I5:I{rl}", FormulaRule(formula=['LEFT($I5,5)="Check"'], fill=ALERT_FILL))
+    rq.conditional_formatting.add(f"H5:H{rl}", FormulaRule(formula=["N($H5)>0"],
+                                                           fill=PatternFill("solid", fgColor="DDEBF7")))
+    rq.freeze_panes = "A5"
+
+    # Holidays: the business's own closed weekdays (A5:B104 typed)
+    hl["A1"] = (f"Your own closed days (yellow A:B, rows 5 to {hlast}), any order, any years. Replace the sample "
+                "list with yours. A holiday on a Saturday or Sunday changes nothing (weekends are already skipped).")
+    hl["A1"].font = Font(italic=True)
+    _head_row(hl, 4, ["Date", "Name", "Check"], [12, 34, 22], height=32)
+    for r in range(5, hlast + 1):
+        hl[f"A{r}"].fill = hl[f"B{r}"].fill = INPUT_FILL
+        hl[f"A{r}"].number_format = US_DATE
+        hl[f"C{r}"] = (f'=IF(AND(A{r}="",TRIM(B{r})=""),"",IF(A{r}="","Check: no date",'
+                       f'IF(NOT(ISNUMBER(A{r})),"Check: date is text",IF(WEEKDAY(A{r},2)>5,"Weekend: no effect","OK"))))')
+        _fill_cells(hl, "C", [r], FORMULA_FILL)
+        hl[f"C{r}"].alignment = Alignment(horizontal="left")
+    for i, (d, name) in enumerate(TOT_SAMPLE_HOLIDAYS):
+        hl[f"A{5 + i}"], hl[f"B{5 + i}"] = d, name
+    hl.conditional_formatting.add(f"C5:C{hlast}", FormulaRule(formula=['LEFT($C5,5)="Check"'], fill=ALERT_FILL))
+    hl.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Staff Time-Off Tracker (Days Used and Left, Split at Year End)",
+        "",
+        f"1. Summary tab, B1 (yellow): the year to count, 2000 to 2099. A5:B{sl} (yellow): each person once, with their days off for that year (your own policy; halves are fine). The sample is a fictional bakery with five staff.",
+        f"2. Holidays tab, A5:B{hlast} (yellow): the days your business is closed, for every year your requests touch (this year and next). Replace the sample list with yours. A holiday on a weekend is shown as \"Weekend: no effect\".",
+        f"3. Requests tab, A5:E{rl} (yellow): one row per request. Pick the employee and the type (Vacation, Sick, Personal) from the dropdowns, type the first and last day off, and Y in Half day for a half day. Type dates as dates (12/28/2026), not as text.",
+        "4. Days in the year, Requests F5: =IF(I5<>\"OK\",\"\",IF(MAX(B5,DATE(Summary!$B$1,1,1))>MIN(C5,DATE(Summary!$B$1,12,31)),0,IF(E5=\"Y\",0.5,1)*NETWORKDAYS(MAX(B5,DATE(Summary!$B$1,1,1)),MIN(C5,DATE(Summary!$B$1,12,31)),Holidays!$A$5:$A$104))). MAX and MIN cut the request to 01/01 and 12/31 of the year; NETWORKDAYS counts Monday to Friday and skips the Holidays list.",
+        "5. The IF(MAX(...)>MIN(...),0,...) part is the guard. Without it, a request that lies entirely in another year (01/11/2027 to 01/15/2027 viewed as 2026) makes NETWORKDAYS count backward and return a negative number, which lowers that person's total.",
+        "6. Whole request, G5: the same count without the year cut, so you can see a 12/28/2026 to 01/04/2027 request is 5 days, 4 of them in 2026. Days in other years, H5: G5 - F5. Change Summary B1 to 2027 to see the other part.",
+        "7. Summary C5 (Used): =SUMIFS(Requests!$F$5:$F$1004,Requests!$A$5:$A$1004,A5). Left, D5: =B5-C5. Vacation, Sick and Personal (E:G) add Used by type. Status says Over by ... day(s) when Left is below 0.",
+        "8. Requests Check (I) shows Check for a missing or unlisted employee, a blank or text date, a date with a time, End before Start, a type not on the list, Half day other than Y, a half day on a multi-day request and two requests for the same person that overlap (a duplicate row counts). Those rows are not counted until fixed.",
+        "9. CHECK (Summary K20) is OK when the year is valid, Summary and Requests agree (K11 = 0), no Request, Summary or Holidays row shows Check and nothing is typed below the last row. Being over the allowance is shown (K15) but does not turn CHECK to Check.",
+        "10. Weekends are Saturday and Sunday. For a different work week, Excel and Google Sheets have NETWORKDAYS.INTL (not used here). Type dates without a time of day; a date with a time shows Check: date has a time.",
+        "11. This sheet counts days only. Pay, accrual rates, carryover, payouts and state leave rules are set by your own policy and your state; the sheet does not model them.",
+        "",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    sm.print_title_rows = "4:4"
+    rq.print_title_rows = "4:4"
+    hl.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-time-off-tracker.xlsx")
+
+
+# --- paste into scripts/build-templates.py (additions only), register keep_latest_duplicate() in __main__ ---
+# Uses the module's own: Workbook, date, datetime, Font, Alignment, PatternFill, FormulaRule, OUT, US_DATE,
+# HEADER_FILL, HEADER_FONT, INPUT_FILL, FORMULA_FILL, DONE_FILL, ALERT_FILL, CHECK_ORANGE,
+# _head_row, _summary_block, _fill_cells, notes_sheet, finish_letter.
+
+KLD_FIRST = 5
+KLD_LAST = 1004
+KLD_DATE_HIDE0 = "mm/dd/yyyy;;"  # 0 (no real date for the key) shows blank, not 12/30/1899
+
+
+def _kld_sample_rows():
+    """Fictional customer list merged from three exports: (email, name, street, city, state, ZIP, updated)."""
+    return [
+        ("maria@brightbakery.com", "Maria Gomez", "14 Elm St", "Salem", "MA", "01970", date(2026, 3, 2)),
+        ("jon@harborframes.com", "Jon Park", "220 Water St", "Portland", "ME", "04101", date(2026, 5, 5)),
+        ("kim@birchstudio.com", "Kim Sato", "8 Birch Ln", "Montclair", "NJ", "07042", date(2026, 1, 10)),
+        ("lee@maplecandle.com", "Lee Walsh", "51 Maple Ave", "Burlington", "VT", "05401", "11/03/2026"),
+        ("MARIA@brightbakery.com ", "Maria Gomez", "390 Harbor Rd", "Gloucester", "MA", "01930", date(2026, 10, 15)),
+        ("jon@harborframes.com", "Jon Park", "220 Water St", "Portland", "ME", "04101", date(2026, 5, 5)),
+        ("kim@birchstudio.com", "Kim Sato", "77 Bloomfield Ave", "Montclair", "NJ", "07042", date(2026, 8, 20)),
+        ("rosa@tidewaterknits.com", "Rosa Diaz", "9 Dock Sq", "Kennebunkport", "ME", "04046", date(2026, 6, 12)),
+        ("Kim@BirchStudio.com", "Kim Sato", "12 Park St", "Montclair", "NJ", "07042", date(2026, 4, 2)),
+        ("ben@northfieldsoap.com", "Ben Ortiz", "400 Main St", "Northfield", "MN", "55057", date(2026, 9, 9)),
+        ("ben@northfieldsoap.com", "Ben Ortiz", "18 Division St", "Northfield", "MN", "55057", date(2026, 2, 14)),
+    ]
+
+
+def keep_latest_duplicate():
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Customers"
+    f, last = KLD_FIRST, KLD_LAST
+    rg = lambda c: f"${c}${f}:${c}${last}"  # noqa: E731
+
+    ws["A1"] = (f"One row per customer record (yellow A:G, rows {f} to {last}), in any order, pasted from every export. "
+                "Fictional sample.")
+    ws["A2"] = ("Result: Keep = the newest row for that email (case and extra spaces ignored). Older and Same-day repeat "
+                "rows are the ones to drop. Fix every Check row first.")
+    ws["A1"].font = ws["A2"].font = Font(italic=True)
+    _head_row(ws, 4, ["Email", "Name", "Street", "City", "State", "ZIP", "Updated", "Key (email, cleaned)",
+                      "Newest date for key", "Result", "First time key appears"],
+              [30, 14, 18, 14, 7, 8, 12, 28, 12, 18, 10], height=46)
+    for r in range(f, last + 1):
+        for col in "ABCDEFG":
+            ws[f"{col}{r}"].fill = INPUT_FILL
+        ws[f"F{r}"].number_format = "@"
+        ws[f"G{r}"].number_format = US_DATE
+        ws[f"H{r}"] = f'=IF(TRIM(A{r})="","",LOWER(TRIM(A{r})))'
+        ws[f"I{r}"] = f'=IF(H{r}="","",_xlfn.MAXIFS({rg("G")},{rg("H")},H{r}))'
+        ws[f"J{r}"] = (f'=IF(H{r}="",IF(COUNTA(B{r}:G{r})=0,"","Check: no email"),'
+                       f'IF(ISTEXT(G{r}),"Check: text date",IF(G{r}="","Check: no date",'
+                       f'IF(G{r}=I{r},IF(COUNTIFS($H${f}:H{r},H{r},$G${f}:G{r},G{r})=1,"Keep","Same-day repeat"),'
+                       f'"Older"))))')
+        ws[f"K{r}"] = f'=IF(H{r}="","",IF(COUNTIF($H${f}:H{r},H{r})=1,1,0))'
+        ws[f"I{r}"].number_format = KLD_DATE_HIDE0
+        ws[f"K{r}"].number_format = "0"
+        _fill_cells(ws, "HIJK", [r], FORMULA_FILL, align_right=False)
+        ws[f"I{r}"].alignment = ws[f"K{r}"].alignment = Alignment(horizontal="right")
+    for i, row in enumerate(_kld_sample_rows()):
+        r = f + i
+        for col, v in zip("ABCDEFG", row):
+            ws[f"{col}{r}"] = v
+        if isinstance(row[6], str):
+            ws[f"G{r}"].alignment = Alignment(horizontal="left")
+
+    ws.column_dimensions["L"].width = 3
+    ws.column_dimensions["M"].width = 40
+    ws.column_dimensions["N"].width = 10
+    ws["M4"] = "Summary"
+    ws["M4"].font = Font(bold=True)
+    j, k = rg("J"), rg("K")
+    _summary_block(ws, "M", "N", [
+        (5, "Customers (different emails)", f"=SUM({k})", "#,##0"),
+        (6, "Keep rows", f'=COUNTIF({j},"Keep")', "#,##0"),
+        (7, "Older rows (drop)", f'=COUNTIF({j},"Older")', "#,##0"),
+        (8, "Same-day repeat rows (drop)", f'=COUNTIF({j},"Same-day repeat")', "#,##0"),
+        (9, "Rows showing Check", f'=COUNTIF({j},"Check*")', "#,##0"),
+        (10, "  of those, dates typed as text", f'=COUNTIF({j},"Check: text date")', "#,##0"),
+        (11, "Customers minus Keep rows (should be 0)", "=N5-N6", "#,##0"),
+        (12, f"Typed below row {last} (not read)", f"=COUNTA(A{last + 1}:G5000)", "#,##0"),
+        (13, "CHECK", '=IF(AND(N11=0,N9=0,N12=0),"OK","Check")', "General"),
+    ])
+    ws.conditional_formatting.add(f"J{f}:J{last}", FormulaRule(formula=[f'$J{f}="Keep"'], fill=DONE_FILL))
+    ws.conditional_formatting.add(f"J{f}:J{last}", FormulaRule(formula=[f'$J{f}="Same-day repeat"'], fill=CHECK_ORANGE))
+    ws.conditional_formatting.add(f"J{f}:J{last}", FormulaRule(formula=[f'LEFT($J{f},5)="Check"'], fill=ALERT_FILL))
+    ws.conditional_formatting.add(f"A{f}:B{last}", FormulaRule(formula=[f'$J{f}="Keep"'], fill=DONE_FILL))
+    ws.conditional_formatting.add("N9:N12", FormulaRule(formula=["N(N9)<>0"], fill=ALERT_FILL))
+    ws.conditional_formatting.add("N13", FormulaRule(formula=['$N$13<>"OK"'], fill=ALERT_FILL))
+    ws.conditional_formatting.add("N13", FormulaRule(formula=['$N$13="OK"'], fill=DONE_FILL))
+    ws.freeze_panes = f"A{f}"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Remove Duplicates but Keep the Most Recent Row",
+        "",
+        f"1. Customers tab, A{f}:G{last} (yellow): paste every export into one list, any order. Email is the customer key. Updated is the date the row was last changed (a date and time is fine; a later time on the same day wins). ZIP is formatted as text so 01970 keeps its leading zero. The sample is fictional.",
+        f"2. Key, H{f}: =IF(TRIM(A{f})=\"\",\"\",LOWER(TRIM(A{f}))). \"MARIA@brightbakery.com \" with a capital letter and a trailing space becomes the same key as maria@brightbakery.com. TRIM removes normal spaces only; a non-breaking space copied from a web page stays and makes a second key.",
+        f"3. Newest date for key, I{f}: =IF(H{f}=\"\",\"\",MAXIFS($G${f}:$G${last},$H${f}:$H${last},H{f})). The largest Updated date among all rows with that key. It is blank when the key has no real date. In this file it is stored as _xlfn.MAXIFS, which Excel and LibreOffice read as MAXIFS. MAXIFS needs Excel 2019 or Microsoft 365; Google Sheets has it.",
+        f"4. Result, J{f}: =IF(H{f}=\"\",IF(COUNTA(B{f}:G{f})=0,\"\",\"Check: no email\"),IF(ISTEXT(G{f}),\"Check: text date\",IF(G{f}=\"\",\"Check: no date\",IF(G{f}=I{f},IF(COUNTIFS($H${f}:H{f},H{f},$G${f}:G{f},G{f})=1,\"Keep\",\"Same-day repeat\"),\"Older\")))).",
+        "5. Keep = this row has the newest date for its key and is the first row with that date. Same-day repeat = another row above has the same key and the same newest date (and time), so only the upper one is kept. Older = a newer row exists for that key.",
+        "6. Check: text date. MAXIFS skips a date typed as text (left-aligned, such as '11/03/2026'), so without this check that row would show Older and the customer could vanish from the kept list. If the same customer also has a row with a real date, that row shows Keep even when the text date is newer, so fix every text date before you trust the Keep rows. Retype the date as a real date. Check: no date and Check: no email mean a cell is empty.",
+        f"7. First time key appears, K{f}: =IF(H{f}=\"\",\"\",IF(COUNTIF($H${f}:H{f},H{f})=1,1,0)). The sum of column K is the number of different customers (N5).",
+        "8. CHECK (N13) is OK when Customers minus Keep rows (N11) is 0, no row shows Check (N9), and nothing is typed below the last row. N11 above 0 means a customer has no Keep row, usually because its only dates are text or blank.",
+        "9. To get the clean list: turn on a filter for the header row (row 4), filter Result to Keep, copy the visible rows to a new tab, then paste as values only. Paste values before you delete anything here: the Result column changes as soon as rows are removed.",
+        "10. Two rows count as the same customer only when the cleaned emails match. Different emails for the same person (work and personal) stay two customers; the sheet does not compare names or addresses.",
+        "",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    ws.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-keep-latest-duplicate.xlsx")
+
+
+HCL_FIRST = 5
+HCL_LAST = 504
+HCL_DIGITS = '"0123456789"'
+# Fictional sample: (first, last, partner first, partner last, envelope override, street, city, state, ZIP, sent)
+HCL_SAMPLE = [
+    ("Ana", "Lopez", "Ben", "Lopez", "", "14 Beacon Street", "Boston", "MA", "02108", "Y"),
+    ("Grace", "Kim", "", "", "", "220 Park Avenue", "Hoboken", "NJ", "07030", "Y"),
+    ("Raj", "Patel", "Mei", "Chen", "", "88 Maple Drive", "Austin", "TX", "78704", ""),
+    ("Tom", "Reyes", "Lisa", "", "", "5 Ocean View Road", "San Diego", "CA", "92109", ""),
+    ("Sam", "Ortiz", " ", "", "", "301 Elm Street Apt 2", "Denver", "CO", "80203", ""),
+    ("Pat", "Walsh", "Jo", "Walsh", "The Walsh Family", "47 Birch Lane", "Portland", "ME", "04101", "Y"),
+    (" Lena ", "Ford ", "", "", "", " 9 River Road ", "Burlington", "vt", "05401", ""),
+    ("", "", "", "", "Harbor Dental Team", "12 Harbor Street", "Providence", "RI", "02903", ""),
+    ("Carmen", "Diaz", "Luis", "Diaz-Ortega", "", "600 Pine Street", "Seattle", "WA", "98101-1234", ""),
+    ("Erin", "O'Neil", "Chris", "o'neil", "", "18 Lake Shore Drive", "Chicago", "IL", "60611", ""),
+    ("Dev", "Shah", "", "", "", "72 Main Street", "Hartford", "CT", 6103, ""),
+    ("Jordan", "Lee", "Taylor", "Brooks", "", "410 Oak Avenue", "Nashville", "TN", "37203", ""),
+]
+
+
+def _hcl_zip_digits(z, positions):
+    return f"SUMPRODUCT(--ISNUMBER(FIND(MID({z},{{{positions}}},1),{HCL_DIGITS})))"
+
+
+def holiday_card_list():
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Card list"
+    f1, ll = HCL_FIRST, HCL_LAST
+
+    ws["A1"] = ("Fictional sample. Type in the yellow columns A:J, rows 5 to 504. Names only (no Mr./Mrs.). "
+                "The ZIP column is Plain text: type 02108, not 2108.")
+    ws["A2"] = ("K:N build the envelope lines and the greeting with TRIM on every part. "
+                "O says OK or what to fix.")
+    ws["A1"].font = Font(italic=True)
+    ws["A2"].font = Font(italic=True)
+    _head_row(ws, 4, ["First name", "Last name", "Partner first", "Partner last (blank = same)",
+                      "Envelope override", "Street", "City", "State", "ZIP (text)", "Card sent (Y)",
+                      "Envelope line 1: name", "Greeting", "Envelope line 2: street",
+                      "Envelope line 3: city, state ZIP", "Check"],
+              [11, 12, 11, 12, 18, 21, 12, 6, 11, 7, 32, 25, 21, 24, 36], height=46)
+
+    for r in range(f1, ll + 1):
+        A, B, C, D, E, F, G, H, I = (f"TRIM({c}{r})" for c in "ABCDEFGHI")
+        ws[f"K{r}"] = (f'=IF({E}<>"",{E},IF({A}="","",IF({C}="",{A}&" "&{B},'
+                       f'IF(OR({D}="",{D}={B}),{A}&" and "&{C}&" "&{B},'
+                       f'{A}&" "&{B}&" and "&{C}&" "&{D}))))')
+        ws[f"L{r}"] = (f'=IF({A}="",IF({E}="","","Dear "&{E}&","),'
+                       f'IF({C}="","Dear "&{A}&",","Dear "&{A}&" and "&{C}&","))')
+        ws[f"M{r}"] = f"={F}"
+        ws[f"N{r}"] = f'=IF({G}&{H}&{I}="","",{G}&", "&UPPER({H})&" "&{I})'
+        d5 = _hcl_zip_digits(I, "1,2,3,4,5")
+        d9 = _hcl_zip_digits(I, "1,2,3,4,5,7,8,9,10")
+        ws[f"O{r}"] = (
+            f'=IF(TRIM(A{r}&B{r}&C{r}&D{r}&E{r}&F{r}&G{r}&H{r}&I{r}&J{r})="","",'
+            f'IF(AND({A}="",{E}=""),"Check: no first name",'
+            f'IF(AND({B}="",{E}=""),"Check: no last name",'
+            f'IF(AND({C}="",{D}<>""),"Check: partner last, no partner first",'
+            f'IF({F}="","Check: no street",'
+            f'IF({G}="","Check: no city",'
+            f'IF(LEN({H})<>2,"Check: state is not 2 letters",'
+            f'IF({I}="","Check: no ZIP",'
+            f'IF(AND(ISNUMBER(I{r}),N(I{r})<100000),"Check: ZIP stored as number ("&TEXT(N(I{r}),"00000")&")",'
+            f'IF(NOT(OR(AND(LEN({I})=5,{d5}=5),AND(LEN({I})=10,MID({I},6,1)="-",{d9}=9))),'
+            f'"Check: ZIP is not 5 digits or ZIP+4",'
+            f'IF(AND(TRIM(J{r})<>"",TRIM(J{r})<>"Y"),"Check: Card sent is Y or blank","OK")))))))))))')
+        _fill_cells(ws, "ABCDEFGHIJ", [r], INPUT_FILL, align_right=False)
+        _fill_cells(ws, "KLMNO", [r], FORMULA_FILL, align_right=False)
+        ws[f"I{r}"].number_format = "@"
+    for i, row in enumerate(HCL_SAMPLE):
+        r = f1 + i
+        for col, v in zip("ABCDEFGHIJ", row):
+            if v != "":
+                ws[f"{col}{r}"] = v
+
+    sent_dv = DataValidation(type="list", formula1='"Y"', allow_blank=True)
+    ws.add_data_validation(sent_dv)
+    sent_dv.add(f"J{f1}:J{ll}")
+
+    # Totals strip above the output columns (rows 2:3)
+    k, o = f"K{f1}:K{ll}", f"O{f1}:O{ll}"
+    strip = [
+        ("K", "Envelopes on the list", f'=SUMPRODUCT(--({k}<>""))', "0"),
+        ("L", "Marked sent (Y)", f'=SUMPRODUCT(({k}<>"")*(TRIM(J{f1}:J{ll})="Y"))', "0"),
+        ("M", "Left to send", "=K3-L3", "0"),
+        ("N", "Rows showing Check", f'=COUNTIF({o},"Check*")', "0"),
+        ("O", f"CHECK (no Check rows, nothing typed below row {ll})",
+         f'=IF(AND(N3=0,COUNTA(A{ll + 1}:J2000)=0,K3=COUNTIF({o},"OK")),"OK","Check")', "General"),
+    ]
+    for col, label, f, fmt in strip:
+        ws[f"{col}2"] = label
+        ws[f"{col}2"].font = Font(bold=True)
+        ws[f"{col}2"].alignment = Alignment(wrap_text=True, vertical="bottom")
+        ws[f"{col}3"] = f
+        ws[f"{col}3"].number_format = fmt
+        ws[f"{col}3"].fill = FORMULA_FILL
+        ws[f"{col}3"].alignment = Alignment(horizontal="right")
+    ws.row_dimensions[2].height = 30
+
+    ws.conditional_formatting.add(o, FormulaRule(formula=[f'LEFT($O{f1},5)="Check"'], fill=ALERT_FILL))
+    ws.conditional_formatting.add(f"K{f1}:N{ll}", FormulaRule(formula=[f'AND($K{f1}<>"",TRIM($J{f1})="Y")'],
+                                                              fill=DONE_FILL))
+    ws.conditional_formatting.add("N3", FormulaRule(formula=["$N$3>0"], fill=ALERT_FILL))
+    ws.conditional_formatting.add("O3", FormulaRule(formula=['$O$3<>"OK"'], fill=ALERT_FILL))
+    ws.freeze_panes = f"B{f1}"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Holiday Card List With Envelope Names for Couples",
+        "",
+        f"1. Card list tab, A5:J{ll} (yellow): one row per card. First and last name, the partner's first and last name if the card goes to two people, the street, city, 2-letter state and ZIP. Names only: the sheet adds no titles such as Mr., Mrs. or Dr. The sample names and addresses are fictional.",
+        "2. Partner last (D): leave it blank when both share the last name. Typing the same last name also works; the comparison ignores upper and lower case (lopez = Lopez in LibreOffice Calc), and the envelope uses the spelling in B.",
+        "3. Envelope override (E): type the exact envelope name to use instead, such as The Walsh Family or Harbor Dental Team. It wins over A:D. With no first name in A, the greeting uses the override too (Dear Harbor Dental Team,).",
+        "4. ZIP (I) is formatted as Plain text, so 02108 keeps its leading zero. Format the column as Plain text before you paste. A ZIP that arrives as the number 6103 shows Check: ZIP stored as number (06103): retype it as text 06103. A number formatted to show 06103 still joins into line 3 as 6103.",
+        "5. Envelope line 1, K5: =IF(TRIM(E5)<>\"\",TRIM(E5),IF(TRIM(A5)=\"\",\"\",IF(TRIM(C5)=\"\",TRIM(A5)&\" \"&TRIM(B5),IF(OR(TRIM(D5)=\"\",TRIM(D5)=TRIM(B5)),TRIM(A5)&\" and \"&TRIM(C5)&\" \"&TRIM(B5),TRIM(A5)&\" \"&TRIM(B5)&\" and \"&TRIM(C5)&\" \"&TRIM(D5)))))",
+        "   One person: Grace Kim. Same last name (or partner last blank): Ana and Ben Lopez. Different last names: Raj Patel and Mei Chen.",
+        "6. Every part is wrapped in TRIM, so a partner first name typed as a single space counts as blank (Sam Ortiz), and extra spaces around a name are dropped ( Lena  + Ford  = Lena Ford). Without TRIM, the space in C made the plain formula give Sam and   Ortiz in LibreOffice Calc.",
+        "7. Greeting, L5: =IF(TRIM(A5)=\"\",IF(TRIM(E5)=\"\",\"\",\"Dear \"&TRIM(E5)&\",\"),IF(TRIM(C5)=\"\",\"Dear \"&TRIM(A5)&\",\",\"Dear \"&TRIM(A5)&\" and \"&TRIM(C5)&\",\")). First names: Dear Ana and Ben,",
+        "8. Envelope line 2, M5: =TRIM(F5). Line 3, N5: =IF(TRIM(G5)&TRIM(H5)&TRIM(I5)=\"\",\"\",TRIM(G5)&\", \"&UPPER(TRIM(H5))&\" \"&TRIM(I5)), for example Boston, MA 02108. The state is shown in capitals.",
+        "9. Check (O) shows OK or the first thing to fix: no first name, no last name, a partner last name with no partner first name, no street, no city, a state that is not 2 letters, no ZIP, a ZIP stored as a number, a ZIP that is not 5 digits or ZIP+4 (12345-6789), or Card sent other than Y. It checks the shape of the ZIP only, not that it exists or matches the city.",
+        f"10. Row 3: envelopes on the list, cards marked sent (Y in J), left to send, rows showing Check, and CHECK (O3). CHECK is OK when no row shows Check and nothing is typed below row {ll}. The sample shows Check because of the ZIP typed as a number on row 15.",
+        "11. To print envelopes or labels with a mail merge, use columns K, M and N as the three address lines and L for the greeting. Copy K:O and paste as values into a new tab first if your mail merge tool reads formulas badly.",
+        "12. Names with a hyphen (Diaz-Ortega) or an apostrophe (O'Neil) need nothing special. Different-last-name couples always list A:B first; swap the people if you want the other order.",
+        "",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    ws.print_title_rows = "4:4"
+    ws.page_margins.left = ws.page_margins.right = 0.3
+    wb.save(OUT / "tidy-tabs-holiday-card-list.xlsx")
+
+
+ECL_ITEMS_LAST = 204
+ECL_LOG_LAST = 1004
+ECL_AS_OF = date(2026, 12, 1)
+ECL_SAMPLE_ITEMS = [
+    ("CAM-01", "Camera body (main)"),
+    ("CAM-02", "Camera body (backup)"),
+    ("LNS-01", "24-70mm zoom lens"),
+    ("TRI-01", "Photo tripod"),
+    ("TRI-02", "Video tripod with fluid head"),
+    ("MIC-01", "Shotgun mic"),
+    ("MIC-02", "Wireless lav mic kit"),
+    ("LGT-01", "LED panel light"),
+    ("LGT-02", "Light kit (3 heads)"),
+    ("REF-01", "5-in-1 reflector"),
+]
+
+
+def _ecl_sample_log():
+    """Fictional photo/video studio, 11/2026: (item ID, borrowed by, out, due back, returned or None)."""
+    return [
+        ("CAM-01", "Dana R.", date(2026, 11, 2), date(2026, 11, 9), date(2026, 11, 8)),
+        ("CAM-02", "Ivy C.", date(2026, 11, 10), date(2026, 11, 17), date(2026, 11, 14)),
+        ("TRI-01", "Hana L.", date(2026, 11, 16), date(2026, 11, 23), date(2026, 11, 24)),
+        ("TRI-02", "Dana R.", date(2026, 11, 18), date(2026, 11, 25), " "),
+        ("CAM-01", "Eli M.", date(2026, 11, 20), date(2026, 11, 27), None),
+        ("LNS-01", "Eli M.", date(2026, 11, 20), date(2026, 11, 27), date(2026, 11, 30)),
+        ("MIC-01", "Ivy C.", date(2026, 11, 24), date(2026, 12, 1), None),
+        ("LGT-02", "Finn K.", date(2026, 11, 25), date(2026, 12, 2), None),
+        ("MIC-02 ", "Gus T.", date(2026, 11, 28), date(2026, 12, 5), None),
+        ("LGT-02", "Dana R.", date(2026, 11, 29), date(2026, 12, 6), None),
+        ("GMB-01", "Finn K.", date(2026, 11, 30), date(2026, 12, 7), None),
+        ("LGT-01", "Hana L.", date(2026, 11, 30), date(2026, 12, 7), None),
+    ]
+
+
+def equipment_checkout_log():
+    wb = Workbook()
+    it = wb.active
+    it.title = "Items"
+    lg = wb.create_sheet("Log")
+    il, ll = ECL_ITEMS_LAST, ECL_LOG_LAST
+    key = f"Log!$H$5:$H${ll}"
+    m = f"MATCH(TRIM(A{{r}}),{key},0)"
+
+    # Items: as-of date, then one row per item
+    _settings_rows(it, [
+        (1, "As-of date", ECL_AS_OF, US_DATE,
+         "Type the date to count overdue days from (yellow). =TODAY() also works, but the numbers then change every day."),
+    ])
+    it["A2"] = ("Fictional sample: a small photo and video studio lending gear to its crew. "
+                f"List each item once in A:B (rows 5 to {il}); log every checkout on the Log tab.")
+    it["A2"].font = Font(italic=True)
+    _head_row(it, 4, ["Item ID", "Description", "Status", "Who has it", "Out since", "Due back",
+                      "Days overdue", "Open rows", "Times borrowed", "Check"],
+              [13, 26, 8, 12, 11, 11, 9, 7, 10, 22], height=46)
+    for r in range(5, il + 1):
+        mr = m.format(r=r)
+        it[f"A{r}"].fill = it[f"B{r}"].fill = INPUT_FILL
+        it[f"C{r}"] = f'=IF(TRIM(A{r})="","",IF(COUNTIF({key},TRIM(A{r}))>0,"Out","In"))'
+        it[f"D{r}"] = f'=IF(C{r}<>"Out","",INDEX(Log!$B$5:$B${ll},{mr})&"")'
+        for col, src in (("E", "C"), ("F", "D")):
+            idx = f"INDEX(Log!${src}$5:${src}${ll},{mr})"
+            it[f"{col}{r}"] = f'=IF(C{r}<>"Out","",IF({idx}="","",{idx}))'
+            it[f"{col}{r}"].number_format = US_DATE
+        it[f"G{r}"] = f'=IF(AND(C{r}="Out",ISNUMBER(F{r}),ISNUMBER($B$1)),MAX(0,$B$1-F{r}),"")'
+        it[f"H{r}"] = f'=IF(TRIM(A{r})="","",COUNTIF({key},TRIM(A{r})))'
+        it[f"I{r}"] = f'=IF(TRIM(A{r})="","",SUMPRODUCT((TRIM(Log!$A$5:$A${ll})=TRIM(A{r}))*1))'
+        it[f"J{r}"] = (f'=IF(TRIM(A{r})="","",IF(LEN(A{r})<>LEN(TRIM(A{r})),"Check: extra space in ID",'
+                       f'IF(COUNTIF($A$5:$A${il},TRIM(A{r}))>1,"Check: listed twice",'
+                       f'IF(H{r}>1,"Check: out twice",""))))')
+        for col in "GHI":
+            it[f"{col}{r}"].number_format = "0"
+        _fill_cells(it, "CDEFGHIJ", [r], FORMULA_FILL, align_right=False)
+        for col in "CGHI":
+            it[f"{col}{r}"].alignment = Alignment(horizontal="center")
+        for col in "EF":
+            it[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, (a, b) in enumerate(ECL_SAMPLE_ITEMS):
+        it[f"A{5 + i}"], it[f"B{5 + i}"] = a, b
+    it.column_dimensions["K"].width = 3
+    it.column_dimensions["L"].width = 36
+    it.column_dimensions["M"].width = 11
+    it["L4"], it["M4"] = "Totals and checks", "Value"
+    for c in ("L4", "M4"):
+        it[c].fill, it[c].font = HEADER_FILL, HEADER_FONT
+        it[c].alignment = Alignment(vertical="center", wrap_text=True)
+    ir = lambda c: f"{c}5:{c}{il}"  # noqa: E731
+    _summary_block(it, "L", "M", [
+        (5, "As-of date (B1)", '=IF(AND(ISNUMBER(B1),B1>=1),IF(INT(B1)=B1,"OK","Check: has a time"),"Check")',
+         "General"),
+        (6, "Items listed", f'=COUNTIF({ir("C")},"?*")', "0"),
+        (7, "Out", f'=COUNTIF({ir("C")},"Out")', "0"),
+        (8, "In", f'=COUNTIF({ir("C")},"In")', "0"),
+        (9, "Overdue (days overdue above 0)", f'=COUNTIF({ir("G")},">0")', "0"),
+        (10, "Most days overdue", f'=IF(M9=0,0,MAX({ir("G")}))', "0"),
+        (11, "Item rows showing Check", f'=COUNTIF({ir("J")},"Check*")', "0"),
+        (12, "Log rows showing Check", f'=COUNTIF(Log!$G$5:$G${ll},"Check*")', "0"),
+        (13, "Open Log rows (no Returned date)", f'=COUNTIF({key},"?*")', "0"),
+        (14, "Open rows matched to an item", f'=SUM({ir("H")})', "0"),
+        (15, "Log rows with an extra space (counted)", f'=COUNTIF(Log!$G$5:$G${ll},"Note*")', "0"),
+        (16, f"Typed below row {il} or {ll} (not read)", f"=COUNTA(A{il + 1}:B3000)+COUNTA(Log!A{ll + 1}:F5000)", "0"),
+        (17, "CHECK", '=IF(AND(M5="OK",M11=0,M12=0,M13=M14,M16=0),"OK","Check")', "General"),
+    ])
+    it.conditional_formatting.add(ir("C"), FormulaRule(formula=['$C5="Out"'], fill=CHECK_ORANGE))
+    it.conditional_formatting.add(ir("C"), FormulaRule(formula=['$C5="In"'], fill=DONE_FILL))
+    it.conditional_formatting.add(ir("G"), FormulaRule(formula=["N($G5)>0"], fill=ALERT_FILL))
+    it.conditional_formatting.add(ir("J"), FormulaRule(formula=['LEFT($J5,5)="Check"'], fill=ALERT_FILL))
+    it.conditional_formatting.add("M5", FormulaRule(formula=['$M$5<>"OK"'], fill=ALERT_FILL))
+    it.conditional_formatting.add("M9", FormulaRule(formula=["$M$9>0"], fill=ALERT_FILL))
+    it.conditional_formatting.add("M11:M12", FormulaRule(formula=["M11>0"], fill=ALERT_FILL))
+    it.conditional_formatting.add("M14", FormulaRule(formula=["$M$14<>$M$13"], fill=ALERT_FILL))
+    it.conditional_formatting.add("M16", FormulaRule(formula=["$M$16>0"], fill=ALERT_FILL))
+    it.conditional_formatting.add("M17", FormulaRule(formula=['$M$17<>"OK"'], fill=ALERT_FILL))
+    it.freeze_panes = "A5"
+
+    # Log: one row per checkout
+    lg["A1"] = (f"One row per checkout (yellow A:F, rows 5 to {ll}), in any order. Type the Returned date when "
+                "the item comes back; a blank Returned cell means the item is still out. Fictional sample.")
+    lg["A2"] = ("Open key (H) = the trimmed Item ID while Returned is blank, so a Returned cell holding only a space "
+                "still counts as out and \"MIC-02 \" counts as MIC-02.")
+    lg["A1"].font = lg["A2"].font = Font(italic=True)
+    _head_row(lg, 4, ["Item ID", "Borrowed by", "Out date", "Due back", "Returned", "Note", "Check", "Open key"],
+              [11, 14, 11, 11, 11, 22, 34, 10], height=46)
+    for r in range(5, ll + 1):
+        for col in "ABCDEF":
+            lg[f"{col}{r}"].fill = INPUT_FILL
+        for col in "CDE":
+            lg[f"{col}{r}"].number_format = US_DATE
+        lg[f"G{r}"] = (
+            f'=IF(AND(TRIM(A{r})="",TRIM(B{r})="",TRIM(C{r})="",TRIM(D{r})="",TRIM(E{r})=""),"",'
+            f'IF(TRIM(A{r})="","Check: no item ID",'
+            f'IF(COUNTIF(Items!$A$5:$A${il},TRIM(A{r}))=0,"Check: not on item list",'
+            f'IF(NOT(ISNUMBER(C{r})),"Check: out date missing or text",'
+            f'IF(NOT(ISNUMBER(D{r})),"Check: due date missing or text",'
+            f'IF(D{r}<C{r},"Check: due before out date",'
+            f'IF(OR(INT(C{r})<>C{r},INT(D{r})<>D{r}),"Check: out or due date has a time",'
+            f'IF(AND(TRIM(E{r})<>"",NOT(ISNUMBER(E{r}))),"Check: Returned is text",'
+            f'IF(AND(ISNUMBER(E{r}),E{r}<C{r}),"Check: returned before out date",'
+            f'IF(AND(H{r}<>"",COUNTIF($H$5:$H${ll},H{r})>1),"Check: out twice",'
+            f'IF(LEN(A{r})<>LEN(TRIM(A{r})),"Note: extra space in ID",'
+            f'IF(AND(E{r}<>"",TRIM(E{r})=""),"Note: Returned holds only spaces",""))))))))))))')
+        lg[f"H{r}"] = f'=IF(TRIM(E{r})="",TRIM(A{r}),"")'
+        _fill_cells(lg, "GH", [r], FORMULA_FILL, align_right=False)
+    for i, row in enumerate(_ecl_sample_log()):
+        for j, v in enumerate(row):
+            if v is not None:
+                lg.cell(row=5 + i, column=1 + j, value=v)
+    id_list = DataValidation(type="list", formula1=f"=Items!$A$5:$A${il}", allow_blank=True, errorStyle="warning")
+    lg.add_data_validation(id_list)
+    id_list.add(f"A5:A{ll}")
+    lg.conditional_formatting.add(f"G5:G{ll}", FormulaRule(formula=['LEFT($G5,5)="Check"'], fill=ALERT_FILL))
+    lg.conditional_formatting.add(f"G5:G{ll}", FormulaRule(formula=['LEFT($G5,4)="Note"'], fill=CHECK_ORANGE))
+    lg.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Equipment Checkout Log (Who Has Each Item and How Many Days Overdue)",
+        "",
+        f"1. Items tab, A5:B{il} (yellow): each item once, with a short ID (CAM-01) and a description. The sample is a fictional photo and video studio lending gear to its crew in November 2026.",
+        "2. Items B1 (yellow): the as-of date. Days overdue count from this date, so the sheet gives the same answer every time you open it. Type =TODAY() in B1 instead if you want it to move with the calendar.",
+        f"3. Log tab, A5:F{ll} (yellow): one row per checkout with the item ID (the dropdown lists the Items IDs), who borrowed it, the out date, the due-back date and, when it comes back, the Returned date. A blank Returned cell means the item is still out. Rows can be in any order.",
+        "4. Open key, Log H5: =IF(TRIM(E5)=\"\",TRIM(A5),\"\"). It holds the item ID only while the item is out. TRIM makes a Returned cell that holds only a space count as blank (still out) and makes \"MIC-02 \" with a trailing space count as MIC-02.",
+        f"5. Status, Items C5: =IF(TRIM(A5)=\"\",\"\",IF(COUNTIF(Log!$H$5:$H${ll},TRIM(A5))>0,\"Out\",\"In\")). Open rows, H5, is the same COUNTIF: 1 is normal, 2 or more means the log shows the item out twice.",
+        f"6. Who has it, Items D5: =IF(C5<>\"Out\",\"\",INDEX(Log!$B$5:$B${ll},MATCH(TRIM(A5),Log!$H$5:$H${ll},0))&\"\"). MATCH finds the first open row for the item, from the top. Out since (E) and Due back (F) use the same INDEX/MATCH on Log columns C and D, wrapped in IF(INDEX(...)=\"\",\"\",INDEX(...)) so a blank date stays blank instead of showing 0 (12/30/1899). The &\"\" keeps a blank name from showing as 0.",
+        "7. Days overdue, Items G5: =IF(AND(C5=\"Out\",ISNUMBER(F5),ISNUMBER($B$1)),MAX(0,$B$1-F5),\"\"). An item due on the as-of date shows 0; one due the day before shows 1. Items that are In show nothing.",
+        "8. Times borrowed (I) counts every Log row for the item, returned or not, with the IDs trimmed.",
+        "9. Items Check (J): extra space in the ID, the same ID listed twice, or the item out twice. When an item is out twice, Who has it shows the upper open row; find the row that was really returned and type its Returned date.",
+        "10. Log Check (G): no item ID, an ID that is not on the item list (a typo, or an item you have not listed yet), a missing or text out date or due date, due before out, an out or due date with a time of day, a Returned cell with text instead of a date, returned before out, and the item out twice. A Note (orange) marks an extra space in the ID or a Returned cell holding only spaces: those rows are still counted correctly.",
+        f"11. CHECK (Items M17) is OK when the as-of date is a date without a time, no Items or Log row shows Check, every open Log row belongs to a listed item (M13 = M14) and nothing is typed below row {il} on Items or row {ll} on the Log. The sample shows Check on purpose: LGT-02 is out twice and GMB-01 (a gimbal) is not on the item list.",
+        "12. IDs match without regard to upper and lower case (cam-01 finds CAM-01 in LibreOffice Calc). Leave * ? and ~ out of item IDs: COUNTIF and MATCH can read them as wildcards.",
+        "13. Deposits, damage, late fees and who is responsible for lost gear are your own policy; the sheet only tracks dates and names.",
+        "",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    it.print_title_rows = "4:4"
+    lg.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-equipment-checkout-log.xlsx")
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     inventory()
@@ -25908,4 +26544,8 @@ if __name__ == "__main__":
     bank_statement_reconciliation()
     lookup_across_supplier_tabs()
     retainer_rollover_hours()
+    time_off_tracker()
+    keep_latest_duplicate()
+    holiday_card_list()
+    equipment_checkout_log()
     print("\n".join(sorted(p.name for p in OUT.iterdir())))

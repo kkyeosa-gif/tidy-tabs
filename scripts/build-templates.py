@@ -26273,6 +26273,220 @@ def equipment_checkout_log():
     wb.save(OUT / "tidy-tabs-equipment-checkout-log.xlsx")
 
 
+MPG_LOG_LAST = 1004
+MPG_VEH_FIRST = 5
+MPG_VEH_LAST = 24
+MPG_PRICE_FMT = '"$"0.000'
+MPG_SAMPLE_VEHICLES = [
+    ("Van", "2019 cargo van, flower deliveries"),
+    ("Car", "2021 hatchback, errands and bank runs"),
+]
+
+
+def _mpg_sample_fillups():
+    """Fictional flower shop, November 2026: (date, vehicle, odometer, gallons, total cost, full Y/N, note).
+    Car 11/20 has a deliberate odometer typo (2,265 for 22,665)."""
+    return [
+        (date(2026, 11, 2), "Van", 41200, 18.0, 63.00, "Y", "Start of log: filled to the top"),
+        (date(2026, 11, 3), "Car", 22100, 10.0, 34.00, "Y", "Start of log: filled to the top"),
+        (date(2026, 11, 6), "Van", 41452, 8.0, 27.60, "N", "$25 + tax, in a hurry"),
+        (date(2026, 11, 10), "Van", 41610, 12.5, 43.00, "Y", ""),
+        (date(2026, 11, 12), "Car", 22410, 9.8, 33.30, "Y", ""),
+        (date(2026, 11, 15), "Van", 41890, 17.5, 61.25, "Y", "Wedding order, two trips"),
+        (date(2026, 11, 19), "Van", 42040, 5.0, 17.45, "N", ""),
+        (date(2026, 11, 20), "Car", 2265, 8.1, 27.50, "Y", "Typo: should be 22,665"),
+        (date(2026, 11, 21), "Van", 42155, 4.25, 14.83, "N", ""),
+        (date(2026, 11, 24), "Van", 42330, 13.1, 45.31, "Y", ""),
+        (date(2026, 11, 27), "Car", 22930, 8.9, 30.71, "Y", ""),
+        (date(2026, 11, 28), "Van", 42505, 6.0, 20.94, "N", "Log ends on a partial"),
+    ]
+
+
+def mpg_fuel_log():
+    wb = Workbook()
+    fu = wb.active
+    fu.title = "Fill-ups"
+    vh = wb.create_sheet("Vehicles")
+    ll, v1, v2 = MPG_LOG_LAST, MPG_VEH_FIRST, MPG_VEH_LAST
+    A, B, C, D, E, F, H, I = (f"${c}$5:${c}${ll}" for c in "ABCDEFHI")
+    fa, fb, fd, fe, fh, fi, fk, fm, fn, fo, fp = (f"'Fill-ups'!${c}$5:${c}${ll}" for c in "ABDEHIKMNOP")
+    vlist = f"Vehicles!$A${v1}:$A${v2}"
+    full_crit = f'{B},B{{r}},{F},"Y",{H},"OK",{I},"OK",{A},"<"&A{{r}}'
+
+    # Fill-ups: one row per trip to the pump
+    fu["A1"] = (f"One row per fill-up (yellow A:G, rows 5 to {ll}), any order, one row per vehicle per date. "
+                "Full tank? = Y when you filled until the pump clicked off, N for a partial fill. Fictional sample.")
+    fu["A2"] = ("MPG is figured full tank to full tank: miles since the vehicle's previous full fill (found by date) "
+                "divided by all the gallons bought since then, partial fills included.")
+    fu["A1"].font = fu["A2"].font = Font(italic=True)
+    _head_row(fu, 4, ["Date", "Vehicle", "Odometer", "Gallons", "Total cost", "Full tank? (Y/N)", "Note",
+                      "Row check", "Odometer check", "Price per gallon", "Previous full fill", "Previous full odometer",
+                      "Miles", "Gallons since", "MPG", "Fuel cost since", "Cost per mile"],
+              [12, 11, 10, 9, 10, 9, 24, 32, 32, 10, 23, 11, 8, 9, 8, 10, 9], height=46)
+    for r in range(5, ll + 1):
+        for col in "ABCDEFG":
+            fu[f"{col}{r}"].fill = INPUT_FILL
+        fu[f"H{r}"] = (f'=IF(AND(A{r}="",TRIM(B{r})="",C{r}="",D{r}="",E{r}="",TRIM(F{r})=""),"",'
+                       f'IF(A{r}="","Check: no date",IF(NOT(ISNUMBER(A{r})),"Check: date is text",'
+                       f'IF(A{r}<1,"Check: date below 1",IF(A{r}<>INT(A{r}),"Check: date has a time",'
+                       f'IF(TRIM(B{r})="","Check: no vehicle",IF(COUNTIF({vlist},B{r})=0,"Check: vehicle not on the list",'
+                       f'IF(C{r}="","Check: no odometer",IF(NOT(ISNUMBER(C{r})),"Check: odometer is text",'
+                       f'IF(C{r}<=0,"Check: odometer 0 or below",IF(ROUND(C{r},1)<>C{r},"Check: odometer over 1 decimal",'
+                       f'IF(D{r}="","Check: no gallons",IF(NOT(ISNUMBER(D{r})),"Check: gallons are text",'
+                       f'IF(D{r}<=0,"Check: gallons 0 or below",IF(ROUND(D{r},3)<>D{r},"Check: gallons over 3 decimals",'
+                       f'IF(E{r}="","Check: no cost",IF(NOT(ISNUMBER(E{r})),"Check: cost is text",'
+                       f'IF(E{r}<0,"Check: cost below 0",IF(ROUND(E{r},2)<>E{r},"Check: cost over 2 decimals",'
+                       f'IF(AND(F{r}<>"Y",F{r}<>"N"),"Check: Full tank? is not Y or N",'
+                       f'IF(COUNTIFS({B},B{r},{A},A{r})>1,"Check: same vehicle twice on one date",'
+                       '"OK")))))))))))))))))))))')
+        fu[f"I{r}"] = (f'=IF(H{r}<>"OK","",IF(C{r}<=_xlfn.MAXIFS({C},{B},B{r},{H},"OK",{A},"<"&A{r}),'
+                       '"Check: not above an earlier reading","OK"))')
+        fu[f"J{r}"] = f'=IF(H{r}="OK",ROUND(E{r}/D{r},3),"")'
+        crit = full_crit.format(r=r)
+        fu[f"K{r}"] = (f'=IF(H{r}<>"OK","",IF(OR(F{r}<>"Y",I{r}<>"OK"),"Adds to the next full fill",'
+                       f'IF(COUNTIFS({crit})=0,"First full fill",_xlfn.MAXIFS({A},{crit}))))')
+        fu[f"L{r}"] = f'=IF(ISNUMBER(K{r}),SUMIFS({C},{B},B{r},{A},K{r},{H},"OK"),"")'
+        fu[f"M{r}"] = f'=IF(ISNUMBER(K{r}),ROUND(C{r}-L{r},1),"")'
+        since = f'{B},B{r},{H},"OK",{A},">"&K{r},{A},"<="&A{r}'
+        fu[f"N{r}"] = f'=IF(ISNUMBER(K{r}),ROUND(SUMIFS({D},{since}),3),"")'
+        fu[f"O{r}"] = f'=IF(ISNUMBER(K{r}),ROUND(M{r}/N{r},2),"")'
+        fu[f"P{r}"] = f'=IF(ISNUMBER(K{r}),ROUND(SUMIFS({E},{since}),2),"")'
+        fu[f"Q{r}"] = f'=IF(ISNUMBER(K{r}),ROUND(P{r}/M{r},3),"")'
+        for col, fmt in zip("ACDEJKLMNOPQ", [US_DATE, "#,##0", "0.000", USD, MPG_PRICE_FMT, US_DATE, "#,##0",
+                                              "#,##0", "0.000", "0.00", USD, MPG_PRICE_FMT]):
+            fu[f"{col}{r}"].number_format = fmt
+        _fill_cells(fu, "HIJKLMNOPQ", [r], FORMULA_FILL)
+        for col in "HIK":
+            fu[f"{col}{r}"].alignment = Alignment(horizontal="left")
+        fu[f"F{r}"].alignment = Alignment(horizontal="center")
+    for i, row in enumerate(_mpg_sample_fillups()):
+        for col, v in zip("ABCDEFG", row):
+            if v != "":
+                fu[f"{col}{5 + i}"] = v
+    veh_dv = DataValidation(type="list", formula1=f"={vlist}", allow_blank=True)
+    yn_dv = DataValidation(type="list", formula1='"Y,N"', allow_blank=True)
+    fu.add_data_validation(veh_dv)
+    fu.add_data_validation(yn_dv)
+    veh_dv.add(f"B5:B{ll}")
+    yn_dv.add(f"F5:F{ll}")
+    fu["O1"] = "CHECK"
+    fu["O1"].font = Font(bold=True)
+    fu["O1"].alignment = Alignment(horizontal="right")
+    fu["P1"] = "=Vehicles!S20"
+    fu["P1"].fill = FORMULA_FILL
+    fu["P1"].alignment = Alignment(horizontal="center")
+    fu["O2"] = "Rows to check"
+    fu["O2"].font = Font(bold=True)
+    fu["O2"].alignment = Alignment(horizontal="right")
+    fu["P2"] = "=Vehicles!S7+Vehicles!S8"
+    fu["P2"].fill = FORMULA_FILL
+    fu["P2"].alignment = Alignment(horizontal="center")
+    fu.conditional_formatting.add(f"H5:I{ll}", FormulaRule(formula=['LEFT(H5,5)="Check"'], fill=ALERT_FILL))
+    fu.conditional_formatting.add(f"O5:O{ll}", FormulaRule(formula=["ISNUMBER($O5)"], fill=DONE_FILL))
+    fu.conditional_formatting.add(f"K5:K{ll}", FormulaRule(formula=['LEFT($K5,4)="Adds"'],
+                                                            fill=PatternFill("solid", fgColor="DDEBF7")))
+    fu.conditional_formatting.add("P1", FormulaRule(formula=['$P$1<>"OK"'], fill=ALERT_FILL))
+    fu.conditional_formatting.add("P2", FormulaRule(formula=["N($P$2)>0"], fill=ALERT_FILL))
+    fu.freeze_panes = "C5"
+
+    # Vehicles: one row per vehicle, totals over its full-to-full intervals
+    vh["A1"] = (f"Type each vehicle once (yellow A{v1}:B{v2}). The Fill-ups Vehicle dropdown reads this list. "
+                "Totals cover full-to-full intervals only, so they match the MPG column.")
+    vh["A2"] = ("Gallons bought before a vehicle's first full fill or after its last full fill are not in an interval "
+                "yet (S17). Fuel economy and fuel cost only: not a mileage-rate or deduction log.")
+    vh["A1"].font = vh["A2"].font = Font(italic=True)
+    _head_row(vh, 4, ["Vehicle", "Description", "Fill-ups (OK rows)", "Full-to-full intervals", "Miles",
+                      "Gallons", "MPG", "Fuel cost", "Cost per mile", "Latest MPG", "Lowest MPG", "Highest MPG",
+                      "Last fill-up", "Average price per gallon", "Rows to check", "List check"],
+              [12, 34, 9, 10, 9, 9, 8, 10, 9, 8, 8, 8, 11, 10, 8, 18], height=46)
+    for r in range(v1, v2 + 1):
+        vh[f"A{r}"].fill = vh[f"B{r}"].fill = INPUT_FILL
+        on = f'TRIM(A{r})=""'
+        vh[f"C{r}"] = f'=IF({on},"",COUNTIFS({fb},A{r},{fh},"OK"))'
+        vh[f"D{r}"] = f'=IF({on},"",COUNTIFS({fb},A{r},{fk},">0"))'
+        vh[f"E{r}"] = f'=IF(N(D{r})=0,"",ROUND(SUMIFS({fm},{fb},A{r}),1))'
+        vh[f"F{r}"] = f'=IF(N(D{r})=0,"",ROUND(SUMIFS({fn},{fb},A{r}),3))'
+        vh[f"G{r}"] = f'=IF(N(D{r})=0,"",ROUND(E{r}/F{r},2))'
+        vh[f"H{r}"] = f'=IF(N(D{r})=0,"",ROUND(SUMIFS({fp},{fb},A{r}),2))'
+        vh[f"I{r}"] = f'=IF(N(D{r})=0,"",ROUND(H{r}/E{r},3))'
+        vh[f"J{r}"] = f'=IF(N(D{r})=0,"",SUMIFS({fo},{fb},A{r},{fa},_xlfn.MAXIFS({fa},{fb},A{r},{fk},">0")))'
+        vh[f"K{r}"] = f'=IF(N(D{r})=0,"",_xlfn.MINIFS({fo},{fb},A{r},{fk},">0"))'
+        vh[f"L{r}"] = f'=IF(N(D{r})=0,"",_xlfn.MAXIFS({fo},{fb},A{r},{fk},">0"))'
+        vh[f"M{r}"] = f'=IF(N(C{r})=0,"",_xlfn.MAXIFS({fa},{fb},A{r},{fh},"OK"))'
+        vh[f"N{r}"] = (f'=IF(N(C{r})=0,"",ROUND(SUMIFS({fe},{fb},A{r},{fh},"OK")/'
+                       f'SUMIFS({fd},{fb},A{r},{fh},"OK"),3))')
+        vh[f"O{r}"] = f'=IF({on},"",COUNTIFS({fb},A{r},{fh},"Check*")+COUNTIFS({fb},A{r},{fi},"Check*"))'
+        vh[f"P{r}"] = (f'=IF({on},IF(TRIM(B{r})="","","Check: no vehicle name"),'
+                       f'IF(COUNTIF($A${v1}:$A${v2},A{r})>1,"Check: listed twice","OK"))')
+        for col, fmt in zip("CDEFGHIJKLMNO", ["0", "0", "#,##0", "0.000", "0.00", USD, MPG_PRICE_FMT, "0.00",
+                                              "0.00", "0.00", US_DATE, MPG_PRICE_FMT, "0"]):
+            vh[f"{col}{r}"].number_format = fmt
+        _fill_cells(vh, "CDEFGHIJKLMNOP", [r], FORMULA_FILL)
+        vh[f"O{r}"].alignment = Alignment(horizontal="center")
+        vh[f"P{r}"].alignment = Alignment(horizontal="left")
+    for i, (name, desc) in enumerate(MPG_SAMPLE_VEHICLES):
+        vh[f"A{v1 + i}"], vh[f"B{v1 + i}"] = name, desc
+    vh.column_dimensions["Q"].width = 3
+    vh.column_dimensions["R"].width = 40
+    vh.column_dimensions["S"].width = 12
+    for ref, text in [("R4", "Totals and checks"), ("S4", "Value")]:
+        vh[ref] = text
+        vh[ref].fill, vh[ref].font = HEADER_FILL, HEADER_FONT
+        vh[ref].alignment = Alignment(vertical="center", wrap_text=True)
+    _summary_block(vh, "R", "S", [
+        (5, "Fill-up rows typed", f'=COUNTIF({fh},"?*")', "#,##0"),
+        (6, "Rows OK", f'=COUNTIF({fh},"OK")', "#,##0"),
+        (7, "Rows showing Check (not counted)", f'=COUNTIF({fh},"Check*")', "0"),
+        (8, "Odometer checks (gallons carried forward)", f'=COUNTIF({fi},"Check*")', "0"),
+        (9, "Full-to-full intervals", f"=COUNT({fo})", "0"),
+        (10, "Miles in those intervals", f"=ROUND(SUM({fm}),1)", "#,##0"),
+        (11, "Gallons in those intervals", f"=ROUND(SUM({fn}),3)", "0.000"),
+        (12, "MPG, all vehicles", '=IF(S11=0,"",ROUND(S10/S11,2))', "0.00"),
+        (13, "Fuel cost in those intervals", f"=ROUND(SUM({fp}),2)", USD),
+        (14, "Cost per mile, all vehicles", '=IF(S10=0,"",ROUND(S13/S10,3))', MPG_PRICE_FMT),
+        (15, "Gallons on OK rows", f'=ROUND(SUMIF({fh},"OK",{fd}),3)', "0.000"),
+        (16, "Fuel cost on OK rows", f'=ROUND(SUMIF({fh},"OK",{fe}),2)', USD),
+        (17, "Gallons not in an interval yet", "=ROUND(S15-S11,3)", "0.000"),
+        (18, "Vehicle list rows showing Check", f'=COUNTIF(P{v1}:P{v2},"Check*")', "0"),
+        (19, f"Fill-up rows typed below row {ll} (not read)", f"=COUNTA('Fill-ups'!A{ll + 1}:G5000)", "0"),
+        (20, "CHECK", '=IF(AND(S7=0,S8=0,S18=0,S19=0),"OK","Check")', "General"),
+    ])
+    vh.conditional_formatting.add(f"O{v1}:O{v2}", FormulaRule(formula=[f"N($O{v1})>0"], fill=ALERT_FILL))
+    vh.conditional_formatting.add(f"P{v1}:P{v2}", FormulaRule(formula=[f'LEFT($P{v1},5)="Check"'], fill=ALERT_FILL))
+    vh.conditional_formatting.add("S7:S8", FormulaRule(formula=["N(S7)>0"], fill=ALERT_FILL))
+    vh.conditional_formatting.add("S17", FormulaRule(formula=["N($S$17)>0"], fill=PatternFill("solid", fgColor="DDEBF7")))
+    vh.conditional_formatting.add("S18:S19", FormulaRule(formula=["N(S18)>0"], fill=ALERT_FILL))
+    vh.conditional_formatting.add("S20", FormulaRule(formula=['$S$20<>"OK"'], fill=ALERT_FILL))
+    vh.freeze_panes = f"B{v1}"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Gas Mileage (MPG) Log With Partial Fill-Ups",
+        "",
+        f"1. Vehicles tab, A{v1}:B{v2} (yellow): each vehicle once, with a short name you will pick on every fill-up (Van, Car, Truck 2). Names match without regard to capitals; a space after a name makes a different vehicle.",
+        f"2. Fill-ups tab, A5:G{ll} (yellow): one row per fill-up with the date, vehicle, odometer, gallons, total cost, Y or N for a full tank and an optional note. Rows can be in any order and vehicles can be mixed. Start each vehicle with a full tank; it shows First full fill and has no MPG.",
+        "3. Previous full fill, K5: =IF(H5<>\"OK\",\"\",IF(OR(F5<>\"Y\",I5<>\"OK\"),\"Adds to the next full fill\",IF(COUNTIFS(...)=0,\"First full fill\",MAXIFS($A$5:$A$1004,$B$5:$B$1004,B5,$F$5:$F$1004,\"Y\",$H$5:$H$1004,\"OK\",$I$5:$I$1004,\"OK\",$A$5:$A$1004,\"<\"&A5)))). It is the latest earlier date with a full tank for the same vehicle. Previous full odometer, L5: =SUMIFS($C$5:$C$1004,$B$5:$B$1004,B5,$A$5:$A$1004,K5,$H$5:$H$1004,\"OK\").",
+        "4. Miles, M5: =ROUND(C5-L5,1). Gallons since, N5: =ROUND(SUMIFS($D$5:$D$1004,$B$5:$B$1004,B5,$H$5:$H$1004,\"OK\",$A$5:$A$1004,\">\"&K5,$A$5:$A$1004,\"<=\"&A5),3): every gallon bought after the previous full fill up to and including this one, partial fills included. MPG, O5: =ROUND(M5/N5,2).",
+        "5. Fuel cost since, P5: the same SUMIFS on Total cost. Cost per mile, Q5: =ROUND(P5/M5,3). Price per gallon, J5: =ROUND(E5/D5,3).",
+        "6. A partial fill (N) has no MPG of its own: its gallons are added to the next full fill of that vehicle. A log that ends on a partial fill counts those gallons once the next full fill is typed.",
+        "7. Odometer check, I5: Check when the reading is not above the highest reading on an earlier date for the same vehicle (a typo such as 2,265 for 22,665, or rows with the wrong date). That row's gallons still count toward the next full fill, but it is never used as a previous full fill, so the other rows keep the right MPG. Fix the reading to clear it. A reading typed too high is not flagged on its own row (its MPG is far too high); the next fill-up of that vehicle shows the Check instead.",
+        "8. The previous full fill is found by date, not by odometer. Found by odometer, the typo 2,265 would become the previous full fill of the 11/03/2026 row and give it 1,983.50 MPG (19,835 miles / 10 gallons).",
+        "9. One row per vehicle per date, no times. Two fill-ups of one vehicle on one date show Check; add them together in one row with the Y or N of the last one.",
+        "10. Row check, H5, shows Check for a missing or text date, a date with a time, a missing vehicle or one not on the Vehicles tab, a missing or text odometer, gallons or cost, odometer or gallons 0 or below, a cost below 0, an odometer with more than 1 decimal, gallons with more than 3 decimals, a cost with more than 2 decimals and Full tank? other than Y or N. Those rows are left out of everything.",
+        "11. Vehicles tab: miles, gallons, MPG, fuel cost and cost per mile over each vehicle's full-to-full intervals, the latest, lowest and highest interval MPG, the last fill-up and the average price per gallon on all OK rows. Totals and CHECK in R4:S20.",
+        f"12. CHECK (Vehicles S20, shown on Fill-ups P1) is OK when no Fill-ups row shows Check, no odometer check is open, the vehicle list has no repeated names and nothing is typed below row {ll}. The sample shows Check on purpose: the Car row of 11/20/2026 has the typo 2,265. Type 22,665 to clear it.",
+        "13. MAXIFS and MINIFS need Excel 2019 or Microsoft 365 (not Excel 2016 or earlier); Google Sheets has them.",
+        "14. This is fuel economy and fuel cost only. It is not a mileage log for the IRS standard mileage rate and not a tax deduction record.",
+        "",
+        "Sample data is fictional: a flower shop's delivery van and errand car in November 2026. Delete the yellow Fill-ups rows and change the Vehicles list to start your own log.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    fu.print_title_rows = "4:4"
+    vh.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-mpg-fuel-log.xlsx")
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     inventory()
@@ -26548,4 +26762,5 @@ if __name__ == "__main__":
     keep_latest_duplicate()
     holiday_card_list()
     equipment_checkout_log()
+    mpg_fuel_log()
     print("\n".join(sorted(p.name for p in OUT.iterdir())))

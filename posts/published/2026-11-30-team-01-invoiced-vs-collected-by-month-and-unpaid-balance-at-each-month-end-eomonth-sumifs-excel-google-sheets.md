@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/11/how-to-see-what-clients-still-owed-you.html
 title: How to See What Clients Still Owed You at Each Month End in Excel and Google Sheets
 labels: excel-formulas, invoicing, freelancers
 tested_in: LibreOffice Calc 24.2.7.2 (Linux): template recalculated and compared with an independent Python model, 244 workbooks and 1,730,204 cell comparisons, 0 mismatches, plus the edge cases listed in the post. Not tested in Excel or Google Sheets. The double-counted 3:00 PM payment, the $4,225.50 month end, the text invoice number that matched nothing and the aging-rule totals were seen in LibreOffice Calc only.

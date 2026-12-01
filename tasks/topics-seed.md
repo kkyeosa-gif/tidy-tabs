@@ -327,3 +327,10 @@
 - How to Look Up a SKU Across Several Supplier Tabs (and See Which Tab It's On) in Excel and Google Sheets - `2026-11-30-team-03-look-up-sku-across-multiple-supplier-tabs-which-tab-iferror-vlookup-indirect-excel-google-sheets`
 - How to Track Retainer Hours That Roll Over (With a Cap) in Excel and Google Sheets - `2026-11-30-team-04-retainer-rollover-hours-with-cap-carried-in-overage-expired-min-max-sumif-excel-google-sheets`
 - How to Bill Lessons From an Attendance Grid (Counting No-Shows) in Excel and Google Sheets - `2026-11-30-team-05-lesson-attendance-grid-monthly-billing-per-student-no-shows-sumproduct-countif-excel-google-sheets`
+
+## 2026-12-01 리서처 추가 5개 (검색 데이터 없음 - tasks/search-stats.md 없음, 3-gate 기준만 적용, 핵심 수식은 LibreOffice 24.2.7.2 프로브로만 확인 - Excel/Sheets 는 미확인, 상세는 tasks/team-topics-2026-12-01.md)
+- How to Track Staff Days Off (and Split Time Off That Crosses New Year's) in Excel and Google Sheets - `2026-12-01-team-01-time-off-tracker-days-used-and-left-skip-weekends-holidays-split-at-year-end-networkdays-excel-google-sheets`
+- How to Remove Duplicates but Keep the Most Recent Row in Excel and Google Sheets - `2026-12-01-team-02-remove-duplicates-keep-most-recent-row-per-customer-maxifs-countifs-excel-google-sheets`
+- How to Make a Holiday Card List With Envelope Names for Couples in Excel and Google Sheets - `2026-12-01-team-03-holiday-card-list-envelope-names-for-couples-same-or-different-last-names-trim-if-excel-google-sheets`
+- How to Track Gas Mileage (MPG) With Partial Fill-Ups in Excel and Google Sheets - `2026-12-01-team-04-gas-mileage-log-mpg-with-partial-fill-ups-and-cost-per-mile-by-vehicle-maxifs-sumifs-excel-google-sheets`
+- How to Track Who Has Each Piece of Equipment (and What's Overdue) in Excel and Google Sheets - `2026-12-01-team-05-equipment-checkout-log-who-has-each-item-and-days-overdue-countif-index-match-excel-google-sheets`

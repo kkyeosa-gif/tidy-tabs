@@ -1308,7 +1308,41 @@ def heroes_2026_11_30_04():
          render(compact_copy(src, "Months", 15, "rrh", hide_rows=[4, 5, 6, 7, 8]), "Months", hide_cols="LMN", name="rrh", widths={"A": 24}))
 
 
+T_1201 = "templates/"
+D_1201 = "images/2026-12-01-team-0%d-%s/"
+
+
+def heroes_2026_12_01_01():
+    src = T_1201 + "tidy-tabs-time-off-tracker.xlsx"
+    save(D_1201 % (1, "time-off-tracker-days-used-and-left-skip-weekends-holidays-split-at-year-end-networkdays-excel-google-sheets") + "time-off-tracker-split-at-year-end-template.png",
+         render(compact_copy(src, "Requests", 17, "tot"), "Requests", name="tot"))
+
+
+def heroes_2026_12_01_02():
+    src = T_1201 + "tidy-tabs-keep-latest-duplicate.xlsx"
+    save(D_1201 % (2, "remove-duplicates-keep-most-recent-row-per-customer-maxifs-countifs-excel-google-sheets") + "keep-most-recent-row-per-customer-template.png",
+         render(compact_copy(src, "Customers", 15, "kld"), "Customers", hide_cols="DEFK", name="kld"))
+
+
+def heroes_2026_12_01_03():
+    src = T_1201 + "tidy-tabs-holiday-card-list.xlsx"
+    save(D_1201 % (3, "holiday-card-list-envelope-names-for-couples-same-or-different-last-names-trim-if-excel-google-sheets") + "holiday-card-envelope-names-template.png",
+         render(compact_copy(src, "Card list", 16, "hcl", clear=["A2"]), "Card list", hide_cols="FGHJM", name="hcl"))
+
+
+def heroes_2026_12_01_05():
+    src = T_1201 + "tidy-tabs-equipment-checkout-log.xlsx"
+    save(D_1201 % (5, "equipment-checkout-log-who-has-each-item-and-days-overdue-countif-index-match-excel-google-sheets") + "equipment-checkout-status-overdue-template.png",
+         render(compact_copy(src, "Items", 17, "ecl"), "Items", hide_cols="IK", name="ecl"))
+
+
 def main():
+    if "--only-2026-12-01" in sys.argv:
+        for n in "123456789":
+            fn = globals().get(f"heroes_2026_12_01_0{n}")
+            if fn and (not any(a.startswith("--only-2026-12-01-0") for a in sys.argv) or f"--only-2026-12-01-0{n}" in sys.argv):
+                fn()
+        return
     if "--only-2026-11-30" in sys.argv:
         for n in "1234":
             if not any(a.startswith("--only-2026-11-30-0") for a in sys.argv) or f"--only-2026-11-30-0{n}" in sys.argv:

@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-track-staff-time-off-that.html
 title: How to Track Staff Time Off That Crosses the New Year in Excel and Google Sheets
 labels: excel-formulas, small-business, dates, scheduling
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): template compared with an independent Python model, 229 workbooks and 984,013 cell comparisons, 0 mismatches, plus the edge cases and wrong-formula copies described in the post. Not opened in Excel or Google Sheets. The negative count from the unguarded year cut and the text holiday that NETWORKDAYS skipped were seen in LibreOffice Calc only.

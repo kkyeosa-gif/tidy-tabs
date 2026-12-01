@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-look-up-sku-across-multiple.html
 title: How to Look Up a SKU Across Multiple Supplier Tabs in Excel and Google Sheets
 labels: excel-formulas, small-business, lookup
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless) only. The template was recalculated there and every formula cell was compared with an independent Python model, 228 workbooks (27 edge cases, the template file and 200 random sets) and 397,116 cell comparisons, 0 mismatches, 0 error values. The number vs text, trailing space, upper and lower case, misspelled tab, apostrophe and MIN of IFERROR results were seen in LibreOffice Calc only, on scratch copies. A renamed tab and a 4-tab layout were built by script, not by hand in the app. Not tested in Excel or Google Sheets.

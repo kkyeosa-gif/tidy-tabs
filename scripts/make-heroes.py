@@ -1330,6 +1330,12 @@ def heroes_2026_12_01_03():
          render(compact_copy(src, "Card list", 16, "hcl", clear=["A2"]), "Card list", hide_cols="FGHJM", name="hcl"))
 
 
+def heroes_2026_12_01_04():
+    src = T_1201 + "tidy-tabs-mpg-fuel-log.xlsx"
+    save(D_1201 % (4, "gas-mileage-log-mpg-with-partial-fill-ups-and-cost-per-mile-by-vehicle-maxifs-sumifs-excel-google-sheets") + "mpg-partial-fill-ups-fuel-log-template.png",
+         render(compact_copy(src, "Fill-ups", 16, "mpg", hide_rows=[3], labels={"A1": "Fill-ups: one row per fill-up, Full tank? = Y or N (fictional sample)", "A2": "MPG = miles since the previous full fill / all gallons since, partials included"}), "Fill-ups", hide_cols="GHJL", name="mpg"))
+
+
 def heroes_2026_12_01_05():
     src = T_1201 + "tidy-tabs-equipment-checkout-log.xlsx"
     save(D_1201 % (5, "equipment-checkout-log-who-has-each-item-and-days-overdue-countif-index-match-excel-google-sheets") + "equipment-checkout-status-overdue-template.png",

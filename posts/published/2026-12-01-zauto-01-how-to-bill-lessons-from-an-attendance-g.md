@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-bill-lessons-from-attendance.html
 title: How to Bill Lessons From an Attendance Grid (Counting No-Shows) in Excel and Google Sheets
 labels: countif, scheduling, customer-tracking
 tested_in: Steps from Microsoft/Google help pages; not hands-on tested.

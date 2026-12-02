@@ -25,7 +25,7 @@ The sheet picks a lot by the date printed on it and nothing else; whether an exp
 6. Pick **D** (Lot to pull first) is `=IF(C5=0,"No usable lot",INDEX(Lots!$B$5:$B$304,MATCH(A5&"|"&C5,Lots!$E$5:$E$304,0)))`. Matching on the usable key skips an empty lot with the same date. See the [MATCH help from Microsoft](https://support.microsoft.com/en-us/office/match-function-e8dffd45-c762-47d6-bf89-533f4a37673a).
 7. Pick **E** is the quantity in that lot and **F** is `=MAX(0,B5-E5)`, what you still need after it. **G:H** count and add all usable lots with COUNTIFS and SUMIFS; **I** is the shortfall after all of them.
 8. Read **Status** in Pick **J**: OK, Also pull the next lot, Short: no other usable lot, No usable lot, or Check.
-9. After you pull stock, lower Qty on hand on the Lots tab. At 0 the lot shows Empty and the Pick tab moves to the next one.
+9. After pulling stock, lower Qty on hand. At 0 the lot shows Empty and Pick moves on.
 10. Read **CHECK** in Pick **M17**. It says OK when no row shows Check and nothing is typed below the input rows.
 
 ## Example
@@ -57,7 +57,7 @@ The Pick tab gives:
 
 Honey's other usable lot, L-0412, covers the 2 short. Empty G-219 is skipped for G-221. A-15 expires on the as-of date and still counts. CHECK says Check on purpose (Salsa verde); delete that row and it is OK.
 
-The usual shortcut picks the wrong lots. In a LibreOffice copy of the sample:
+The usual shortcut picks wrong lots. In a LibreOffice copy:
 
 | Formula | Honey | Granola | Salsa verde |
 |---|---|---|---|
@@ -74,7 +74,7 @@ MINIFS returned 0 for no match, which a plain date format showed as 12/30/1899 i
 ### A lot with stock is never picked
 Read its Lots Status. A date typed as text shows "Check: expires missing or text"; a trailing space in the item shows "Check: extra space in item". Retype the cell.
 
-### Two lots have the same date and the wrong one comes up
+### Two lots share a date and the wrong one comes up
 The lot listed higher on the Lots tab wins. Move the one you want above the other.
 
 ### A lot that expires today shows Expired

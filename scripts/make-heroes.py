@@ -1370,6 +1370,12 @@ def heroes_2026_12_02_04():
          render(compact_copy(src, "Pick", 9, "lpe", hide_rows=[2, 3]), "Pick", hide_cols="GHKLM", name="lpe"))
 
 
+def heroes_2026_12_02_05():
+    src = T_1202 + "tidy-tabs-time-clock-punch-hours.xlsx"
+    save(D_1202 % (5, "hours-worked-from-time-clock-punch-export-pair-in-and-out-missing-punch-countifs-maxifs-isodd-excel-google-sheets") + "time-clock-punches-hours-template.png",
+         render(compact_copy(src, "Punches", 21, "tcp", hide_rows=[3], labels={"A1": "One row per punch, any order (fictional sample)", "A2": "Odd punch # = In, even = Out; odd count = Missing punch"}), "Punches", hide_cols="CE", name="tcp"))
+
+
 def main():
     if "--only-2026-12-02" in sys.argv:
         for n in "123456789":

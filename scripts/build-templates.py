@@ -27206,6 +27206,187 @@ def lot_pick_by_expiration():
     wb.save(OUT / "tidy-tabs-lot-pick-by-expiration.xlsx")
 
 
+TCP_LAST = 2004
+TCP_EMP_FIRST = 5
+TCP_EMP_LAST = 34
+TCP_WEEK_START = date(2026, 11, 30)
+TCP_DAY_FMT = "ddd mm/dd"
+TCP_SAMPLE_EMPLOYEES = ["Ana", "Ben"]
+
+
+def _tcp_sample_punches():
+    """Fictional bakery cafe, Mon 11/30 to Wed 12/02/2026, exported in time order (two people mixed).
+    Ben forgot to punch out on 12/01 after coming back from lunch."""
+    d = datetime
+    return [
+        ("Ana", d(2026, 11, 30, 8, 0)), ("Ben", d(2026, 11, 30, 8, 30)),
+        ("Ana", d(2026, 11, 30, 12, 0)), ("Ana", d(2026, 11, 30, 12, 30)),
+        ("Ben", d(2026, 11, 30, 16, 30)), ("Ana", d(2026, 11, 30, 16, 30)),
+        ("Ana", d(2026, 12, 1, 8, 2)), ("Ben", d(2026, 12, 1, 9, 0)),
+        ("Ben", d(2026, 12, 1, 13, 0)), ("Ben", d(2026, 12, 1, 13, 45)),
+        ("Ana", d(2026, 12, 1, 16, 15)),
+        ("Ana", d(2026, 12, 2, 7, 58)), ("Ben", d(2026, 12, 2, 9, 0)),
+        ("Ana", d(2026, 12, 2, 12, 1)), ("Ana", d(2026, 12, 2, 12, 31)),
+        ("Ana", d(2026, 12, 2, 16, 29)), ("Ben", d(2026, 12, 2, 17, 0)),
+    ]
+
+
+def time_clock_punch_hours():
+    wb = Workbook()
+    pu = wb.active
+    pu.title = "Punches"
+    wk = wb.create_sheet("Weekly")
+    pl, e1, e2 = TCP_LAST, TCP_EMP_FIRST, TCP_EMP_LAST
+    pc, pd, pe, pi, pj, pk = (f"Punches!${c}$5:${c}${pl}" for c in "CDEIJK")
+    C, D, E = (f"${c}$5:${c}${pl}" for c in "CDE")
+
+    # Punches: one row per punch, pasted from the time clock export
+    pu["A1"] = (f"Paste the export here (yellow A:B, rows 5 to {pl}): one row per punch, any order, people mixed. "
+                "Fictional sample.")
+    pu["A2"] = ("Punches are numbered per person per day: odd = In, even = Out. "
+                "An odd count on a day = Missing punch.")
+    pu["A1"].font = pu["A2"].font = Font(italic=True)
+    _head_row(pu, 4, ["Employee", "Punch (date and time)", "Name (trimmed)", "Day", "Seconds key", "Punch # in day",
+                      "In / Out", "Hours since last punch", "Hours worked", "Day check", "Row check"],
+              [13, 21, 13, 11, 12, 8, 7, 10, 9, 26, 24], height=46)
+    for r in range(5, pl + 1):
+        pu[f"A{r}"].fill = pu[f"B{r}"].fill = INPUT_FILL
+        pu[f"B{r}"].number_format = US_DATETIME
+        pu[f"C{r}"] = f"=TRIM(A{r})"
+        pu[f"D{r}"] = f'=IF(K{r}<>"OK","",INT(B{r}))'
+        pu[f"E{r}"] = f'=IF(ISNUMBER(B{r}),ROUND(B{r}*86400,0),"")'
+        pu[f"F{r}"] = f'=IF(D{r}="","",COUNTIFS({C},C{r},{D},D{r},{E},"<="&E{r}))'
+        pu[f"G{r}"] = f'=IF(F{r}="","",IF(ISODD(F{r}),"In","Out"))'
+        pu[f"H{r}"] = (f'=IF(OR(F{r}="",F{r}=1),"",(E{r}-_xlfn.MAXIFS({E},{C},C{r},{D},D{r},{E},"<"&E{r}))/3600)')
+        pu[f"I{r}"] = f'=IF(G{r}="Out",ROUND(H{r},2),"")'
+        pu[f"J{r}"] = (f'=IF(D{r}="","",IF(ISODD(COUNTIFS({C},C{r},{D},D{r})),"Missing punch",'
+                       f'IF(AND(F{r}>1,H{r}<5/60),"Check: under 5 min after last punch","")))')
+        pu[f"K{r}"] = (f'=IF(AND(C{r}="",B{r}=""),"",IF(C{r}="","Check: no name",IF(B{r}="","Check: no punch time",'
+                       f'IF(NOT(ISNUMBER(B{r})),"Check: punch is text",IF(B{r}<1,"Check: no date on punch",'
+                       f'IF(COUNTIFS($C$5:C{r},C{r},$E$5:E{r},E{r})>1,"Check: same punch twice","OK"))))))')
+        for col, fmt in zip("DEFHI", [US_DATE, "0", "0", "0.00", "0.00"]):
+            pu[f"{col}{r}"].number_format = fmt
+        _fill_cells(pu, "CDEFGHIJK", [r], FORMULA_FILL, align_right=False)
+        for col in "DEHI":
+            pu[f"{col}{r}"].alignment = Alignment(horizontal="right")
+        for col in "CFG":
+            pu[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    for i, (name, t) in enumerate(_tcp_sample_punches()):
+        pu[f"A{5 + i}"], pu[f"B{5 + i}"] = name, t
+    for ref, text, f in [("J1", "CHECK", "=Weekly!O17"), ("J2", "Rows to check", "=Weekly!O8+Weekly!O9+Weekly!O10")]:
+        pu[ref] = text
+        pu[ref].font = Font(bold=True)
+        pu[ref].alignment = Alignment(horizontal="right")
+        pu[ref.replace("J", "K")] = f
+        pu[ref.replace("J", "K")].fill = FORMULA_FILL
+        pu[ref.replace("J", "K")].alignment = Alignment(horizontal="center")
+    pu.conditional_formatting.add(f"G5:G{pl}", FormulaRule(formula=['$G5="In"'], fill=DONE_FILL))
+    pu.conditional_formatting.add(f"J5:J{pl}", FormulaRule(formula=['$J5="Missing punch"'], fill=ALERT_FILL))
+    pu.conditional_formatting.add(f"J5:J{pl}", FormulaRule(formula=['LEFT($J5,5)="Check"'], fill=CHECK_ORANGE))
+    pu.conditional_formatting.add(f"K5:K{pl}", FormulaRule(formula=['LEFT($K5,5)="Check"'], fill=ALERT_FILL))
+    pu.conditional_formatting.add("K1", FormulaRule(formula=['$K$1<>"OK"'], fill=ALERT_FILL))
+    pu.conditional_formatting.add("K2", FormulaRule(formula=["N($K$2)>0"], fill=ALERT_FILL))
+    pu.freeze_panes = "C5"
+
+    # Weekly: employees down, the 7 days of the week across
+    _settings_rows(wk, [
+        (1, "Week starts", TCP_WEEK_START, US_DATE,
+         "Type the first day of the week (yellow). The 7 day columns follow from it."),
+    ])
+    wk["A2"] = (f"Type each employee once (yellow A{e1}:A{e2}), spelled as on the time clock. "
+                "Hours worked only: no pay, overtime, rounding or break rules.")
+    wk["A2"].font = Font(italic=True)
+    _head_row(wk, 4, ["Employee", "", "", "", "", "", "", "", "Week total", "Days with a missing punch",
+                      "Punches this week", "Check"],
+              [14, 11, 11, 11, 11, 11, 11, 11, 9, 10, 9, 22], height=46)
+    days = "BCDEFGH"
+    for k, col in enumerate(days):
+        wk[f"{col}4"] = f'=IF($O$5="OK",$B$1+{k},"Day {k + 1}")'
+        wk[f"{col}4"].number_format = TCP_DAY_FMT
+        wk[f"{col}4"].alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    for r in range(e1, e2 + 1):
+        wk[f"A{r}"].fill = INPUT_FILL
+        on = f'OR(TRIM($A{r})="",$O$5<>"OK")'
+        for col in days:
+            wk[f"{col}{r}"] = f'=IF({on},"",ROUND(SUMIFS({pi},{pc},TRIM($A{r}),{pd},{col}$4),2))'
+        wk[f"I{r}"] = f'=IF(B{r}="","",ROUND(SUM(B{r}:H{r}),2))'
+        wk[f"J{r}"] = f'=IF(B{r}="","",SUMPRODUCT(MOD(COUNTIFS({pc},TRIM($A{r}),{pd},$B$4:$H$4),2)))'
+        wk[f"K{r}"] = f'=IF(B{r}="","",COUNTIFS({pc},TRIM($A{r}),{pd},">="&$B$1,{pd},"<"&$B$1+7))'
+        wk[f"L{r}"] = (f'=IF(TRIM(A{r})="","",IF(SUMPRODUCT(--(TRIM($A${e1}:$A${e2})=TRIM(A{r})))>1,"Check: listed twice",'
+                       f'IF($O$5<>"OK","Check: week start (B1)",IF(J{r}>0,"Missing punch","OK"))))')
+        for col in days + "I":
+            wk[f"{col}{r}"].number_format = "0.00"
+        for col in "JK":
+            wk[f"{col}{r}"].number_format = "0"
+        _fill_cells(wk, days + "IJKL", [r], FORMULA_FILL)
+        for col in "JK":
+            wk[f"{col}{r}"].alignment = Alignment(horizontal="center")
+        wk[f"L{r}"].alignment = Alignment(horizontal="left")
+    for i, name in enumerate(TCP_SAMPLE_EMPLOYEES):
+        wk[f"A{e1 + i}"] = name
+    wk.column_dimensions["M"].width = 3
+    wk.column_dimensions["N"].width = 40
+    wk.column_dimensions["O"].width = 11
+    for ref, text in [("N4", "Totals and checks"), ("O4", "Value")]:
+        wk[ref] = text
+        wk[ref].fill, wk[ref].font = HEADER_FILL, HEADER_FONT
+        wk[ref].alignment = Alignment(vertical="center", wrap_text=True)
+    wk_in = f'{pd},">="&B1,{pd},"<"&B1+7'
+    _summary_block(wk, "N", "O", [
+        (5, "Week starts (B1)", '=IF(AND(ISNUMBER(B1),B1>=1),IF(INT(B1)=B1,"OK","Check: has a time"),"Check")',
+         "General"),
+        (6, "Punch rows typed", f'=COUNTIF({pk},"?*")', "#,##0"),
+        (7, "Punch rows OK", f'=COUNTIF({pk},"OK")', "#,##0"),
+        (8, "Rows showing Check (not counted)", f'=COUNTIF({pk},"Check*")', "0"),
+        (9, "Rows on a day with a missing punch", f'=COUNTIF({pj},"Missing punch")', "0"),
+        (10, "Punches under 5 min after the last one", f'=COUNTIF({pj},"Check*")', "0"),
+        (11, "OK punches in the week", f'=IF(O5<>"OK","",COUNTIFS({wk_in}))', "0"),
+        (12, "Of those, employees listed here", f'=IF(O5<>"OK","",SUM(K{e1}:K{e2}))', "0"),
+        (13, "Hours in the week, Punches tab", f'=IF(O5<>"OK","",ROUND(SUMIFS({pi},{wk_in}),2))', "0.00"),
+        (14, "Hours in the week, this table", f'=IF(O5<>"OK","",ROUND(SUM(I{e1}:I{e2}),2))', "0.00"),
+        (15, "Employee rows showing Check", f'=COUNTIF(L{e1}:L{e2},"Check*")', "0"),
+        (16, f"Typed below row {pl} or {e2} (not read)", f"=COUNTA(Punches!A{pl + 1}:B5000)+COUNTA(A{e2 + 1}:A300)", "0"),
+        (17, "CHECK", '=IF(O5<>"OK","Check",IF(AND(O8=0,O9=0,O10=0,O11=O12,ROUND(O13-O14,2)=0,O15=0,O16=0),"OK","Check"))',
+         "General"),
+    ])
+    wk.conditional_formatting.add(f"L{e1}:L{e2}", FormulaRule(formula=[f'$L{e1}="OK"'], fill=DONE_FILL))
+    wk.conditional_formatting.add(f"L{e1}:L{e2}", FormulaRule(formula=[f'AND($L{e1}<>"OK",$L{e1}<>"")'], fill=ALERT_FILL))
+    wk.conditional_formatting.add(f"J{e1}:J{e2}", FormulaRule(formula=[f"N($J{e1})>0"], fill=ALERT_FILL))
+    wk.conditional_formatting.add("O5", FormulaRule(formula=['$O$5<>"OK"'], fill=ALERT_FILL))
+    wk.conditional_formatting.add("O8:O10", FormulaRule(formula=["N(O8)>0"], fill=ALERT_FILL))
+    wk.conditional_formatting.add("O12", FormulaRule(formula=["$O$12<>$O$11"], fill=ALERT_FILL))
+    wk.conditional_formatting.add("O15:O16", FormulaRule(formula=["N(O15)>0"], fill=ALERT_FILL))
+    wk.conditional_formatting.add("O17", FormulaRule(formula=['$O$17<>"OK"'], fill=ALERT_FILL))
+    wk.freeze_panes = f"B{e1}"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Time Clock Punch Export to Hours Worked, With Missing Punches Flagged",
+        "",
+        f"1. Punches tab, A5:B{pl} (yellow): paste the time clock export, one row per punch: the employee name in A and the punch date and time in B (a real date-time, such as 11/30/2026 8:00 AM). Rows can be in any order and people can be mixed. The sample is a fictional bakery cafe, Monday 11/30/2026 to Wednesday 12/02/2026.",
+        "2. Name (trimmed), C5: =TRIM(A5), so \"Ana \" with a trailing space counts as Ana. Names match without regard to capitals (ana = Ana).",
+        "3. Day, D5: =IF(K5<>\"OK\",\"\",INT(B5)), the date without the time. Seconds key, E5: =IF(ISNUMBER(B5),ROUND(B5*86400,0),\"\"), the punch time as whole seconds, so the comparisons below match exactly.",
+        f"4. Punch # in day, F5: =IF(D5=\"\",\"\",COUNTIFS($C$5:$C${pl},C5,$D$5:$D${pl},D5,$E$5:$E${pl},\"<=\"&E5)). It counts that person's punches on that day up to this one, so the order of the rows does not matter. In / Out, G5: =IF(F5=\"\",\"\",IF(ISODD(F5),\"In\",\"Out\")).",
+        f"5. Hours since last punch, H5: =IF(OR(F5=\"\",F5=1),\"\",(E5-MAXIFS($E$5:$E${pl},$C$5:$C${pl},C5,$D$5:$D${pl},D5,$E$5:$E${pl},\"<\"&E5))/3600). On an In row after lunch it is the length of the break. Hours worked, I5: =IF(G5=\"Out\",ROUND(H5,2),\"\").",
+        f"6. Day check, J5: Missing punch when the person has an odd number of punches on that day (=ISODD(COUNTIFS($C$5:$C${pl},C5,$D$5:$D${pl},D5))). All of that day's rows show it. The pairs before the missing punch still count; fix the day by typing the missing punch in a new row (look it up on the schedule or ask the employee), then the flag clears.",
+        "7. Day check also shows Check: under 5 min after last punch when a punch comes less than 5 minutes after the previous one on the same day (usually a double tap on the clock). Delete the extra punch.",
+        "8. Row check, K5: no name, no punch time, a punch typed as text (paste the export so dates become real dates, or retype them), a time with no date, and the same person and the same time twice (the second row is left out). Rows showing Check are not counted.",
+        "9. A shift that crosses midnight (In 10:00 PM, Out 6:00 AM) puts one punch on each day, so both days show Missing punch. Split such a shift by hand: Out 11:59:59 PM and In 12:00 AM, or use a separate overnight sheet.",
+        f"10. Weekly tab: type the week's first day in B1 and each employee once in A{e1}:A{e2}. Each day cell is =ROUND(SUMIFS(Punches!$I$5:$I${pl},Punches!$C$5:$C${pl},TRIM($A5),Punches!$D$5:$D${pl},B$4),2). Week total (I), days with a missing punch (J), punches this week (K) and Check (L) follow.",
+        "11. CHECK (Weekly O17, shown on Punches K1) is OK when the week start is a date, no Punches row shows Check, no day has a missing punch or a punch under 5 minutes apart, every punch in the week belongs to someone on the Weekly list (O11 = O12), the hours add up (O13 = O14), no employee is listed twice and nothing is typed below the last rows. The sample shows Check on purpose: Ben's 12/01/2026 has 3 punches (out punch missing after lunch).",
+        "12. Why not alternate In and Out down the whole list? One missing punch then shifts every later punch for that person: in the sample, Ben's next morning In becomes an Out and his week shows 31.25 hours instead of 20.00.",
+        "13. Hours only. Pay, overtime, rounding to the quarter hour, meal and rest breaks are set by your own policy and your state's law; this sheet does not apply them. Keep the original export file unchanged.",
+        "14. MAXIFS needs Excel 2019 or Microsoft 365 (not Excel 2016 or earlier); Google Sheets has it. Leave * ? and ~ out of names: COUNTIFS and SUMIFS can read them as wildcards.",
+        "",
+        "Sample data is fictional. Delete the yellow Punches rows and change the Weekly names to start your own week.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    pu.print_title_rows = "4:4"
+    wk.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-time-clock-punch-hours.xlsx")
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     inventory()
@@ -27486,4 +27667,5 @@ if __name__ == "__main__":
     repeat_rows_by_quantity()
     survey_rating_scores()
     lot_pick_by_expiration()
+    time_clock_punch_hours()
     print("\n".join(sorted(p.name for p in OUT.iterdir())))

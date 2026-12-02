@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-make-holiday-card-list-with.html
 title: How to Make a Holiday Card List With Envelope Names for Couples in Excel and Google Sheets
 labels: excel-formulas, small-business, customers, text-functions
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): template compared with an independent Python model, 206 workbooks and 516,030 cell comparisons, 0 mismatches, 0 error values, plus the edge cases and wrong-formula copies described in the post. Not opened in Excel or Google Sheets, and no mail merge was run. The case-insensitive last-name match (lopez = Lopez) and the "Sam and   Ortiz" result were seen in LibreOffice Calc only.

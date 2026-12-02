@@ -334,3 +334,10 @@
 - How to Make a Holiday Card List With Envelope Names for Couples in Excel and Google Sheets - `2026-12-01-team-03-holiday-card-list-envelope-names-for-couples-same-or-different-last-names-trim-if-excel-google-sheets`
 - How to Track Gas Mileage (MPG) With Partial Fill-Ups in Excel and Google Sheets - `2026-12-01-team-04-gas-mileage-log-mpg-with-partial-fill-ups-and-cost-per-mile-by-vehicle-maxifs-sumifs-excel-google-sheets`
 - How to Track Who Has Each Piece of Equipment (and What's Overdue) in Excel and Google Sheets - `2026-12-01-team-05-equipment-checkout-log-who-has-each-item-and-days-overdue-countif-index-match-excel-google-sheets`
+
+## 2026-12-02 리서처 추가 5개 (검색 데이터 없음 - tasks/search-stats.md 없음, 3-gate 기준만 적용, 핵심 수식은 LibreOffice 24.2.7.2 프로브로만 확인 - Excel/Sheets 는 미확인, 상세는 tasks/team-topics-2026-12-02.md)
+- How to Count Party RSVPs, Headcount and Meal Choices in Excel and Google Sheets - `2026-12-02-team-01-holiday-party-rsvp-headcount-and-meal-counts-from-guest-list-sumifs-trim-excel-google-sheets`
+- How to Repeat Each Row by Its Quantity (One Label per Item) in Excel and Google Sheets - `2026-12-02-team-02-repeat-each-row-by-quantity-one-label-per-item-running-total-countif-index-excel-google-sheets`
+- How to Score Agree/Disagree Survey Answers (Average and Top-2-Box) in Excel and Google Sheets - `2026-12-02-team-03-survey-agree-disagree-answers-to-scores-average-and-top-2-box-percent-sumproduct-countif-excel-google-sheets`
+- How to Find Which Lot to Use First by Expiration Date in Excel and Google Sheets - `2026-12-02-team-04-which-lot-to-use-first-by-expiration-date-fefo-skip-empty-and-expired-minifs-index-match-excel-google-sheets`
+- How to Turn a Time Clock Punch Export Into Hours (and Catch Missing Punches) in Excel and Google Sheets - `2026-12-02-team-05-hours-worked-from-time-clock-punch-export-pair-in-and-out-missing-punch-countifs-maxifs-isodd-excel-google-sheets`

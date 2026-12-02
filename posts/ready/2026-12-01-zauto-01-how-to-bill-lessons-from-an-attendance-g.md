@@ -4,7 +4,7 @@ labels: countif, scheduling, customer-tracking
 tested_in: Steps from Microsoft/Google help pages; not hands-on tested.
 image_prompts: A music teacher's lesson sign-in sheet clipped to a clipboard next to a metronome and a stack of index cards with student names, no visible text.
 image_alt: Clipboard attendance sheet, metronome, and student index cards on a studio desk
-search_description: Build an attendance grid for tutoring or lesson businesses that counts attended and no-show lessons separately with COUNTIF, then bills each student automatically.
+search_description: Build an attendance grid for a lesson business that counts attended and no-show lessons with COUNTIF, then bills each student automatically.
 threads: If you teach lessons and bill monthly, stop counting attendance by hand.\nMark each lesson A, N, or X in a grid, then let COUNTIF add up what's billable per student and multiply by their rate.\nNo-shows still bill, excused absences don't.
 ---
 Set up one row per student and one column per lesson date, mark each cell with a code like A (attended), N (no-show, billed), or X (excused, not billed), then use `=COUNTIF(range,"A")+COUNTIF(range,"N")` to total billable lessons and multiply by the student's rate.

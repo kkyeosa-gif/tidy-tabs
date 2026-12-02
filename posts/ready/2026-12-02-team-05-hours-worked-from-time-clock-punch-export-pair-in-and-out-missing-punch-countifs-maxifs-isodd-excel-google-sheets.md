@@ -3,9 +3,9 @@ title: How to Calculate Hours From Time Clock Punches in Excel and Google Sheets
 labels: excel-formulas, time-tracking, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): template compared with an independent Python model, 256 workbooks and 4,698,112 cell comparisons, 0 mismatches, 0 error values, plus the sample, the whole-log alternating trap copy, the reversed-order trap copy and the edge cases described in the post. Not opened in Excel or Google Sheets. The 19.25-hour fake shift, the huge hours from the expanding-range count and the overnight-shift result were seen in LibreOffice Calc only.
 search_description: Turn a one-column time clock export into hours: COUNTIFS numbers punches per person per day, ISODD sets In/Out, MAXIFS finds the last punch. Free template.
-image_prompts: TBD
-image_alt: TBD
-threads: TBD
+image_prompts: A small bakery back room with a wall-mounted punch time clock next to a metal rack of paper time cards in slots, one card sticking out halfway, flour-dusted aprons hanging on hooks and a stack of sheet pans on a rolling cart nearby, early morning light, realistic photo, no screens, no readable text, no logos
+image_alt: Wall-mounted punch time clock beside a rack of paper time cards in a bakery
+threads: Ben forgot to clock out on 12/01, and alternating In/Out down his whole log flipped every punch after it.\nHis week came out 31.25 hours instead of 20.00.\nNumber punches per person per day with COUNTIFS, label them with ISODD, and an odd count just says Missing punch.
 ---
 Number each punch within its person and day with `=COUNTIFS($C$5:$C$2004,C5,$D$5:$D$2004,D5,$E$5:$E$2004,"<="&E5)`, where C5 is the trimmed name, D5 is the day `=INT(B5)` and E5 is the punch in whole seconds `=ROUND(B5*86400,0)`. Then call odd punches In and even ones Out with ISODD, and on each Out subtract the previous punch found with MAXIFS; any day with an odd number of punches for a person shows "Missing punch", so one forgotten clock-out stays on that day instead of throwing off the rest of the week.
 

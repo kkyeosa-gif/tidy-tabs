@@ -3,9 +3,9 @@ title: How to Repeat Rows by Quantity for One Label per Item in Excel and Google
 labels: excel-formulas, orders, mailing-labels, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): template compared with an independent Python model, 226 workbooks and 1,539,286 cell comparisons, 0 mismatches, 0 error values, plus the sample, the end-total MATCH trap copy and the edge cases described in the post. Not opened in Excel or Google Sheets. The #N/A from the end-total MATCH, the skipped text quantity and the shifted labels from a decimal or negative quantity were seen in LibreOffice Calc only.
 search_description: Repeat each order row by its quantity with a Start number, COUNTIF and INDEX, so every item gets its own "1 of 3" label. Free template.
-image_prompts: TBD
-image_alt: TBD
-threads: TBD
+image_prompts: A craft shop packing table with a half-peeled sheet of printed white gift labels, three kraft boxed candle gift sets in a row with one label already stuck on, a small pile of paper-wrapped handmade soap bars and a roll of twine, soft window daylight, realistic photo, no screens, no readable text, no logos
+image_alt: Half-peeled sheet of gift labels next to boxed candle sets and wrapped soap bars
+threads: Give every order line a Start number: =SUM($F$4:F4)+1.\nCOUNTIF on those Starts tells each label which order it belongs to, so 3 candle gift boxes print "1 of 3" to "3 of 3".\nThe usual running total + MATCH gave the qty 0 Mug two labels. Here it gets none.
 ---
 Give each order line a Start number with `=SUM($F$4:F4)+1` in Orders **G5**, where column **F** holds the quantity only when the row checks out OK, then on the Labels tab point label number n at its order row with `=COUNTIF(Orders!$G$5:$G$204,"<="&A5)` and pull the item with `=INDEX(Orders!$B$5:$B$204,B5)`. An order for 3 candle gift boxes then fills three label rows numbered "1 of 3" to "3 of 3", and an order with quantity 0 gets none.
 

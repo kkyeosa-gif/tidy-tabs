@@ -3,9 +3,9 @@ title: How to Count Party RSVPs, Headcount and Meal Choices in Excel and Google 
 labels: excel-formulas, google-sheets, data-cleanup, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): template compared with an independent Python model, 268 workbooks and 167,500 cell comparisons, 0 mismatches, 0 error values, plus the sample, the COUNTIF "Yes" trap copy and the edge cases described in the post. Not opened in Excel or Google Sheets. The missed "yes " and "Y" replies and the non-breaking space result were seen in LibreOffice Calc only.
 search_description: Clean each RSVP with TRIM and LOWER, then SUMIFS adults, kids and each meal on Yes rows so the caterer gets a real headcount. Free template.
-image_prompts: TBD
-image_alt: TBD
-threads: TBD
+image_prompts: A church fellowship hall side table set for a small business holiday open house, a basket of returned RSVP reply cards with a few checkmarks in pen, foil catering trays of sandwiches and roasted vegetables under clear lids, a stack of red paper plates and a small pine centerpiece, warm string light glow, realistic photo, no screens, no readable text, no logos
+image_alt: Basket of returned RSVP reply cards beside covered catering trays and red paper plates
+threads: Counting RSVPs with COUNTIF "Yes"?\nIt counts invitations, not guests, and skips replies like "yes " and "Y".\nIn the sample it said 2. Cleaning each reply with TRIM and LOWER, then SUMIFS on adults and kids, gave 11 people.
 ---
 Count people, not invitations: clean each reply in a Status column with `=IF(TRIM(B5)="","No reply",IF(OR(LOWER(TRIM(B5))="yes",LOWER(TRIM(B5))="y"),"Yes",IF(OR(LOWER(TRIM(B5))="no",LOWER(TRIM(B5))="n"),"No","Check")))`, then add adults and kids with `=SUMIFS(C5:C204,I5:I204,"Yes")+SUMIFS(D5:D204,I5:I204,"Yes")`. Total each meal the same way, `=SUMIFS(E5:E204,I5:I204,"Yes")` for the first dish, so the caterer gets one number per dish.
 

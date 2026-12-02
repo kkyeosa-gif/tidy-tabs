@@ -3,15 +3,15 @@ title: How to Find Which Lot to Use First by Expiration Date in Excel and Google
 labels: excel-formulas, inventory, dates, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): template compared with an independent Python model, 434 workbooks and 743,442 cell comparisons, 0 mismatches, 0 error values, plus the sample, the plain-MINIFS trap copy and the edge cases described in the post. Not opened in Excel or Google Sheets. The expired and empty lots picked by the plain formulas, the 12/30/1899 date and the case-insensitive item match were seen in LibreOffice Calc only.
 search_description: Pick the lot to pull first: MINIFS finds the earliest expiration with stock that is not expired, INDEX/MATCH returns its lot number. Free template.
-image_prompts: TBD
-image_alt: TBD
-threads: TBD
+image_prompts: A farm stand back pantry with wooden shelves of glass honey jars and clear bags of granola, each with a small white lot sticker on the lid or bag, older jars pulled to the front edge and newer ones lined up behind, a few empty spaces on the shelf and a cardboard case of jars on the floor, soft overhead light, realistic photo, no screens, no readable text, no logos
+image_alt: Pantry shelf of honey jars and granola bags with lot stickers, older jars in front
+threads: Plain MINIFS on expiration dates will happily pick the expired lot. Or the empty one.\nAdd ">0" on quantity and ">=" the as-of date, then match the lot on a key column that lists only usable lots.\nA lot expiring on the as-of date still counts.
 ---
 Find the earliest expiration among lots that still have stock and have not expired with `=MINIFS(Lots!$C$5:$C$304,Lots!$A$5:$A$304,A5,Lots!$D$5:$D$304,">0",Lots!$C$5:$C$304,">="&Lots!$B$1)`, where Lots **B1** holds your as-of date. Then pull that lot's number with INDEX and MATCH on a key column that lists only usable lots, so an empty or expired lot is never the answer.
 
 > Works in: LibreOffice Calc 24.2.7.2 (Linux) only. The template was recalculated there and compared with an independent Python model (434 workbooks, 743,442 cell comparisons, 0 mismatches), plus the edge cases below. Excel and Google Sheets were not opened for this post. MINIFS needs Excel 2019 or Microsoft 365, per [Microsoft's MINIFS help](https://support.microsoft.com/en-us/office/minifs-function-6ca1ddaa-079b-4e74-80cc-72eef32e6599).
 
-![Pick list showing the lot to pull first, its use-by date and any shortfall per item](images/2026-12-02-team-04-which-lot-to-use-first-by-expiration-date-fefo-skip-empty-and-expired-minifs-index-match-excel-google-sheets/lot-to-use-first-by-expiration-template.png) *Pick tab of the template with fictional sample data, PDF export from LibreOffice Calc 24.2*
+![Pick list showing which lot to pull first, its use-by date and shortfall per item](images/2026-12-02-team-04-which-lot-to-use-first-by-expiration-date-fefo-skip-empty-and-expired-minifs-index-match-excel-google-sheets/lot-to-use-first-by-expiration-template.png) *Pick tab of the template with fictional sample data, PDF export from LibreOffice Calc 24.2*
 
 ## Steps
 

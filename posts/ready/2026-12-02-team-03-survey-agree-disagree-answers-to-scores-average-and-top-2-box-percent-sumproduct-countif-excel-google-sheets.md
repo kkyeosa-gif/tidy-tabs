@@ -3,9 +3,9 @@ title: How to Score Agree and Disagree Survey Answers in Excel and Google Sheets
 labels: excel-formulas, google-sheets, customers, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): template compared with an independent Python model, 231 workbooks and 392,469 cell comparisons, 0 mismatches, 0 error values, plus the sample, the "*agree*" and AVERAGE trap copies and the edge cases described in the post. Not opened in Excel or Google Sheets. The wildcard, AVERAGE, trailing-space and lower-case results were seen in LibreOffice Calc only.
 search_description: Score Strongly agree to Strongly disagree text answers with SUMPRODUCT and COUNTIF for a real average and top-2-box percent. Free template.
-image_prompts: TBD
-image_alt: TBD
-threads: TBD
+image_prompts: A small pottery studio workbench after a weekend class, a stack of filled-in paper feedback cards with pencil marks in tick boxes, a freshly glazed blue ceramic bowl drying on a wooden board, a clay-dusted sponge and a cup of pencils nearby, natural daylight from a high window, realistic photo, no screens, no readable text, no logos
+image_alt: Stack of filled paper feedback cards beside a glazed ceramic bowl on a studio bench
+threads: 81.8% agreed. Except they didn't.\nCOUNTIF "*agree*" also counts Disagree and Strongly disagree. The real top-2-box was 55.6%.\nScore each label on a Scale tab and let SUMPRODUCT(COUNTIF(...)) do the averaging.
 ---
 List your answer labels and scores on a Scale tab (Strongly disagree = 1 up to Strongly agree = 5 in **A5:B9**), then count a question's answers on the scale with `=SUMPRODUCT(COUNTIF(Responses!B$5:B$504,Scale!$A$5:$A$11)*(Scale!$D$5:$D$11="OK"))` in **B5** and average them with `=ROUND(SUMPRODUCT(COUNTIF(Responses!B$5:B$504,Scale!$A$5:$A$11)*Scale!$C$5:$C$11)/B5,2)`. Top-2-box is `=SUMPRODUCT(COUNTIF(Responses!B$5:B$504,Scale!$A$5:$A$11)*(Scale!$E$5:$E$11="Top 2"))/B5`, so blanks, N/A and typos stay out of the base.
 

@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-remove-duplicates-but-keep-most.html
 title: How to Remove Duplicates but Keep the Most Recent Row in Excel and Google Sheets
 labels: excel-formulas, data-cleanup, customer-tracking, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): template compared with an independent Python model, 222 workbooks and 889,998 cell comparisons, 0 mismatches, 0 error values, plus the edge cases and wrong-formula copies described in the post. Not opened in Excel or Google Sheets. The text-date, trailing-space, capital-letter and non-breaking-space results were seen in LibreOffice Calc only.

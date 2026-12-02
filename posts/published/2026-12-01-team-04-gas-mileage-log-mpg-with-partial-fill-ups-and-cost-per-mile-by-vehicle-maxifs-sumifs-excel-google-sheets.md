@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-calculate-mpg-with-partial-fill.html
 title: How to Calculate MPG With Partial Fill-Ups in Excel and Google Sheets
 labels: excel-formulas, small-business, expenses
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): template compared with an independent Python model, 242 workbooks and 2,492,116 cell comparisons, 0 mismatches, 0 error values (the 200 random sets ran on the build before two How to use text edits; no formula changed), plus the edge cases and wrong-formula copies described in the post. Not opened in Excel or Google Sheets.

@@ -17,16 +17,16 @@ Give each order line a Start number with `=SUM($F$4:F4)+1` in Orders **G5**, whe
 
 The steps are the same in Excel and Google Sheets.
 
-1. On the **Orders** tab, type one row per order line in rows 5 to 204: Order # in **A**, Item in **B**, Qty in **C** and a recipient or note in **D**. Qty is how many labels that line needs.
-2. Column **E** (Row check) flags a missing item, a Qty typed as text, a blank Qty, a Qty below 0 or one with decimals. A Qty of 0 shows "No labels (qty 0)" and any other good row shows OK. The text test uses ISTEXT; see the IS functions help from [Microsoft](https://support.microsoft.com/en-us/office/is-functions-0f2d7971-6019-40a0-a171-f2d869135665).
-3. Column **F** (Labels) is `=IF(E5="","",IF(E5="OK",C5,0))`. Only OK rows count, so a bad Qty adds no labels and cannot push the rows below it out of line.
-4. Column **G** (Start) is `=SUM($F$4:F4)+1`: the labels of every row above, plus 1, which is the number of this row's first label. F4 is the header text, and SUM skips it. Column **H** shows the label numbers each row gets, such as "1 to 3".
+1. On the **Orders** tab, type one row per order line in rows 5 to 204: Order # in **A**, Item in **B**, Qty in **C** and a recipient or note in **D**.
+2. Column **E** (Row check) flags a missing item, a Qty typed as text, a blank Qty, a Qty below 0 or one with decimals. A Qty of 0 shows "No labels (qty 0)" and any other good row shows OK.
+3. Column **F** (Labels) is `=IF(E5="","",IF(E5="OK",C5,0))`. Only OK rows count, so a bad Qty cannot push the rows below it out of line.
+4. Column **G** (Start) is `=SUM($F$4:F4)+1`: the labels of every row above, plus 1, which is the number of this row's first label. SUM skips the header text in F4. Column **H** shows the label numbers each row gets, such as "1 to 3".
 5. On the **Labels** tab, column **A** counts 1, 2, 3 down with `=IF(ROWS($A$5:A5)>$I$5,"",ROWS($A$5:A5))` and stops at the labels needed in **I5**.
-6. Column **B** (Orders row) is `=IF(A5="","",COUNTIF(Orders!$G$5:$G$204,"<="&A5))`. Counting the Start numbers that are not above the label number gives the position of the order row that label belongs to. A Qty 0 row shares its Start with the next row, so it is never the last one counted. See the COUNTIF help from [Microsoft](https://support.microsoft.com/en-us/office/countif-function-e0de10c6-f885-4e71-abb4-1f464816df34) or [Google](https://support.google.com/docs/answer/3093480).
-7. Columns **C:E** pull the Order #, Item and Recipient with INDEX on that position, such as `=INDEX(Orders!$B$5:$B$204,B5)`, wrapped so a blank cell stays blank. See the INDEX help from [Microsoft](https://support.microsoft.com/en-us/office/index-function-a5dcf0dd-996d-40a4-a822-b56b061328bd) or [Google](https://support.google.com/docs/answer/3098242).
+6. Column **B** (Orders row) is `=IF(A5="","",COUNTIF(Orders!$G$5:$G$204,"<="&A5))`. Counting the Start numbers that are not above the label number gives the position of the order row that label belongs to. A Qty 0 row shares its Start with the next row, so it never gets a label. See the COUNTIF help from [Microsoft](https://support.microsoft.com/en-us/office/countif-function-e0de10c6-f885-4e71-abb4-1f464816df34) or [Google](https://support.google.com/docs/answer/3093480).
+7. Columns **C:E** pull the Order #, Item and Recipient with INDEX on that position, such as `=INDEX(Orders!$B$5:$B$204,B5)`, wrapped so a blank cell stays blank. See the [INDEX help from Microsoft](https://support.microsoft.com/en-us/office/index-function-a5dcf0dd-996d-40a4-a822-b56b061328bd).
 8. Column **F** builds the "2 of 3" text: `=A5-INDEX(Orders!$G$5:$G$204,B5)+1&" of "&INDEX(Orders!$C$5:$C$204,B5)`, guarded the same way.
 9. Read **CHECK** in Labels **I13**, also shown on Orders **H1**. It says OK when every label fits on the tab, labels made equal labels needed, no Orders row shows Check and nothing is typed below Orders row 204.
-10. To print or mail merge, copy Labels **A4:F** down to the last label and paste it as values only into a new sheet, then use that sheet as the data source.
+10. To print or mail merge, copy Labels **A4:F** down to the last label and paste it as values only into a new sheet. The merge itself was not tested for this post.
 
 ## Example
 
@@ -42,7 +42,7 @@ The orders are fictional: a gift shop's holiday orders in December 2026.
 | 1006 | Tea tin | (blank) | Check: blank qty | 7 | |
 | 1007 | Tote | 2 | OK | 7 | 7 to 8 |
 
-The Labels tab shows 8 labels: Candle gift box 1 to 3 of 3, Soap bar 1 and 2 of 2, Card 1 of 1, Tote 1 and 2 of 2. The Mug is skipped, and CHECK says Check on purpose because of the Ornament and the Tea tin. After typing the number 2 for both, CHECK says OK and the tab shows 12 labels: Ornament 6 to 7, Card 8, Tea tin 9 to 10, Tote 11 to 12.
+The Labels tab shows 8 labels: Candle gift box 1 to 3 of 3, Soap bar 1 and 2 of 2, Card 1 of 1, Tote 1 and 2 of 2. The Mug is skipped, and CHECK says Check on purpose because of the Ornament and the Tea tin. Typing the number 2 for both gives 12 labels and CHECK OK.
 
 The common forum helper is a running end total, `=SUM($C$5:C5)`, with `=INDEX(Orders!$B$5:$B$204,MATCH(A5,Orders!$J$5:$J$204,1))`. In a LibreOffice copy of the sample it went wrong on every label:
 
@@ -69,9 +69,6 @@ Look at Labels **I7** and **I10:I12**. More than 1,000 labels, an Orders row sho
 
 ### Labels come out in the wrong order
 Labels follow the Orders list from top to bottom. Sort the Orders rows by recipient, item or order number first.
-
-### The mail merge shows formulas or blanks
-Paste the Labels rows as values only into a new sheet, then point the merge at that sheet. The merge itself was not tested for this post.
 
 ## Template
 

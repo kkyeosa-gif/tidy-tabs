@@ -26487,6 +26487,725 @@ def mpg_fuel_log():
     wb.save(OUT / "tidy-tabs-mpg-fuel-log.xlsx")
 
 
+PRH_FIRST = 5
+PRH_LAST = 204
+PRH_EVENT = "Client holiday open house"
+PRH_EVENT_DATE = date(2026, 12, 11)
+PRH_RSVP_BY = date(2026, 12, 4)
+PRH_MEALS = ["Chicken", "Salmon", "Vegetarian", "Kids meal"]
+
+
+def _prh_sample_guests():
+    """Fictional print shop open house: (name, RSVP as typed, adults, kids, chicken, salmon, vegetarian,
+    kids meal, note). Patel's reply has a trailing space, Ortiz typed Y, Walsh left it blank,
+    Kim wrote Maybe, Reyes picked 4 meals for 5 people."""
+    return [
+        ("Lopez household", "Yes", 2, 1, 1, 1, 0, 1, ""),
+        ("Patel", "yes ", 2, 0, 0, 1, 1, 0, "One guest has a nut allergy"),
+        ("Chen", "No", 2, 0, None, None, None, None, "Sends regards"),
+        ("Walsh", None, 1, 0, None, None, None, None, "Emailed invite 11/20"),
+        ("Ortiz", "Y", 1, 0, 1, 0, 0, 0, ""),
+        ("Reyes", "Yes", 3, 2, 2, 0, 0, 2, ""),
+        ("Kim", "Maybe", 2, 0, None, None, None, None, "Will know by 12/04"),
+    ]
+
+
+def party_rsvp_headcount():
+    wb = Workbook()
+    gl = wb.active
+    gl.title = "Guest list"
+    sm = wb.create_sheet("Summary")
+    f1, l1 = PRH_FIRST, PRH_LAST
+    G = lambda c: f"'Guest list'!${c}${f1}:${c}${l1}"  # noqa: E731
+
+    # Guest list: one row per invitation
+    gl["A1"] = f"One row per invitation (yellow cells, rows {f1} to {l1}). Fictional sample."
+    gl["A2"] = "Type each reply as it came in: Yes, Y, yes with a space and YES all count as Yes."
+    gl["A3"] = "Coming, the headcount and the meal totals count only rows whose Status is Yes."
+    gl["A1"].font = gl["A2"].font = gl["A3"].font = Font(italic=True)
+    _head_row(gl, 4, ["Name on invitation", "RSVP", "Adults", "Kids"] + PRH_MEALS +
+              ["Status", "Coming", "Check", "Notes (allergies, plus-ones)"],
+              [22, 9, 8, 7, 9, 9, 11, 8, 10, 9, 31, 28], height=46)
+    for r in range(f1, l1 + 1):
+        for col in "ABCDEFGHL":
+            gl[f"{col}{r}"].fill = INPUT_FILL
+        lb = f"LOWER(TRIM(B{r}))"
+        gl[f"I{r}"] = (f'=IF(TRIM(A{r})="","",IF(TRIM(B{r})="","No reply",'
+                       f'IF(OR({lb}="yes",{lb}="y"),"Yes",IF(OR({lb}="no",{lb}="n"),"No","Check"))))')
+        gl[f"J{r}"] = f'=IF(I{r}="Yes",SUM(C{r}:D{r}),IF(I{r}="","",0))'
+        gl[f"K{r}"] = (f'=IF(TRIM(A{r})="",IF(COUNTA(B{r}:H{r},L{r})=0,"","Check: no name"),'
+                       f'IF(I{r}="Check","Check: reply is not Yes or No",IF(I{r}<>"Yes","",'
+                       f'IF(COUNTA(C{r}:H{r})>COUNT(C{r}:H{r}),"Check: number typed as text",'
+                       f'IF(MIN(C{r}:H{r})<0,"Check: number below 0",'
+                       f'IF(SUM(C{r}:H{r})<>SUMPRODUCT(INT(C{r}:H{r})),"Check: not a whole number",'
+                       f'IF(SUM(C{r}:D{r})=0,"Check: no count",'
+                       f'IF(SUM(E{r}:H{r})<>SUM(C{r}:D{r}),'
+                       f'"Check meals: "&SUM(E{r}:H{r})&" for "&SUM(C{r}:D{r})&" people","OK"))))))))')
+        for col in "CDEFGHJ":
+            gl[f"{col}{r}"].number_format = "0"
+            gl[f"{col}{r}"].alignment = Alignment(horizontal="center")
+        gl[f"B{r}"].alignment = Alignment(horizontal="center")
+        _fill_cells(gl, "IJK", [r], FORMULA_FILL, align_right=False)
+        gl[f"I{r}"].alignment = gl[f"J{r}"].alignment = Alignment(horizontal="center")
+        gl[f"K{r}"].alignment = Alignment(horizontal="left", indent=1)
+    for i, row in enumerate(_prh_sample_guests()):
+        for col, v in zip("ABCDEFGHL", row):
+            if v is not None and v != "":
+                gl[f"{col}{f1 + i}"] = v
+    rsvp_dv = DataValidation(type="list", formula1='"Yes,No"', allow_blank=True, errorStyle="warning")
+    num_dv = DataValidation(type="whole", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                            errorStyle="warning")
+    gl.add_data_validation(rsvp_dv)
+    gl.add_data_validation(num_dv)
+    rsvp_dv.add(f"B{f1}:B{l1}")
+    num_dv.add(f"C{f1}:H{l1}")
+    for c, v in (("J1", "Headcount"), ("J2", "CHECK")):
+        gl[c] = v
+        gl[c].font = Font(bold=True)
+        gl[c].alignment = Alignment(horizontal="right")
+    gl["K1"], gl["K2"] = "=Summary!B14", "=Summary!B24"
+    for c in ("K1", "K2"):
+        gl[c].fill = FORMULA_FILL
+        gl[c].alignment = Alignment(horizontal="left", indent=1)
+    gl.conditional_formatting.add(f"I{f1}:I{l1}", FormulaRule(formula=[f'$I{f1}="Yes"'], fill=DONE_FILL))
+    gl.conditional_formatting.add(f"I{f1}:I{l1}", FormulaRule(formula=[f'$I{f1}="No reply"'], fill=CHECK_ORANGE))
+    gl.conditional_formatting.add(f"I{f1}:I{l1}", FormulaRule(formula=[f'$I{f1}="Check"'], fill=ALERT_FILL))
+    gl.conditional_formatting.add(f"K{f1}:K{l1}", FormulaRule(formula=[f'LEFT($K{f1},5)="Check"'], fill=ALERT_FILL))
+    gl.conditional_formatting.add("K2", FormulaRule(formula=['$K$2<>"OK"'], fill=ALERT_FILL))
+    gl.freeze_panes = f"B{f1}"
+
+    # Summary: replies, people and meals for the caterer
+    _settings_rows(sm, [
+        (1, "Event", PRH_EVENT, "General", "Name of the event (yellow; for the printout only)."),
+        (2, "Event date", PRH_EVENT_DATE, US_DATE, "Typed date (yellow); not used in any formula."),
+        (3, "RSVP by", PRH_RSVP_BY, US_DATE, "Typed date (yellow); chase the No reply and Check rows after it."),
+    ])
+    sm["B1"].alignment = Alignment(horizontal="left")
+    sm.column_dimensions["A"].width = 40
+    sm.column_dimensions["B"].width = 26
+    sm.column_dimensions["C"].width = 58
+    for c, v in (("A5", "Replies, people and meals"), ("B5", "Value"), ("C5", "How it is counted")):
+        sm[c] = v
+        sm[c].fill, sm[c].font = HEADER_FILL, HEADER_FONT
+        sm[c].alignment = Alignment(vertical="center", wrap_text=True)
+    meal_rows = [(16 + i, f"=SUMIFS({G(col)},{G('I')},\"Yes\")") for i, col in enumerate("EFGH")]
+    _summary_block(sm, "A", "B", [
+        (6, "Invitations listed", f'=COUNTIF({G("I")},"?*")', "0"),
+        (7, "Yes", f'=COUNTIF({G("I")},"Yes")', "0"),
+        (8, "No", f'=COUNTIF({G("I")},"No")', "0"),
+        (9, "No reply", f'=COUNTIF({G("I")},"No reply")', "0"),
+        (10, "Reply is not Yes or No (Check)", f'=COUNTIF({G("I")},"Check")', "0"),
+        (11, "Still to chase (No reply + Check)", "=B9+B10", "0"),
+        (12, "Adults coming", f'=SUMIFS({G("C")},{G("I")},"Yes")', "0"),
+        (13, "Kids coming", f'=SUMIFS({G("D")},{G("I")},"Yes")', "0"),
+        (14, "Headcount (sum of Coming)", f"=SUM({G('J')})", "0"),
+        (15, "Adults + kids minus headcount (should be 0)", "=B12+B13-B14", "0"),
+    ] + [(r, "", f, "0") for r, f in meal_rows] + [
+        (20, "Meals total", "=SUM(B16:B19)", "0"),
+        (21, "Meals minus headcount (should be 0)", "=B20-B14", "0"),
+        (22, "Guest rows showing Check", f'=COUNTIF({G("K")},"Check*")', "0"),
+        (23, f"Typed below row {l1} (not read)", f"=COUNTA('Guest list'!A{l1 + 1}:L3000)", "0"),
+        (24, "CHECK", '=IF(AND(B15=0,B21=0,B22=0,B23=0),"OK","Check")', "General"),
+    ])
+    for i, col in enumerate("EFGH"):
+        sm[f"A{16 + i}"] = f"='Guest list'!{col}4&\" (Yes rows)\""
+    notes = {
+        6: "Rows with a name, any reply.",
+        7: "Yes, Y, yes, YES with or without spaces.",
+        8: "No, N, no.",
+        9: "RSVP cell blank or only spaces.",
+        10: "Anything else, such as Maybe or 2 guests.",
+        12: "SUMIFS on the cleaned Status, not on the typed reply.",
+        14: "Give this number to the caterer.",
+        16: "Meal headers come from the Guest list row 4; rename them there.",
+        21: "Below 0: some Yes rows are missing a meal choice.",
+        24: "OK: meals match people, no Check rows, nothing below the list.",
+    }
+    for r, t in notes.items():
+        sm[f"C{r}"] = t
+        sm[f"C{r}"].font = Font(italic=True)
+        sm[f"C{r}"].alignment = Alignment(indent=1)
+    for c in ("B14", "B24"):
+        sm[c].font = Font(bold=True)
+    sm["A14"].font = sm["A24"].font = Font(bold=True)
+    sm.conditional_formatting.add("B11", FormulaRule(formula=["$B$11>0"], fill=CHECK_ORANGE))
+    sm.conditional_formatting.add("B15", FormulaRule(formula=["$B$15<>0"], fill=ALERT_FILL))
+    sm.conditional_formatting.add("B21", FormulaRule(formula=["$B$21<>0"], fill=ALERT_FILL))
+    sm.conditional_formatting.add("B22:B23", FormulaRule(formula=["B22>0"], fill=ALERT_FILL))
+    sm.conditional_formatting.add("B24", FormulaRule(formula=['$B$24<>"OK"'], fill=ALERT_FILL))
+    sm.conditional_formatting.add("B24", FormulaRule(formula=['$B$24="OK"'], fill=DONE_FILL))
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Party RSVP Headcount and Meal Counts",
+        "",
+        f"1. Guest list tab, A{f1}:H{l1} and L (yellow): one row per invitation with the name on it, the reply as it came in, the number of adults and kids, how many of each meal, and notes such as allergies. The sample is a fictional print shop's client holiday open house on 12/11/2026.",
+        f"2. Status, I{f1}: =IF(TRIM(A5)=\"\",\"\",IF(TRIM(B5)=\"\",\"No reply\",IF(OR(LOWER(TRIM(B5))=\"yes\",LOWER(TRIM(B5))=\"y\"),\"Yes\",IF(OR(LOWER(TRIM(B5))=\"no\",LOWER(TRIM(B5))=\"n\"),\"No\",\"Check\")))). TRIM removes spaces before and after the reply and LOWER ignores capitals, so Yes, yes , Y and YES all become Yes. A blank reply is No reply; anything else (Maybe, 2 guests) is Check.",
+        f"3. Coming, J{f1}: =IF(I5=\"Yes\",SUM(C5:D5),IF(I5=\"\",\"\",0)). Adults plus kids on Yes rows only. SUM skips a count typed as text, the same way the Summary SUMIFS does.",
+        "4. Summary tab: Yes, No, No reply and Check are COUNTIF on the Status column. Adults and kids coming are =SUMIFS('Guest list'!$C$5:$C$204,'Guest list'!$I$5:$I$204,\"Yes\") and the same on D. Headcount is the SUM of Coming. Each meal is the same SUMIFS on its column, so meals on a No or No reply row are left out.",
+        "5. Why not COUNTIF(B5:B204,\"Yes\")? It counts invitations, not people, and it misses \"yes \" with a space and Y. On the sample it gives 2 invitations; SUMIFS on the typed reply gives 8 people. The cleaned count is 4 Yes invitations and 11 people.",
+        "6. Check column (K): reply is not Yes or No, no name on a row that has other entries, a count typed as text, a number below 0 or not a whole number, a Yes row with no adults or kids, and Check meals when the meals on a Yes row do not add up to the people on it (Check meals: 4 for 5 people).",
+        "7. CHECK (Summary B24, shown on the Guest list K2) is OK when adults + kids equal the headcount, meals total equals the headcount, no Guest list row shows Check and nothing is typed below row 204. The sample shows Check on purpose: Kim replied Maybe and the Reyes row has 4 meals for 5 people.",
+        "8. Still to chase (Summary B11) is No reply plus Check. Follow up with those after the RSVP-by date.",
+        "9. Meal names are examples. Rename the headers in E4:H4 on the Guest list and the Summary labels follow. If you do not offer a meal choice, leave E:H blank and ignore the meal lines and CHECK.",
+        "10. A non-breaking space (from a pasted email or form) is not removed by TRIM, so a reply like that shows Check instead of Yes. Retype it.",
+        "11. The dropdown in B offers Yes and No, but a typed reply is still cleaned. Counts in C:H warn on anything but a whole number 0 or more.",
+        "12. This is a guest count for planning food and seats. Venue capacity, alcohol and any other rules are up to your venue and caterer.",
+        "",
+        "Sample data is fictional. Delete the yellow Guest list rows to start your own list.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    gl.print_title_rows = "4:4"
+    sm.page_setup.orientation = "portrait"
+    sm.print_title_rows = None
+    wb.save(OUT / "tidy-tabs-party-rsvp-headcount.xlsx")
+
+RRQ_ORDERS_LAST = 204
+RRQ_LABELS_LAST = 1004
+RRQ_SAMPLE_ORDERS = [
+    # (order #, item, qty, recipient or note); qty "2" is typed as text and Tea tin is blank on purpose
+    (1001, "Candle gift box", 3, "Dana Brooks"),
+    (1002, "Mug", 0, "Out of stock: refunded"),
+    (1003, "Soap bar", 2, "Luis Romero"),
+    (1004, "Ornament", "2", "Priya Shah"),
+    (1005, "Card", 1, "Priya Shah"),
+    (1006, "Tea tin", None, "Ken Walters"),
+    (1007, "Tote", 2, "Maggie Lin"),
+]
+
+
+def repeat_rows_by_quantity():
+    wb = Workbook()
+    od = wb.active
+    od.title = "Orders"
+    lb = wb.create_sheet("Labels")
+    ol, ll = RRQ_ORDERS_LAST, RRQ_LABELS_LAST
+    oa, ob, oc, od_, oe, of, og = (f"Orders!${c}$5:${c}${ol}" for c in "ABCDEFG")
+
+    # Orders: one row per order line, Qty = how many labels
+    od["A1"] = f"One row per order line (yellow A:D, rows 5 to {ol}). Qty = labels needed. Fictional sample."
+    od["A2"] = "Start (G) = labels above this row + 1. The Labels tab uses it to find each label's row."
+    od["A1"].font = od["A2"].font = Font(italic=True)
+    _head_row(od, 4, ["Order #", "Item", "Qty", "Recipient or note", "Row check", "Labels", "Start",
+                      "Label numbers"], [10, 22, 7, 24, 22, 8, 8, 12], height=34)
+    for r in range(5, ol + 1):
+        for col in "ABCD":
+            od[f"{col}{r}"].fill = INPUT_FILL
+        od[f"E{r}"] = (f'=IF(AND(TRIM(A{r})="",TRIM(B{r})="",C{r}="",TRIM(D{r})=""),"",'
+                       f'IF(TRIM(B{r})="","Check: no item",IF(ISTEXT(C{r}),"Check: qty is text",'
+                       f'IF(C{r}="","Check: blank qty",IF(C{r}<0,"Check: qty below 0",'
+                       f'IF(C{r}<>INT(C{r}),"Check: whole number",IF(C{r}=0,"No labels (qty 0)","OK")))))))')
+        od[f"F{r}"] = f'=IF(E{r}="","",IF(E{r}="OK",C{r},0))'
+        od[f"G{r}"] = f"=SUM($F$4:F{r - 1})+1"
+        od[f"H{r}"] = f'=IF(E{r}<>"OK","",IF(F{r}=1,G{r}&"",G{r}&" to "&(G{r}+F{r}-1)))'
+        for col in "FG":
+            od[f"{col}{r}"].number_format = "0"
+        _fill_cells(od, "EFGH", [r], FORMULA_FILL, align_right=False)
+        for col in "CFGH":
+            od[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    for i, row in enumerate(RRQ_SAMPLE_ORDERS):
+        for col, v in zip("ABCD", row):
+            if v is not None:
+                od[f"{col}{5 + i}"] = v
+    qty_dv = DataValidation(type="whole", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                            errorStyle="warning", error="Qty should be a whole number, 0 or more.")
+    od.add_data_validation(qty_dv)
+    qty_dv.add(f"C5:C{ol}")
+    for ref, text in (("G1", "CHECK"), ("G2", "Labels")):
+        od[ref] = text
+        od[ref].font = Font(bold=True)
+        od[ref].alignment = Alignment(horizontal="right")
+    od["H1"], od["H2"] = "=Labels!I13", "=Labels!I5"
+    for ref in ("H1", "H2"):
+        od[ref].fill = FORMULA_FILL
+        od[ref].alignment = Alignment(horizontal="center")
+    od.conditional_formatting.add(f"E5:E{ol}", FormulaRule(formula=['LEFT($E5,5)="Check"'], fill=ALERT_FILL))
+    od.conditional_formatting.add(f"E5:E{ol}", FormulaRule(formula=['LEFT($E5,9)="No labels"'], fill=CHECK_ORANGE))
+    od.conditional_formatting.add(f"G5:G{ol}", FormulaRule(formula=['$E5=""'], font=Font(color="BFBFBF")))
+    od.conditional_formatting.add("H1", FormulaRule(formula=['$H$1<>"OK"'], fill=ALERT_FILL))
+    od.freeze_panes = "A5"
+
+    # Labels: one row per label, in Orders list order
+    lb["A1"] = (f"One row per label, rows 5 to {ll} (up to {ll - 4:,} labels). Nothing to type here: the rows fill "
+                "from the Orders tab.")
+    lb["A2"] = ("For a mail merge or label printer: copy A4:F of this tab and paste as values only into a new sheet, "
+                "then use that sheet as the data source.")
+    lb["A1"].font = lb["A2"].font = Font(italic=True)
+    _head_row(lb, 4, ["Label #", "Orders row", "Order #", "Item", "Recipient or note", "Label"],
+              [8, 8, 10, 22, 24, 10], height=34)
+    for r in range(5, ll + 1):
+        lb[f"A{r}"] = f'=IF(ROWS($A$5:A{r})>$I$5,"",ROWS($A$5:A{r}))'
+        lb[f"B{r}"] = f'=IF(A{r}="","",COUNTIF({og},"<="&A{r}))'
+        for col, src in (("C", oa), ("D", ob), ("E", od_)):
+            idx = f"INDEX({src},B{r})"
+            lb[f"{col}{r}"] = f'=IF(B{r}="","",IF({idx}="","",{idx}))'
+        lb[f"F{r}"] = f'=IF(B{r}="","",A{r}-INDEX({og},B{r})+1&" of "&INDEX({oc},B{r}))'
+        for col in "AB":
+            lb[f"{col}{r}"].number_format = "0"
+        _fill_cells(lb, "ABCDEF", [r], FORMULA_FILL, align_right=False)
+        for col in "ABCF":
+            lb[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    lb.column_dimensions["G"].width = 3
+    lb.column_dimensions["H"].width = 38
+    lb.column_dimensions["I"].width = 10
+    for ref, text in (("H4", "Totals and checks"), ("I4", "Value")):
+        lb[ref] = text
+        lb[ref].fill, lb[ref].font = HEADER_FILL, HEADER_FONT
+        lb[ref].alignment = Alignment(vertical="center", wrap_text=True)
+    _summary_block(lb, "H", "I", [
+        (5, "Labels needed (Orders, Labels column)", f"=SUM({of})", "#,##0"),
+        (6, "Label rows on this tab", f"=ROWS(A5:A{ll})", "#,##0"),
+        (7, "Labels that do not fit", "=MAX(0,I5-I6)", "#,##0"),
+        (8, "Labels made", f'=COUNTIF(B5:B{ll},">0")', "#,##0"),
+        (9, "Order rows with labels", f'=COUNTIF({of},">0")', "0"),
+        (10, "Order rows with qty 0 (no labels)", f'=COUNTIF({oe},"No labels*")', "0"),
+        (11, "Order rows showing Check (no labels)", f'=COUNTIF({oe},"Check*")', "0"),
+        (12, f"Typed below Orders row {ol} (not read)", f"=COUNTA(Orders!A{ol + 1}:D3000)", "0"),
+        (13, "CHECK", '=IF(AND(I7=0,I8=I5,I11=0,I12=0),"OK","Check")', "General"),
+    ])
+    for r in range(5, 14):
+        lb[f"H{r}"].alignment = Alignment(wrap_text=True, vertical="center")
+    lb.conditional_formatting.add("I7", FormulaRule(formula=["N($I$7)>0"], fill=ALERT_FILL))
+    lb.conditional_formatting.add("I8", FormulaRule(formula=["$I$8<>$I$5"], fill=ALERT_FILL))
+    lb.conditional_formatting.add("I11:I12", FormulaRule(formula=["N(I11)>0"], fill=ALERT_FILL))
+    lb.conditional_formatting.add("I13", FormulaRule(formula=['$I$13<>"OK"'], fill=ALERT_FILL))
+    lb.conditional_formatting.add(f"F5:F{ll}", FormulaRule(formula=['LEFT($F5,2)="1 "'],
+                                                           fill=PatternFill("solid", fgColor="DDEBF7")))
+    lb.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Repeat Each Row by Its Quantity (One Label per Item)",
+        "",
+        f"1. Orders tab, A5:D{ol} (yellow): one row per order line with the order number, the item, the quantity and a recipient or note. Qty is how many labels (gift tags, item stickers, packing labels) that line needs. Leave blank rows if you like; they get no labels.",
+        f"2. Labels tab: one row per label, filled from the Orders tab in list order. A line with Qty 3 gives three rows numbered 1 of 3, 2 of 3, 3 of 3. Up to {ll - 4:,} labels.",
+        "3. Row check, Orders E5: Check for a missing item, a quantity typed as text (\"2\" pasted from another file), a blank quantity, a quantity below 0 or one with decimals. Those rows get no labels until you fix the Qty. Qty 0 shows No labels (qty 0) in orange and is skipped on purpose.",
+        "4. Labels, Orders F5: =IF(E5=\"\",\"\",IF(E5=\"OK\",C5,0)). Only OK rows count, so a text, negative or decimal Qty can never shift the label numbers of the rows below it.",
+        "5. Start, Orders G5: =SUM($F$4:F4)+1. It adds up the labels of every row above and adds 1, so it is the number of this row's first label. F4 is the header text, which SUM skips, and empty rows have a blank Labels cell; their Start shows in light gray. Label numbers (H) shows the range, such as 1 to 3.",
+        f"6. Label #, Labels A5: =IF(ROWS($A$5:A5)>$I$5,\"\",ROWS($A$5:A5)). It counts 1, 2, 3 down the tab and stops at the number of labels needed (I5).",
+        f"7. Orders row, Labels B5: =IF(A5=\"\",\"\",COUNTIF(Orders!$G$5:$G${ol},\"<=\"&A5)). Counting the Start numbers that are not above the label number gives the position of the order row the label belongs to. A Qty 0 row has the same Start as the row below it, so the count passes over it.",
+        f"8. Order #, Item and Recipient, Labels C5:E5: =IF(B5=\"\",\"\",IF(INDEX(Orders!$A$5:$A${ol},B5)=\"\",\"\",INDEX(Orders!$A$5:$A${ol},B5))). The inner IF keeps a blank cell from showing 0. Label, F5: =IF(B5=\"\",\"\",A5-INDEX(Orders!$G$5:$G${ol},B5)+1&\" of \"&INDEX(Orders!$C$5:$C${ol},B5)).",
+        "9. To print or mail merge: copy Labels A4:F down to the last label, then Paste special > Values only into a new sheet or file, and use that as the data source. The Labels tab itself is formulas and changes when the Orders tab changes.",
+        f"10. CHECK (Labels I13, also on Orders H1) is OK when every label fits on the tab, the labels made equal the labels needed, no Orders row shows Check and nothing is typed below Orders row {ol}. The sample shows Check on purpose: the Ornament Qty is the text \"2\" and the Tea tin Qty is blank. Type the number 2 in both to clear it (12 labels).",
+        "11. The labels follow the order of the Orders list. Sort the Orders rows first (by recipient, item or order number) if you want the labels in another order.",
+        "",
+        "Sample data is fictional: a gift shop's holiday orders in December 2026. Delete the yellow Orders rows to start your own list.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=False)
+    od.print_title_rows = "4:4"
+    lb.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-repeat-rows-by-quantity.xlsx")
+
+SRS_RESP_LAST = 504
+SRS_Q_COLS = "BCDEFGHIJK"
+SRS_SCALE_FIRST = 5
+SRS_SCALE_LAST = 11
+SRS_SKIP_CELL = "B13"
+SRS_SUM_FIRST = 5
+SRS_HIDE0 = "0;-0;;@"
+SRS_SAMPLE_SCALE = [
+    ("Strongly disagree", 1),
+    ("Disagree", 2),
+    ("Neutral", 3),
+    ("Agree", 4),
+    ("Strongly agree", 5),
+]
+SRS_SAMPLE_QUESTIONS = [
+    "The class was worth the price",
+    "The instructor explained each step clearly",
+    "The studio had the tools I needed",
+    "I would sign up for another class",
+]
+
+
+def _srs_sample_responses():
+    """Fictional pottery studio, fall wheel-throwing class feedback form, 12 replies:
+    (timestamp, Q1, Q2, Q3, Q4). Q1 row 7 holds "Agree " with a trailing space on purpose."""
+    sa, a, n, d, sd = "Strongly agree", "Agree", "Neutral", "Disagree", "Strongly disagree"
+    t = lambda m, dd, h, mi: datetime(2026, m, dd, h, mi)  # noqa: E731
+    return [
+        (t(11, 18, 19, 42), sa, sa, a, sa),
+        (t(11, 18, 20, 5), a, sa, n, a),
+        (t(11, 18, 21, 17), a, a, sa, sa),
+        (t(11, 19, 8, 3), n, sa, d, n),
+        (t(11, 19, 12, 30), d, a, sd, a),
+        (t(11, 19, 18, 55), sd, n, n, n),
+        (t(11, 20, 9, 14), "Agree ", sa, a, sa),
+        (t(11, 20, 16, 48), None, None, d, None),
+        (t(11, 21, 10, 26), "N/A", sa, "N/A", a),
+        (t(11, 22, 13, 9), sa, a, a, sa),
+        (t(11, 23, 7, 51), sa, a, n, sa),
+        (t(11, 24, 22, 33), d, sa, sa, a),
+    ]
+
+
+def survey_rating_scores():
+    wb = Workbook()
+    sm = wb.active
+    sm.title = "Summary"
+    rs = wb.create_sheet("Responses")
+    sc = wb.create_sheet("Scale")
+    rl, s1, s2, sk = SRS_RESP_LAST, SRS_SCALE_FIRST, SRS_SCALE_LAST, SRS_SKIP_CELL
+    labels = f"Scale!$A${s1}:$A${s2}"
+    used = f"Scale!$C${s1}:$C${s2}"
+    ok = f"Scale!$D${s1}:$D${s2}"
+    grp = f"Scale!$E${s1}:$E${s2}"
+    skip = f"Scale!${sk[0]}${sk[1:]}"
+    skipok = f"Scale!$D${sk[1:]}"
+    qlast = SRS_SUM_FIRST + len(SRS_Q_COLS) - 1
+
+    # Scale: the answer labels and their scores
+    sc["A1"] = (f"Type each answer label once (yellow A{s1}:B{s2}, 4 to 7 labels) with its score, exactly as it "
+                "appears in the form export. The sample is a 5-point agree scale; any order works.")
+    sc["A2"] = ("Top 2 = the two labels with the highest scores, Bottom 2 = the two lowest. "
+                f"{sk}: the answer that means skipped (N/A); it is counted on its own and left out of the base.")
+    sc["A1"].font = sc["A2"].font = Font(italic=True)
+    _head_row(sc, 4, ["Answer label", "Score", "Score used", "Label check", "Group"], [22, 8, 8, 30, 10], height=32)
+    for r in range(s1, s2 + 1):
+        sc[f"A{r}"].fill = sc[f"B{r}"].fill = INPUT_FILL
+        sc[f"D{r}"] = (f'=IF(AND(A{r}="",B{r}=""),"",IF(A{r}="","Check: score without a label",'
+                       f'IF(NOT(ISNUMBER(B{r})),"Check: score blank or text",'
+                       f'IF(LEN(A{r})<>LEN(TRIM(A{r})),"Check: extra space in label",'
+                       f'IF(COUNTIF($A${s1}:$A${s2},A{r})>1,"Check: label listed twice",'
+                       f'IF(COUNTIF($B${s1}:$B${s2},B{r})>1,"Check: score listed twice","OK"))))))')
+        sc[f"C{r}"] = f'=IF(D{r}="OK",B{r},0)'
+        sc[f"E{r}"] = (f'=IF(OR(D{r}<>"OK",COUNTIF($D${s1}:$D${s2},"OK")<4),"",'
+                       f'IF(B{r}>=LARGE($B${s1}:$B${s2},2),"Top 2",IF(B{r}<=SMALL($B${s1}:$B${s2},2),"Bottom 2","")))')
+        sc[f"C{r}"].number_format = SRS_HIDE0
+        _fill_cells(sc, "CDE", [r], FORMULA_FILL, align_right=False)
+        sc[f"C{r}"].alignment = Alignment(horizontal="center")
+        sc[f"B{r}"].alignment = Alignment(horizontal="center")
+    for i, (lab, score) in enumerate(SRS_SAMPLE_SCALE):
+        sc[f"A{s1 + i}"], sc[f"B{s1 + i}"] = lab, score
+    sr = int(sk[1:])
+    sc[f"A{sr}"] = "Skip answer (N/A)"
+    sc[f"A{sr}"].font = Font(bold=True)
+    sc[sk] = "N/A"
+    sc[sk].fill = INPUT_FILL
+    sc[f"D{sr}"] = f'=IF({sk}="","",IF(COUNTIF($A${s1}:$A${s2},{sk})>0,"Check: also a scale label","OK"))'
+    sc[f"D{sr}"].fill = FORMULA_FILL
+    sc.conditional_formatting.add(f"D{s1}:D{sr}", FormulaRule(formula=[f'LEFT($D{s1},5)="Check"'], fill=ALERT_FILL))
+    sc.conditional_formatting.add(f"E{s1}:E{s2}", FormulaRule(formula=[f'$E{s1}="Top 2"'], fill=DONE_FILL))
+    sc.conditional_formatting.add(f"E{s1}:E{s2}", FormulaRule(formula=[f'$E{s1}="Bottom 2"'], fill=CHECK_ORANGE))
+    sc.freeze_panes = "A5"
+
+    # Responses: one row per reply, one column per rating question
+    rs["A1"] = (f"Paste the form export here (yellow, rows 5 to {rl}): a timestamp or name in A, one rating question "
+                "per column in B:K (up to 10), question text in row 4. Leave free-text questions out. Fictional sample.")
+    rs["A2"] = ("Answers must match a label on the Scale tab (capitals do not matter). Rows showing Check have an answer "
+                "that is not on the scale, such as \"Agree \" with a trailing space or a typed number.")
+    rs["A1"].font = rs["A2"].font = Font(italic=True)
+    _head_row(rs, 4, ["Timestamp or name"] + [None] * len(SRS_Q_COLS)
+              + ["Answers in row", "Not on scale", "Row check"],
+              [19] + [15] * len(SRS_Q_COLS) + [9, 9, 30], height=60)
+    for i, q in enumerate(SRS_SAMPLE_QUESTIONS):
+        rs[f"{SRS_Q_COLS[i]}4"] = q
+    for r in range(5, rl + 1):
+        for col in "A" + SRS_Q_COLS:
+            rs[f"{col}{r}"].fill = INPUT_FILL
+        rs[f"A{r}"].number_format = US_DATETIME
+        rs[f"L{r}"] = f'=IF(COUNTA(A{r}:K{r})=0,"",COUNTA(B{r}:K{r}))'
+        rs[f"M{r}"] = (f'=IF(L{r}="","",L{r}-SUMPRODUCT(COUNTIF(B{r}:K{r},{labels})*({ok}="OK"))'
+                       f'-IF({skipok}="OK",COUNTIF(B{r}:K{r},{skip}),0))')
+        rs[f"N{r}"] = (f'=IF(L{r}="","",IF(M{r}>0,"Check: answer not on the scale",'
+                       f'IF(L{r}=0,"Note: no answers","")))')
+        _fill_cells(rs, "LMN", [r], FORMULA_FILL, align_right=False)
+        rs[f"L{r}"].alignment = rs[f"M{r}"].alignment = Alignment(horizontal="center")
+    for i, row in enumerate(_srs_sample_responses()):
+        for col, v in zip("ABCDE", row):
+            if v is not None:
+                rs[f"{col}{5 + i}"] = v
+    rs.conditional_formatting.add(f"N5:N{rl}", FormulaRule(formula=['LEFT($N5,5)="Check"'], fill=ALERT_FILL))
+    rs.conditional_formatting.add(f"N5:N{rl}", FormulaRule(formula=['LEFT($N5,4)="Note"'], fill=CHECK_ORANGE))
+    rs.freeze_panes = "B5"
+
+    # Summary: one row per question
+    sm["A1"] = "One row per question (Responses B:K). Answered = answers that match a Scale label."
+    sm["A2"] = ("Average = sum of scores / answered. Top-2-box = answered in the two highest labels / answered. "
+                "N/A, blank and not-on-scale answers stay out.")
+    sm["A1"].font = sm["A2"].font = Font(italic=True)
+    heads = ["Question", "Answered", "Average score", "Top-2-box", "Bottom-2-box", "Skipped (N/A)", "Blank",
+             "Not on scale", "Top-2 bar"]
+    _head_row(sm, 4, heads + [None] * (s2 - s1 + 1),
+              [38, 10, 9, 9, 9, 9, 7, 8, 22] + [10] * (s2 - s1 + 1), height=46)
+    for k in range(s2 - s1 + 1):
+        c = sm.cell(row=4, column=10 + k)
+        c.value = f'=IF(Scale!$A${s1 + k}="","(label {k + 1})",Scale!$A${s1 + k})'
+    for i, qc in enumerate(SRS_Q_COLS):
+        r = SRS_SUM_FIRST + i
+        rng = f"Responses!{qc}$5:{qc}${rl}"
+        sm[f"A{r}"] = f'=IF(AND(Responses!{qc}$4="",COUNTA({rng})=0),"",IF(Responses!{qc}$4="","(no question text)",Responses!{qc}$4))'
+        sm[f"B{r}"] = f'=IF(A{r}="","",SUMPRODUCT(COUNTIF({rng},{labels})*({ok}="OK")))'
+        sm[f"C{r}"] = f'=IF(N(B{r})=0,"",ROUND(SUMPRODUCT(COUNTIF({rng},{labels})*{used})/B{r},2))'
+        sm[f"D{r}"] = f'=IF(N(B{r})=0,"",SUMPRODUCT(COUNTIF({rng},{labels})*({grp}="Top 2"))/B{r})'
+        sm[f"E{r}"] = f'=IF(N(B{r})=0,"",SUMPRODUCT(COUNTIF({rng},{labels})*({grp}="Bottom 2"))/B{r})'
+        sm[f"F{r}"] = f'=IF(A{r}="","",IF({skipok}="OK",COUNTIF({rng},{skip}),0))'
+        sm[f"G{r}"] = f'=IF(A{r}="","",$B${qlast + 3}-COUNTA({rng}))'
+        sm[f"H{r}"] = f'=IF(A{r}="","",COUNTA({rng})-B{r}-F{r})'
+        sm[f"I{r}"] = f'=IF(D{r}="","",REPT("█",ROUND(D{r}*20,0)))'
+        for k in range(s2 - s1 + 1):
+            c = sm.cell(row=r, column=10 + k)
+            c.value = f'=IF(OR(A{r}="",Scale!$D${s1 + k}<>"OK"),"",COUNTIF({rng},Scale!$A${s1 + k}))'
+            c.fill = FORMULA_FILL
+            c.alignment = Alignment(horizontal="center")
+        for col, fmt in zip("BCDEFGH", ["0", "0.00", "0.0%", "0.0%", "0", "0", "0"]):
+            sm[f"{col}{r}"].number_format = fmt
+        _fill_cells(sm, "ABCDEFGHI", [r], FORMULA_FILL, align_right=False)
+        for col in "BCDEFGH":
+            sm[f"{col}{r}"].alignment = Alignment(horizontal="center")
+        sm[f"I{r}"].font = Font(color="2E5E4E")
+    t0 = qlast + 2
+    for ref, text in [(f"A{t0}", "Totals and checks"), (f"B{t0}", "Value")]:
+        sm[ref] = text
+        sm[ref].fill, sm[ref].font = HEADER_FILL, HEADER_FONT
+        sm[ref].alignment = Alignment(vertical="center", wrap_text=True)
+    q = lambda c: f"{c}{SRS_SUM_FIRST}:{c}{qlast}"  # noqa: E731
+    last_lab = chr(ord("J") + s2 - s1)
+    _summary_block(sm, "A", "B", [
+        (t0 + 1, "Responses (rows with anything typed)", f"=COUNT(Responses!$L$5:$L${rl})", "0"),
+        (t0 + 2, "Answers on the scale, all questions", f"=SUM({q('B')})", "0"),
+        (t0 + 3, "Skipped (N/A), all questions", f"=SUM({q('F')})", "0"),
+        (t0 + 4, "Not on scale, all questions (fix these)", f"=SUM({q('H')})", "0"),
+        (t0 + 5, "Label counts minus answered (must be 0)", f"=SUM(J{SRS_SUM_FIRST}:{last_lab}{qlast})-SUM({q('B')})", "0"),
+        (t0 + 6, "Scale labels OK (need 4 to 7)", f'=COUNTIF({ok},"OK")', "0"),
+        (t0 + 7, "Scale rows showing Check", f'=COUNTIF(Scale!$D${s1}:$D${sr},"Check*")', "0"),
+        (t0 + 8, f"Answers typed below row {rl} (not read)", f"=COUNTA(Responses!A{rl + 1}:K5000)", "0"),
+        (t0 + 9, "CHECK", f'=IF(AND(B{t0 + 4}=0,B{t0 + 5}=0,B{t0 + 6}>=4,B{t0 + 7}=0,B{t0 + 8}=0),"OK","Check")',
+         "General"),
+    ])
+    assert t0 + 1 == qlast + 3
+    chk = f"B{t0 + 9}"
+    sm["H1"] = "CHECK"
+    sm["H1"].font = Font(bold=True)
+    sm["H1"].alignment = Alignment(horizontal="right")
+    sm["I1"] = f"={chk}"
+    sm["I1"].fill = FORMULA_FILL
+    sm["I1"].alignment = Alignment(horizontal="center")
+    sm.conditional_formatting.add(q("H"), FormulaRule(formula=[f"N($H{SRS_SUM_FIRST})>0"], fill=ALERT_FILL))
+    sm.conditional_formatting.add(f"B{t0 + 4}:B{t0 + 5}", FormulaRule(formula=[f"N(B{t0 + 4})<>0"], fill=ALERT_FILL))
+    sm.conditional_formatting.add(f"B{t0 + 6}", FormulaRule(formula=[f"N($B${t0 + 6})<4"], fill=ALERT_FILL))
+    sm.conditional_formatting.add(f"B{t0 + 7}:B{t0 + 8}", FormulaRule(formula=[f"N(B{t0 + 7})>0"], fill=ALERT_FILL))
+    for ref in (chk, "I1"):
+        sm.conditional_formatting.add(ref, FormulaRule(formula=[f'${ref[0]}${ref[1:]}<>"OK"'], fill=ALERT_FILL))
+    sm.freeze_panes = "B5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Score Agree/Disagree Survey Answers (Average and Top-2-Box)",
+        "",
+        f"1. Scale tab, A{s1}:B{s2} (yellow): each answer label once with its score, 4 to 7 labels. The sample is Strongly disagree = 1 to Strongly agree = 5. Swap in your own scale (Very dissatisfied to Very satisfied, a 4-point scale with no Neutral); type the labels exactly as the form shows them. Scale {sk}: the answer that means skipped (N/A).",
+        f"2. Responses tab, rows 5 to {rl} (yellow): paste the export from your form tool (a CSV download or the responses sheet). A = timestamp or name, B:K = up to 10 rating questions, row 4 = question text. Leave free-text questions out; they would show as not on the scale.",
+        f"3. Answered, Summary B5: =SUMPRODUCT(COUNTIF(Responses!B$5:B${rl},Scale!$A${s1}:$A${s2})*(Scale!$D${s1}:$D${s2}=\"OK\")). COUNTIF counts each label once, SUMPRODUCT adds the counts. The (Scale!D=\"OK\") part keeps empty Scale rows out.",
+        f"4. Average score, C5: =IF(N(B5)=0,\"\",ROUND(SUMPRODUCT(COUNTIF(Responses!B$5:B${rl},Scale!$A${s1}:$A${s2})*Scale!$C${s1}:$C${s2})/B5,2)). Each label's count times its score, added up, divided by the answered count. AVERAGE on the text answers gives #DIV/0!.",
+        f"5. Top-2-box, D5: =IF(N(B5)=0,\"\",SUMPRODUCT(COUNTIF(Responses!B$5:B${rl},Scale!$A${s1}:$A${s2})*(Scale!$E${s1}:$E${s2}=\"Top 2\"))/B5). Bottom-2-box (E) is the same with \"Bottom 2\". Scale column E marks the two highest and two lowest scores.",
+        "6. Do not count with a wildcard such as COUNTIF(B5:B504,\"*agree*\"): it also counts Disagree and Strongly disagree. Divide by Answered, not by COUNTA: N/A, blanks and typos are not answers on the scale.",
+        "7. Skipped (F) counts the N/A answer, Blank (G) counts responses with nothing in that question, Not on scale (H) = everything typed in the column minus answered minus skipped. H should be 0; the Responses Row check (N) shows which rows to fix.",
+        "8. Labels match without regard to capitals (agree counts as Agree), but a space before or after a label, a different spelling or a typed number is not on the scale. Find and fix those cells, or add the variant to the Scale tab only if it really is a separate answer.",
+        f"9. Summary J:P count each label per question. Label counts minus answered (B{t0 + 5}) must be 0: it checks the SUMPRODUCT against the plain COUNTIFs.",
+        f"10. CHECK (Summary {chk}, shown in I1) is OK when no answer is off the scale, the Scale tab has 4 to 7 labels with no Check, the skip answer is not also a scale label and nothing is typed below row {rl}. The sample shows Check on purpose: Q1 in row 11 is \"Agree \" with a trailing space. Delete the space to clear it.",
+        "11. Leave * ? and ~ out of labels: COUNTIF reads them as wildcards.",
+        "12. The average treats the labels as evenly spaced numbers. Top-2-box and the label counts do not. Neither says whether a difference between two questions is meaningful.",
+        "",
+        "Sample data is fictional: 12 replies to a pottery studio's fall class feedback form, November 2026.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    sm.print_title_rows = "4:4"
+    rs.print_title_rows = "4:4"
+    sc.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-survey-rating-scores.xlsx")
+
+LPE_LOTS_LAST = 304
+LPE_PICK_LAST = 104
+LPE_AS_OF = date(2026, 12, 2)
+LPE_DATE_HIDE0 = "mm/dd/yyyy;;"  # MINIFS gives 0 when no lot qualifies: show blank, not 12/30/1899
+LPE_SAMPLE_LOTS = [
+    # (item, lot, expires, qty on hand) - fictional honey and pantry maker, as of 12/02/2026
+    ("Honey 12 oz", "L-0412", date(2027, 3, 15), 24),
+    ("Honey 12 oz", "L-0388", date(2026, 11, 30), 6),
+    ("Honey 12 oz", "L-0399", date(2027, 1, 20), 0),
+    ("Honey 12 oz", "L-0405", date(2027, 2, 10), 10),
+    ("Granola 1 lb", "G-219", date(2026, 12, 20), 0),
+    ("Granola 1 lb", "G-221", date(2026, 12, 20), 15),
+    ("Granola 1 lb", "G-230", date(2026, 12, 20), 8),
+    ("Strawberry jam 8 oz", "J-77", date(2026, 11, 25), 4),
+    ("Apple butter 8 oz", "A-15", date(2026, 12, 2), 5),
+    ("Apple butter 8 oz", "A-18", date(2027, 1, 5), 12),
+]
+LPE_SAMPLE_PICK = [
+    ("Honey 12 oz", 12),
+    ("Granola 1 lb", 6),
+    ("Strawberry jam 8 oz", 3),
+    ("Apple butter 8 oz", 4),
+    ("Salsa verde 16 oz", 2),
+]
+
+
+def lot_pick_by_expiration():
+    wb = Workbook()
+    lt = wb.active
+    lt.title = "Lots"
+    pk = wb.create_sheet("Pick")
+    ll, pl = LPE_LOTS_LAST, LPE_PICK_LAST
+    la, lb, lc, ld, le = (f"Lots!${c}$5:${c}${ll}" for c in "ABCDE")
+    usable = f'{la},TRIM(A{{r}}),{ld},">0",{lc},">="&Lots!$B$1'
+
+    # Lots: as-of date, then one row per lot
+    _settings_rows(lt, [
+        (1, "As-of date", LPE_AS_OF, US_DATE,
+         "Type the date to judge expired lots from (yellow). =TODAY() also works, but the answers then change every day."),
+    ])
+    lt["A2"] = ("Fictional sample: a small honey and pantry maker. One row per lot (yellow A:D, rows 5 to "
+                f"{ll}), in any order. A lot that expires on the as-of date still counts as usable.")
+    lt["A2"].font = Font(italic=True)
+    _head_row(lt, 4, ["Item", "Lot", "Expires", "Qty on hand", "Usable key (item|date)", "Days left", "Status"],
+              [22, 10, 11, 9, 22, 8, 30], height=46)
+    for r in range(5, ll + 1):
+        for col in "ABCD":
+            lt[f"{col}{r}"].fill = INPUT_FILL
+        lt[f"C{r}"].number_format = US_DATE
+        lt[f"E{r}"] = (f'=IF(AND(ISNUMBER(C{r}),ISNUMBER(D{r}),ISNUMBER($B$1)),'
+                       f'IF(AND(D{r}>0,C{r}>=$B$1),A{r}&"|"&C{r},""),"")')
+        lt[f"F{r}"] = f'=IF(AND(ISNUMBER(C{r}),ISNUMBER($B$1)),C{r}-$B$1,"")'
+        lt[f"F{r}"].number_format = "0"
+        lt[f"G{r}"] = (
+            f'=IF(AND(TRIM(A{r})="",TRIM(B{r})="",C{r}="",D{r}=""),"",'
+            f'IF(NOT(ISNUMBER($B$1)),"Check: as-of date in B1",'
+            f'IF(TRIM(A{r})="","Check: no item",'
+            f'IF(LEN(A{r})<>LEN(TRIM(A{r})),"Check: extra space in item",'
+            f'IF(TRIM(B{r})="","Check: no lot number",'
+            f'IF(NOT(ISNUMBER(C{r})),"Check: expires missing or text",'
+            f'IF(NOT(ISNUMBER(D{r})),"Check: qty missing or text",'
+            f'IF(D{r}<0,"Check: qty below 0",'
+            f'IF(COUNTIFS($A$5:$A${ll},A{r},$B$5:$B${ll},B{r})>1,"Check: lot listed twice",'
+            f'IF(C{r}<$B$1,"Expired",IF(D{r}=0,"Empty","OK")))))))))))')
+        _fill_cells(lt, "EFG", [r], FORMULA_FILL, align_right=False)
+        lt[f"F{r}"].alignment = Alignment(horizontal="right")
+    for i, (item, lot, exp, qty) in enumerate(LPE_SAMPLE_LOTS):
+        r = 5 + i
+        lt[f"A{r}"], lt[f"B{r}"], lt[f"C{r}"], lt[f"D{r}"] = item, lot, exp, qty
+    lg = f"G5:G{ll}"
+    lt.conditional_formatting.add(lg, FormulaRule(formula=['LEFT($G5,5)="Check"'], fill=ALERT_FILL))
+    lt.conditional_formatting.add(lg, FormulaRule(formula=['$G5="Expired"'], fill=ALERT_FILL))
+    lt.conditional_formatting.add(lg, FormulaRule(formula=['$G5="Empty"'], fill=CHECK_ORANGE))
+    lt.conditional_formatting.add(lg, FormulaRule(formula=['$G5="OK"'], fill=DONE_FILL))
+    lt.freeze_panes = "A5"
+
+    # Pick: one row per item you need to pull
+    pk["A1"] = "As of"
+    pk["A1"].font = Font(bold=True)
+    pk["B1"] = "=Lots!$B$1"
+    pk["B1"].number_format = US_DATE
+    pk["B1"].fill = FORMULA_FILL
+    pk["C1"] = "(type the as-of date on the Lots tab, B1)"
+    pk["C1"].font = Font(italic=True)
+    pk["A2"] = ("Type each item and how many you need (yellow A:B). Use by = the earliest expiration among lots "
+                "with stock that are not expired; Lot = the first lot listed with that date and stock.")
+    pk["A2"].font = Font(italic=True)
+    _head_row(pk, 4, ["Item", "Need", "Use by (earliest usable)", "Lot to pull first", "Qty in that lot",
+                      "Short after this lot", "Usable lots", "Usable qty, all lots",
+                      "Short after all usable lots", "Status"],
+              [22, 11, 12, 13, 9, 9, 8, 9, 10, 28], height=46)
+    for r in range(5, pl + 1):
+        pk[f"A{r}"].fill = pk[f"B{r}"].fill = INPUT_FILL
+        key = f'MATCH(TRIM(A{r})&"|"&C{r},{le},0)'
+        u = usable.format(r=r)
+        pk[f"C{r}"] = f'=IF(TRIM(A{r})="","",IF(ISNUMBER(Lots!$B$1),_xlfn.MINIFS({lc},{u}),0))'
+        pk[f"C{r}"].number_format = LPE_DATE_HIDE0
+        pk[f"D{r}"] = f'=IF(TRIM(A{r})="","",IF(C{r}=0,"No usable lot",INDEX({lb},{key})&""))'
+        pk[f"E{r}"] = f'=IF(N(C{r})=0,"",INDEX({ld},{key}))'
+        pk[f"F{r}"] = f'=IF(OR(TRIM(A{r})="",NOT(ISNUMBER(B{r}))),"",MAX(0,B{r}-N(E{r})))'
+        pk[f"G{r}"] = f'=IF(TRIM(A{r})="","",IF(ISNUMBER(Lots!$B$1),COUNTIFS({u}),0))'
+        pk[f"H{r}"] = f'=IF(TRIM(A{r})="","",IF(ISNUMBER(Lots!$B$1),SUMIFS({ld},{u}),0))'
+        pk[f"I{r}"] = f'=IF(OR(TRIM(A{r})="",NOT(ISNUMBER(B{r}))),"",MAX(0,B{r}-H{r}))'
+        pk[f"J{r}"] = (
+            f'=IF(TRIM(A{r})="",IF(TRIM(B{r})="","","Check: no item"),'
+            f'IF(NOT(ISNUMBER(Lots!$B$1)),"Check: as-of date (Lots B1)",'
+            f'IF(COUNTIF({la},TRIM(A{r}))=0,"Check: not on the Lots tab",'
+            f'IF(NOT(ISNUMBER(B{r})),"Check: need missing or text",'
+            f'IF(B{r}<=0,"Check: need 0 or below",'
+            f'IF(C{r}=0,"No usable lot",'
+            f'IF(F{r}=0,"OK",IF(G{r}>1,"Also pull the next lot","Short: no other usable lot"))))))))')
+        for col in "EFGHI":
+            pk[f"{col}{r}"].number_format = "General"
+        _fill_cells(pk, "CDEFGHIJ", [r], FORMULA_FILL, align_right=False)
+        for col in "CEFGHI":
+            pk[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, (item, need) in enumerate(LPE_SAMPLE_PICK):
+        pk[f"A{5 + i}"], pk[f"B{5 + i}"] = item, need
+    item_list = DataValidation(type="list", formula1=f"=Lots!$A$5:$A${ll}", allow_blank=True, errorStyle="warning")
+    pk.add_data_validation(item_list)
+    item_list.add(f"A5:A{pl}")
+
+    pk.column_dimensions["K"].width = 3
+    pk.column_dimensions["L"].width = 40
+    pk.column_dimensions["M"].width = 11
+    pk["L4"], pk["M4"] = "Totals and checks", "Value"
+    for c in ("L4", "M4"):
+        pk[c].fill, pk[c].font = HEADER_FILL, HEADER_FONT
+        pk[c].alignment = Alignment(vertical="center", wrap_text=True)
+    pr = lambda c: f"{c}5:{c}{pl}"  # noqa: E731
+    _summary_block(pk, "L", "M", [
+        (5, "As-of date (Lots B1)",
+         '=IF(AND(ISNUMBER(Lots!B1),Lots!B1>=1),IF(INT(Lots!B1)=Lots!B1,"OK","Check: has a time"),"Check")',
+         "General"),
+        (6, "Items on the pick list", f'=SUMPRODUCT((TRIM({pr("A")})<>"")*1)', "0"),
+        (7, "Items with a lot to pull", f'=COUNT({pr("E")})', "0"),
+        (8, "Items with no usable lot", f'=COUNTIF({pr("D")},"No usable lot")', "0"),
+        (9, "Items that also need the next lot", f'=COUNTIF({pr("J")},"Also pull*")', "0"),
+        (10, "Items short after all usable lots", f'=COUNTIF({pr("I")},">0")', "0"),
+        (11, "Pick rows showing Check", f'=COUNTIF({pr("J")},"Check*")', "0"),
+        (12, "Lots: OK (stock, not expired)", f'=COUNTIF(Lots!$G$5:$G${ll},"OK")', "0"),
+        (13, "Lots: Expired", f'=COUNTIF(Lots!$G$5:$G${ll},"Expired")', "0"),
+        (14, "Lots: Empty", f'=COUNTIF(Lots!$G$5:$G${ll},"Empty")', "0"),
+        (15, "Lots rows showing Check", f'=COUNTIF(Lots!$G$5:$G${ll},"Check*")', "0"),
+        (16, f"Typed below Pick row {pl} / Lots row {ll}",
+         f"=COUNTA(A{pl + 1}:B2000)+COUNTA(Lots!A{ll + 1}:D3000)", "0"),
+        (17, "CHECK", '=IF(AND(M5="OK",M11=0,M15=0,M16=0),"OK","Check")', "General"),
+    ])
+    pj = pr("J")
+    pk.conditional_formatting.add(pj, FormulaRule(formula=['LEFT($J5,5)="Check"'], fill=ALERT_FILL))
+    pk.conditional_formatting.add(pj, FormulaRule(formula=['$J5="No usable lot"'], fill=ALERT_FILL))
+    pk.conditional_formatting.add(pj, FormulaRule(formula=['LEFT($J5,5)="Short"'], fill=ALERT_FILL))
+    pk.conditional_formatting.add(pj, FormulaRule(formula=['$J5="Also pull the next lot"'], fill=CHECK_ORANGE))
+    pk.conditional_formatting.add(pj, FormulaRule(formula=['$J5="OK"'], fill=DONE_FILL))
+    pk.conditional_formatting.add(pr("D"), FormulaRule(formula=['AND($D5<>"",$D5<>"No usable lot")'],
+                                                       fill=DONE_FILL))
+    pk.conditional_formatting.add("M5", FormulaRule(formula=['$M$5<>"OK"'], fill=ALERT_FILL))
+    pk.conditional_formatting.add("M11", FormulaRule(formula=["$M$11>0"], fill=ALERT_FILL))
+    pk.conditional_formatting.add("M15:M16", FormulaRule(formula=["M15>0"], fill=ALERT_FILL))
+    pk.conditional_formatting.add("M17", FormulaRule(formula=['$M$17<>"OK"'], fill=ALERT_FILL))
+    pk.conditional_formatting.add("M17", FormulaRule(formula=['$M$17="OK"'], fill=DONE_FILL))
+    pk.freeze_panes = "B5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Which Lot to Use First by Expiration Date (Skip Empty and Expired Lots)",
+        "",
+        f"1. Lots tab, A5:D{ll} (yellow): one row per lot with the item name, lot number, expiration date and quantity on hand. Rows can be in any order. The sample is a fictional honey and pantry maker on 12/02/2026.",
+        "2. Lots B1 (yellow): the as-of date. A lot that expires before this date is Expired; a lot that expires on this date still counts as usable. Type =TODAY() in B1 if you want it to move with the calendar.",
+        f"3. Pick tab, A5:B{pl} (yellow): each item you need to pull and how many. The item dropdown lists the Lots items; type the name exactly as on the Lots tab (upper and lower case do not matter).",
+        f"4. Use by, Pick C5: =MINIFS(Lots!$C$5:$C${ll},Lots!$A$5:$A${ll},TRIM(A5),Lots!$D$5:$D${ll},\">0\",Lots!$C$5:$C${ll},\">=\"&Lots!$B$1), wrapped in IF(TRIM(A5)=\"\",\"\",IF(ISNUMBER(Lots!$B$1),...,0)) so a blank row stays blank and a missing or text as-of date gives no pick. It is the earliest expiration among lots of the item that have stock and are not expired. When no lot qualifies MINIFS returns 0; the cell format mm/dd/yyyy;; shows that 0 as blank instead of 12/30/1899.",
+        "5. Usable key, Lots E5: =IF(AND(ISNUMBER(C5),ISNUMBER(D5),ISNUMBER($B$1)),IF(AND(D5>0,C5>=$B$1),A5&\"|\"&C5,\"\"),\"\"). It holds item|date only for lots with stock that are not expired, the same rule as MINIFS.",
+        f"6. Lot to pull first, Pick D5: =IF(TRIM(A5)=\"\",\"\",IF(C5=0,\"No usable lot\",INDEX(Lots!$B$5:$B${ll},MATCH(TRIM(A5)&\"|\"&C5,Lots!$E$5:$E${ll},0))&\"\")). Matching on the usable key skips an empty lot with the same date. When two usable lots share the earliest date, the one listed higher on the Lots tab wins.",
+        "7. Qty in that lot (E), Short after this lot (F) =MAX(0,B5-N(E5)), Usable lots (G, COUNTIFS) and Usable qty (H, SUMIFS) use the same three conditions. Short after all usable lots (I) =MAX(0,B5-H5).",
+        "8. Status (Pick J): OK, Also pull the next lot, Short: no other usable lot, No usable lot, or Check (as-of date, no item, item not on the Lots tab, need missing, text, 0 or below). After you pull a lot, lower its Qty on hand on the Lots tab: at 0 it shows Empty and Pick moves to the next lot.",
+        "9. Lots Status (G): OK, Expired, Empty, or Check: as-of date in B1, no item, extra space in item (that lot is never matched), no lot number, expires missing or text, qty missing or text, qty below 0, lot listed twice. A date typed as text is skipped by MINIFS, so fix every Check.",
+        f"10. CHECK (Pick M17) is OK when the as-of date is a date without a time, no Pick or Lots row shows Check and nothing is typed below Pick row {pl} or Lots row {ll}. The sample shows Check on purpose: Salsa verde 16 oz is not on the Lots tab.",
+        "11. Leave * ? and ~ out of item names: MINIFS, COUNTIFS and MATCH can read them as wildcards. MINIFS needs Excel 2019 or Microsoft 365.",
+        "12. The sheet only picks a lot by the date printed on it. Whether an expired product can be sold, used or donated is not something it decides: follow your label and your state or local food rules.",
+        "",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    lt.page_setup.orientation = "portrait"
+    lt.print_title_rows = "4:4"
+    pk.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-lot-pick-by-expiration.xlsx")
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     inventory()
@@ -26763,4 +27482,8 @@ if __name__ == "__main__":
     holiday_card_list()
     equipment_checkout_log()
     mpg_fuel_log()
+    party_rsvp_headcount()
+    repeat_rows_by_quantity()
+    survey_rating_scores()
+    lot_pick_by_expiration()
     print("\n".join(sorted(p.name for p in OUT.iterdir())))

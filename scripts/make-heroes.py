@@ -1342,7 +1342,41 @@ def heroes_2026_12_01_05():
          render(compact_copy(src, "Items", 17, "ecl"), "Items", hide_cols="IK", name="ecl"))
 
 
+T_1202 = "templates/"
+D_1202 = "images/2026-12-02-team-0%d-%s/"
+
+
+def heroes_2026_12_02_01():
+    src = T_1202 + "tidy-tabs-party-rsvp-headcount.xlsx"
+    save(D_1202 % (1, "holiday-party-rsvp-headcount-and-meal-counts-from-guest-list-sumifs-trim-excel-google-sheets") + "party-rsvp-headcount-meal-counts-template.png",
+         render(short_sheet_copy(src, "Guest list", 11, "rsvp"), "Guest list", hide_cols="L", name="rsvp"))
+
+
+def heroes_2026_12_02_02():
+    src = T_1202 + "tidy-tabs-repeat-rows-by-quantity.xlsx"
+    save(D_1202 % (2, "repeat-each-row-by-quantity-one-label-per-item-running-total-countif-index-excel-google-sheets") + "repeat-rows-by-quantity-labels-template.png",
+         render(short_sheet_copy(src, "Labels", 13, "rrq"), "Labels", name="rrq"))
+
+
+def heroes_2026_12_02_03():
+    src = T_1202 + "tidy-tabs-survey-rating-scores.xlsx"
+    save(D_1202 % (3, "survey-agree-disagree-answers-to-scores-average-and-top-2-box-percent-sumproduct-countif-excel-google-sheets") + "survey-agree-disagree-scores-template.png",
+         render(short_sheet_copy(src, "Summary", 8, "survey"), "Summary", hide_cols="JKLMNOP", name="survey"))
+
+
+def heroes_2026_12_02_04():
+    src = T_1202 + "tidy-tabs-lot-pick-by-expiration.xlsx"
+    save(D_1202 % (4, "which-lot-to-use-first-by-expiration-date-fefo-skip-empty-and-expired-minifs-index-match-excel-google-sheets") + "lot-to-use-first-by-expiration-template.png",
+         render(compact_copy(src, "Pick", 9, "lpe", hide_rows=[2, 3]), "Pick", hide_cols="GHKLM", name="lpe"))
+
+
 def main():
+    if "--only-2026-12-02" in sys.argv:
+        for n in "123456789":
+            fn = globals().get(f"heroes_2026_12_02_0{n}")
+            if fn and (not any(a.startswith("--only-2026-12-02-0") for a in sys.argv) or f"--only-2026-12-02-0{n}" in sys.argv):
+                fn()
+        return
     if "--only-2026-12-01" in sys.argv:
         for n in "123456789":
             fn = globals().get(f"heroes_2026_12_01_0{n}")

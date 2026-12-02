@@ -15,7 +15,7 @@ List your answer labels and scores on a Scale tab (Strongly disagree = 1 up to S
 
 ## Steps
 
-The sheet counts and averages answers; it does not test whether a difference between questions is meaningful. An average of agree labels is a handy summary, not a precise measurement, which is why the top-2-box sits next to it. The steps are the same in Excel and Google Sheets.
+The sheet counts and averages answers; it does not test whether a difference between questions is meaningful, so read the average next to the top-2-box. The steps are the same in Excel and Google Sheets.
 
 1. On the **Scale** tab, type each answer label in **A5:A11** and its score in **B5:B11**. Use 4 to 7 labels in any order; the sample uses five rows.
 2. Type the label your form uses for skipped questions in **B13** (the sample uses N/A).
@@ -50,7 +50,7 @@ The usual shortcuts give different numbers. In a LibreOffice copy of the sample,
 | Top 2 count over COUNTA | 45.5% (5 / 11) | 55.6% |
 | Score total over COUNTA | 2.82 | 3.44 |
 
-The wildcard also counted the two Disagree answers, the Strongly disagree and the "Agree ". On the third question it gave 66.7% against a real 45.5%.
+The wildcard also counted two Disagree answers, one Strongly disagree and the "Agree ". On the third question it gave 66.7% against 45.5%.
 
 ## Troubleshooting
 
@@ -73,7 +73,7 @@ Look at Scale column **D**. A label with an extra space, a score typed as text, 
 
 [Download the .xlsx](templates/tidy-tabs-survey-rating-scores.xlsx)
 
-**Summary** shows Answered, Average score, Top-2-box, Bottom-2-box, Skipped, Blank, Not on scale, a bar and a count per label for up to 10 questions in rows 5 to 14, with totals and CHECK in **A16:B25**. **Responses** takes 500 replies in rows 5 to 504 with a row check per reply. **Scale** holds up to 7 labels and the skip answer. **How to use** explains each formula. Every tab prints on US Letter, landscape for the data tabs.
+**Summary** scores up to 10 questions in rows 5 to 14, with totals and CHECK in **A16:B25**. **Responses** takes 500 replies in rows 5 to 504 with a row check per reply. **Scale** holds up to 7 labels and the skip answer. **How to use** explains each formula. Every tab prints on US Letter, landscape for the data tabs.
 
 To reuse it, clear Responses A5:K504, type your question text in **B4:K4**, set your labels on the Scale tab and paste in your replies.
 

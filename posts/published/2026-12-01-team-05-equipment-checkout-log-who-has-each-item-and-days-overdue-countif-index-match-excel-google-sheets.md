@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-track-equipment-checkouts-and.html
 title: How to Track Equipment Checkouts and Overdue Returns in Excel and Google Sheets
 labels: excel-formulas, inventory, dates, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): template compared with an independent Python model, 225 workbooks and 812,925 cell comparisons, 0 mismatches, 0 error values, plus the sample, the wrong-formula copies and the edge cases described in the post. Not opened in Excel or Google Sheets. The single-space Returned cell, the trailing-space Item ID, the case-insensitive ID match and the wildcard IDs were seen in LibreOffice Calc only.

@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-score-agree-and-disagree-survey.html
 title: How to Score Agree and Disagree Survey Answers in Excel and Google Sheets
 labels: excel-formulas, google-sheets, customers, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): template compared with an independent Python model, 231 workbooks and 392,469 cell comparisons, 0 mismatches, 0 error values, plus the sample, the "*agree*" and AVERAGE trap copies and the edge cases described in the post. Not opened in Excel or Google Sheets. The wildcard, AVERAGE, trailing-space and lower-case results were seen in LibreOffice Calc only.

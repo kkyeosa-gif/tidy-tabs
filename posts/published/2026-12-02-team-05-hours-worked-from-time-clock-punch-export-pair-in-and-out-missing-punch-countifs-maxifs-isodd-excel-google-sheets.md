@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-calculate-hours-from-time-clock.html
 title: How to Calculate Hours From Time Clock Punches in Excel and Google Sheets
 labels: excel-formulas, time-tracking, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): template compared with an independent Python model, 256 workbooks and 4,698,112 cell comparisons, 0 mismatches, 0 error values, plus the sample, the whole-log alternating trap copy, the reversed-order trap copy and the edge cases described in the post. Not opened in Excel or Google Sheets. The 19.25-hour fake shift, the huge hours from the expanding-range count and the overnight-shift result were seen in LibreOffice Calc only.

@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-repeat-rows-by-quantity-for-one.html
 title: How to Repeat Rows by Quantity for One Label per Item in Excel and Google Sheets
 labels: excel-formulas, orders, mailing-labels, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): template compared with an independent Python model, 226 workbooks and 1,539,286 cell comparisons, 0 mismatches, 0 error values, plus the sample, the end-total MATCH trap copy and the edge cases described in the post. Not opened in Excel or Google Sheets. The #N/A from the end-total MATCH, the skipped text quantity and the shifted labels from a decimal or negative quantity were seen in LibreOffice Calc only.

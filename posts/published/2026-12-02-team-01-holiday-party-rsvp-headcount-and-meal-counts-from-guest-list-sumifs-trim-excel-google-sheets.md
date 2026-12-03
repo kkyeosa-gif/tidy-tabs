@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-count-party-rsvps-headcount-and.html
 title: How to Count Party RSVPs, Headcount and Meal Choices in Excel and Google Sheets
 labels: excel-formulas, google-sheets, data-cleanup, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): template compared with an independent Python model, 268 workbooks and 167,500 cell comparisons, 0 mismatches, 0 error values, plus the sample, the COUNTIF "Yes" trap copy and the edge cases described in the post. Not opened in Excel or Google Sheets. The missed "yes " and "Y" replies and the non-breaking space result were seen in LibreOffice Calc only.

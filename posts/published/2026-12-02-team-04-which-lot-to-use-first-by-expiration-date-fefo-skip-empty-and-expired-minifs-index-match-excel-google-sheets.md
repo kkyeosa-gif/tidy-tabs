@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-find-which-lot-to-use-first-by.html
 title: How to Find Which Lot to Use First by Expiration Date in Excel and Google Sheets
 labels: excel-formulas, inventory, dates, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): template compared with an independent Python model, 434 workbooks and 743,442 cell comparisons, 0 mismatches, 0 error values, plus the sample, the plain-MINIFS trap copy and the edge cases described in the post. Not opened in Excel or Google Sheets. The expired and empty lots picked by the plain formulas, the 12/30/1899 date and the case-insensitive item match were seen in LibreOffice Calc only.

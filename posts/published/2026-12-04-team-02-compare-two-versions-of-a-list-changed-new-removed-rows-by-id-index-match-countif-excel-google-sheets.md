@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-compare-two-versions-of-list-and.html
 title: How to Compare Two Versions of a List and See What Changed in Excel and Google Sheets
 labels: excel-formulas, data-cleanup, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): template compared with an independent Python model, 227 workbooks and 1,482,083 cell comparisons, 0 mismatches, 0 error values, plus the sample, the row-by-row, EXACT without TRIM and presence-only trap copies and the edge cases described in the post. Not opened in Excel or Google Sheets. The row-by-row compare flagging 5 of 6 rows, the case-insensitive `=` compare, the 2110 vs "02110" ZIP change and the non-breaking space that TRIM keeps were seen in LibreOffice Calc only.

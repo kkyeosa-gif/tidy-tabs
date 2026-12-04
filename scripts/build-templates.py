@@ -27387,6 +27387,989 @@ def time_clock_punch_hours():
     wb.save(OUT / "tidy-tabs-time-clock-punch-hours.xlsx")
 
 
+CSD_FIRST = 10          # first class-date row on Sessions
+CSD_LAST = 39           # 30 classes max
+CSD_CLOSED_LAST = 104   # Closed dates rows 5 to 104
+CSD_MEETS_LAST = 24     # Meets on rows 5 to 24
+CSD_COLS = "BCDEFG"     # six sessions side by side
+CSD_DAY_DATE = "ddd mm/dd/yyyy"
+CSD_DAY_DATE_HIDE0 = "ddd mm/dd/yyyy;;"  # Date used = 0 for blank / text rows: show blank
+CSD_SAMPLE_SESSIONS = [
+    ("Ballet basics", date(2027, 1, 5), "Tue", 8),
+    ("Tap and jazz", date(2027, 1, 5), "Tue + Thu", 8),
+    ("Adult hip hop", date(2027, 1, 4), "Mon + Wed", 10),
+    ("Teen contemporary", date(2027, 1, 6), "Wed", 10),
+    ("Saturday tots", date(2027, 1, 9), "Sat", 6),
+    ("Stretch and tone", date(2027, 1, 4), "Thu", 8),  # typed on a Monday on purpose: moves to Thu 01/07
+]
+CSD_SAMPLE_CLOSED = [
+    (date(2027, 1, 20), "Staff training day"),
+    (date(2027, 1, 26), "Floor refinishing"),
+    (date(2027, 2, 13), "Studio rented for a private event"),
+    (date(2027, 2, 16), "Recital rehearsal at the theater"),
+]
+CSD_SAMPLE_MEETS = [
+    ("Mon", "0111111"), ("Tue", "1011111"), ("Wed", "1101111"), ("Thu", "1110111"),
+    ("Fri", "1111011"), ("Sat", "1111101"), ("Sun", "1111110"),
+    ("Mon + Wed", "0101111"), ("Tue + Thu", "1010111"), ("Mon + Wed + Fri", "0101011"),
+]
+
+
+def _csd_meets_tab(mo):
+    ml = CSD_MEETS_LAST
+    mo["A1"] = ("Meets on choices for the Sessions tab (yellow A:B, rows 5 to "
+                f"{ml}). Add your own day sets in the empty rows.")
+    mo["A2"] = ("Mask: 7 digits for Mon, Tue, Wed, Thu, Fri, Sat, Sun in that order. 0 = class that day, "
+                "1 = no class. Tue only = 1011111.")
+    mo["A1"].font = mo["A2"].font = Font(italic=True)
+    _head_row(mo, 4, ["Meets on (name in the dropdown)", "Mask typed (Mon to Sun, 0 = class)", "Mask used",
+                      "Classes a week", "Class days", "Check"], [24, 16, 11, 9, 22, 34], height=46)
+    days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    for r in range(5, ml + 1):
+        mo[f"A{r}"].fill = mo[f"B{r}"].fill = INPUT_FILL
+        mo[f"B{r}"].number_format = "@"
+        mo[f"B{r}"].alignment = Alignment(horizontal="center")
+        mo[f"C{r}"] = f'=IF(B{r}="","",IF(ISNUMBER(B{r}),TEXT(B{r},"0000000"),TRIM(B{r})))'
+        mo[f"D{r}"] = f'=IF(F{r}<>"OK","",LEN(C{r})-LEN(SUBSTITUTE(C{r},"0","")))'
+        parts = "&".join(f'IF(MID(C{r},{i + 1},1)="0","{d} ","")' for i, d in enumerate(days))
+        mo[f"E{r}"] = f'=IF(F{r}<>"OK","",SUBSTITUTE(TRIM({parts})," ",", "))'
+        mo[f"F{r}"] = (
+            f'=IF(AND(TRIM(A{r})="",C{r}=""),"",IF(TRIM(A{r})="","Check: no name",'
+            f'IF(OR(LEN(C{r})<>7,LEN(SUBSTITUTE(SUBSTITUTE(C{r},"0",""),"1",""))>0),'
+            f'"Check: mask must be 7 digits, 0 or 1",'
+            f'IF(C{r}="1111111","Check: 1111111 has no class day",'
+            f'IF(COUNTIF($A$5:$A${ml},TRIM(A{r}))>1,"Check: name listed twice","OK")))))')
+        _fill_cells(mo, "CDEF", [r], FORMULA_FILL, align_right=False)
+        mo[f"C{r}"].alignment = mo[f"D{r}"].alignment = Alignment(horizontal="center")
+    for i, (name, mask) in enumerate(CSD_SAMPLE_MEETS):
+        mo[f"A{5 + i}"], mo[f"B{5 + i}"] = name, mask
+    rng = f"F5:F{ml}"
+    mo.conditional_formatting.add(rng, FormulaRule(formula=['LEFT($F5,5)="Check"'], fill=ALERT_FILL))
+    mo.conditional_formatting.add(rng, FormulaRule(formula=['$F5="OK"'], fill=DONE_FILL))
+    mo.freeze_panes = "A5"
+
+
+def _csd_closed_tab(cd):
+    cl = CSD_CLOSED_LAST
+    cd["A1"] = (f"Type each date the studio is closed (yellow A, rows 5 to {cl}), any order. "
+                "Fictional sample closures.")
+    cd["A2"] = ("Only closed dates that fall on a class day move a class. "
+                "This list is yours: the sheet has no holiday list built in.")
+    cd["A1"].font = cd["A2"].font = Font(italic=True)
+    _head_row(cd, 4, ["Closed date", "What for (note)", "Date used", "Counts once", "Check"],
+              [17, 34, 17, 8, 30], height=46)
+    for r in range(5, cl + 1):
+        cd[f"A{r}"].fill = cd[f"B{r}"].fill = INPUT_FILL
+        cd[f"A{r}"].number_format = CSD_DAY_DATE
+        cd[f"A{r}"].alignment = Alignment(horizontal="right")
+        cd[f"C{r}"] = f'=IF(ISNUMBER(A{r}),IF(A{r}>=1,INT(A{r}),0),0)'
+        cd[f"C{r}"].number_format = CSD_DAY_DATE_HIDE0
+        cd[f"D{r}"] = f'=IF(C{r}=0,0,IF(COUNTIF($C$5:C{r},C{r})=1,1,0))'
+        cd[f"D{r}"].number_format = "0;-0;"  # hide the 0s on empty rows
+        cd[f"E{r}"] = (
+            f'=IF(AND(TRIM(A{r}&"")="",TRIM(B{r}&"")=""),"",IF(TRIM(A{r}&"")="","Check: no date",'
+            f'IF(NOT(ISNUMBER(A{r})),"Check: date typed as text",IF(A{r}<1,"Check: not a date",'
+            f'IF(D{r}=0,"Listed twice (counted once)",IF(A{r}<>INT(A{r}),"OK (time ignored)","OK"))))))')
+        _fill_cells(cd, "CDE", [r], FORMULA_FILL, align_right=False)
+        cd[f"C{r}"].alignment = Alignment(horizontal="right")
+        cd[f"D{r}"].alignment = Alignment(horizontal="center")
+    for i, (d, note) in enumerate(CSD_SAMPLE_CLOSED):
+        cd[f"A{5 + i}"], cd[f"B{5 + i}"] = d, note
+    rng = f"E5:E{cl}"
+    cd.conditional_formatting.add(rng, FormulaRule(formula=['LEFT($E5,5)="Check"'], fill=ALERT_FILL))
+    cd.conditional_formatting.add(rng, FormulaRule(formula=['LEFT($E5,6)="Listed"'], fill=CHECK_ORANGE))
+    cd.conditional_formatting.add(rng, FormulaRule(formula=['LEFT($E5,2)="OK"'], fill=DONE_FILL))
+    cd.freeze_panes = "A5"
+
+
+def class_session_dates():
+    wb = Workbook()
+    ss = wb.active
+    ss.title = "Sessions"
+    cd = wb.create_sheet("Closed dates")
+    mo = wb.create_sheet("Meets on")
+    f1, fl, cl, ml = CSD_FIRST, CSD_LAST, CSD_CLOSED_LAST, CSD_MEETS_LAST
+    closed = f"'Closed dates'!$C$5:$C${cl}"
+    once = f"'Closed dates'!$D$5:$D${cl}"
+    m_name, m_mask, m_chk = (f"'Meets on'!${c}$5:${c}${ml}" for c in "ACF")
+    _csd_meets_tab(mo)
+    _csd_closed_tab(cd)
+
+    # Sessions: inputs rows 3 to 6, one column per session (B:G)
+    ss["A1"] = ("Fictional sample: a small dance studio's January 2027 sessions. Type the yellow cells; "
+                f"the class dates fill rows {f1} to {fl}.")
+    ss["A2"] = "Closed dates and the Meets on day sets live on their own tabs. Up to 30 classes per session."
+    ss["A1"].font = ss["A2"].font = Font(italic=True)
+    ss.column_dimensions["A"].width = 44
+    labels = [(3, "Class name"), (4, "First class date"), (5, "Meets on (dropdown)"),
+              (6, "Number of classes (1 to 30)"), (7, "Weekday mask (from Meets on)"), (8, "Session check")]
+    for r, text in labels:
+        ss[f"A{r}"] = text
+        ss[f"A{r}"].font = Font(bold=True)
+    for n, col in enumerate(CSD_COLS, start=1):
+        ss.column_dimensions[col].width = 17
+        for r in (3, 4, 5, 6):
+            ss[f"{col}{r}"].fill = INPUT_FILL
+            ss[f"{col}{r}"].alignment = Alignment(horizontal="right")
+        ss[f"{col}4"].number_format = CSD_DAY_DATE
+        pos = f"MATCH(TRIM({col}5),{m_name},0)"
+        ss[f"{col}7"] = (f'=IF(TRIM({col}5)="","",IFERROR(IF(AND(INDEX({m_chk},{pos})="OK",'
+                         f'INDEX({m_name},{pos})=TRIM({col}5)),INDEX({m_mask},{pos}),"Check"),"Check"))')
+        ss[f"{col}8"] = (
+            f'=IF(AND(TRIM({col}3&"")="",TRIM({col}4&"")="",TRIM({col}5&"")="",TRIM({col}6&"")=""),"",'
+            f'IF(NOT(ISNUMBER({col}4)),"Check: first class date",IF({col}4<1,"Check: first class date",'
+            f'IF(TRIM({col}5&"")="","Check: pick Meets on",'
+            f'IF({col}7="Check","Check: Meets on not usable",'
+            f'IF(NOT(ISNUMBER({col}6)),"Check: number of classes",'
+            f'IF(OR({col}6<1,{col}6>30,{col}6<>INT({col}6)),"Check: classes 1 to 30, whole",'
+            f'"OK")))))))')
+        _fill_cells(ss, col, [7, 8], FORMULA_FILL)
+        ss[f"{col}9"] = f'=IF(TRIM({col}3&"")="","Session {n}",TRIM({col}3))'
+        for r in range(f1, fl + 1):
+            ss[f"{col}{r}"] = (f'=IF(OR($A{r}>N({col}$6),{col}$8<>"OK"),"",'
+                               f"WORKDAY.INTL({col}$4-1,$A{r},{col}$7,{closed}))")
+            ss[f"{col}{r}"].number_format = CSD_DAY_DATE
+        _fill_cells(ss, col, range(f1, fl + 1), FORMULA_FILL)
+        # per-session summary, rows 42 to 48
+        dates = f"{col}{f1}:{col}{fl}"
+        ok = f'{col}$8<>"OK"'
+        ss[f"{col}41"] = f"={col}9"
+        ss[f"{col}42"] = f'=IF({ok},"",{col}{f1})'
+        ss[f"{col}43"] = f'=IF({ok},"",INDEX({dates},{col}6))'
+        ss[f"{col}44"] = f'=IF({ok},"",COUNT({dates}))'
+        ss[f"{col}45"] = f'=IF({ok},"",NETWORKDAYS.INTL({col}42,{col}43,{col}7,{closed}))'
+        ss[f"{col}46"] = (f'=IF({ok},"",SUMPRODUCT(({closed}>={col}42)*({closed}<={col}43)*({once}=1)*'
+                          f'(MID({col}7,WEEKDAY({closed},2),1)="0")))')
+        ss[f"{col}47"] = f'=IF({ok},"",SUMPRODUCT(COUNTIF({dates},{closed})*({once}=1)))'
+        ss[f"{col}48"] = (f'=IF({ok},"",IF({col}{f1}=INT({col}4),"Yes",'
+                          f'IF(MID({col}7,WEEKDAY({col}4,2),1)="1","Not a class day: moved to ",'
+                          f'"Closed: moved to ")&TEXT({col}{f1},"ddd mm/dd/yyyy")))')
+        ss[f"{col}48"].alignment = Alignment(horizontal="right", wrap_text=True)
+        for r, fmt in [(42, CSD_DAY_DATE), (43, CSD_DAY_DATE), (44, "0"), (45, "0"), (46, "0"), (47, "0")]:
+            ss[f"{col}{r}"].number_format = fmt
+        _fill_cells(ss, col, range(42, 48), FORMULA_FILL)
+        ss[f"{col}48"].fill = FORMULA_FILL
+    _head_row(ss, 9, ["Class #"], [44], height=32)
+    for col in CSD_COLS:
+        c = ss[f"{col}9"]
+        c.fill, c.font = HEADER_FILL, HEADER_FONT
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    for r in range(f1, fl + 1):
+        ss[f"A{r}"] = f"=ROWS($A${f1}:A{r})"
+        ss[f"A{r}"].alignment = Alignment(horizontal="center")
+    _head_row(ss, 41, ["Session summary"], [44], height=32)
+    for col in CSD_COLS:
+        c = ss[f"{col}41"]
+        c.fill, c.font = HEADER_FILL, HEADER_FONT
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    for r, text in [(42, "First class"), (43, "Last class"), (44, "Classes listed"),
+                    (45, "Class days first to last, NETWORKDAYS.INTL (= classes)"),
+                    (46, "Closed dates skipped (on a class day, first to last class)"),
+                    (47, "Closed dates in the list (should be 0)"),
+                    (48, "First date typed is the first class?")]:
+        ss[f"A{r}"] = text
+        ss[f"A{r}"].font = Font(bold=True)
+        ss[f"A{r}"].alignment = Alignment(wrap_text=True, vertical="center")
+    ss.row_dimensions[48].height = 46
+    ss.row_dimensions[45].height = ss.row_dimensions[46].height = 30
+
+    # whole-workbook totals and CHECK
+    _head_row(ss, 50, ["Totals and checks", "Value"], [44, 17], height=24)
+    sp = lambda r: f"$B${r}:$G${r}"  # noqa: E731
+    _summary_block(ss, "A", "B", [
+        (51, "Sessions in use", f'=COUNTIF({sp(8)},"?*")', "0"),
+        (52, "Sessions OK", f'=COUNTIF({sp(8)},"OK")', "0"),
+        (53, "Sessions showing Check", f'=COUNTIF({sp(8)},"Check*")', "0"),
+        (54, "Classes asked for (OK sessions)", f'=SUMIF({sp(8)},"OK",{sp(6)})', "0"),
+        (55, "Class dates listed", f"=COUNT($B${f1}:$G${fl})", "0"),
+        (56, "Class days counted by NETWORKDAYS.INTL", f"=SUM({sp(45)})", "0"),
+        (57, "Closed dates found in the class lists", f"=SUM({sp(47)})", "0"),
+        (58, "Closed dates listed (each date once)", f"=SUM({once})", "0"),
+        (59, "Closed dates rows showing Check", f"=COUNTIF('Closed dates'!$E$5:$E${cl},\"Check*\")", "0"),
+        (60, "Meets on rows showing Check", f"=COUNTIF('Meets on'!$F$5:$F${ml},\"Check*\")", "0"),
+        (61, "Typed below the last rows (not read)",
+         f"=COUNTA('Closed dates'!A{cl + 1}:B2000)+COUNTA('Meets on'!A{ml + 1}:B300)", "0"),
+        (62, "CHECK", '=IF(AND(B53=0,B54=B55,B55=B56,B57=0,B59=0,B60=0,B61=0),"OK","Check")', "General"),
+    ])
+    for ref, text, f in [("F1", "CHECK", "=$B$62"), ("F2", "Sessions to check", "=$B$53")]:
+        ss[ref] = text
+        ss[ref].font = Font(bold=True)
+        ss[ref].alignment = Alignment(horizontal="right")
+        g = ref.replace("F", "G")
+        ss[g] = f
+        ss[g].fill = FORMULA_FILL
+        ss[g].alignment = Alignment(horizontal="center")
+    meets_dv = DataValidation(type="list", formula1=f"='Meets on'!$A$5:$A${ml}", allow_blank=True,
+                              errorStyle="warning")
+    count_dv = DataValidation(type="whole", operator="between", formula1="1", formula2="30", allow_blank=True,
+                              errorStyle="warning", error="Number of classes: a whole number from 1 to 30.")
+    date_dv = DataValidation(type="date", operator="greaterThan", formula1="1", allow_blank=True,
+                             errorStyle="warning", error="Type a real date, such as 01/05/2027.")
+    for dv in (meets_dv, count_dv, date_dv):
+        ss.add_data_validation(dv)
+    meets_dv.add("B5:G5")
+    count_dv.add("B6:G6")
+    date_dv.add("B4:G4")
+    cd_dv = DataValidation(type="date", operator="greaterThan", formula1="1", allow_blank=True,
+                           errorStyle="warning", error="Type a real date, such as 01/26/2027.")
+    cd.add_data_validation(cd_dv)
+    cd_dv.add(f"A5:A{cl}")
+    for (col, n) in zip(CSD_COLS, CSD_SAMPLE_SESSIONS):
+        name, first, meets, count = n
+        ss[f"{col}3"], ss[f"{col}4"], ss[f"{col}5"], ss[f"{col}6"] = name, first, meets, count
+    ss.conditional_formatting.add("B8:G8", FormulaRule(formula=['LEFT(B8,5)="Check"'], fill=ALERT_FILL))
+    ss.conditional_formatting.add("B8:G8", FormulaRule(formula=['B8="OK"'], fill=DONE_FILL))
+    ss.conditional_formatting.add("B47:G47", FormulaRule(formula=["N(B47)>0"], fill=ALERT_FILL))
+    ss.conditional_formatting.add("B45:G45", FormulaRule(formula=['AND(B45<>"",B45<>B6)'], fill=ALERT_FILL))
+    ss.conditional_formatting.add("B48:G48", FormulaRule(formula=['AND(B48<>"",B48<>"Yes")'], fill=CHECK_ORANGE))
+    ss.conditional_formatting.add("B53", FormulaRule(formula=["$B$53>0"], fill=ALERT_FILL))
+    ss.conditional_formatting.add("B57:B61", FormulaRule(formula=["AND(B57>0,ROW(B57)<>58)"], fill=ALERT_FILL))
+    for ref in ("B62", "G1"):
+        ss.conditional_formatting.add(ref, FormulaRule(formula=[f'${ref[0]}${ref[1:]}<>"OK"'], fill=ALERT_FILL))
+        ss.conditional_formatting.add(ref, FormulaRule(formula=[f'${ref[0]}${ref[1:]}="OK"'], fill=DONE_FILL))
+    ss.freeze_panes = "B10"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: List Every Class Date in a Session (Skipping Closed Days)",
+        "",
+        "1. Sessions tab, B3:G6 (yellow), one column per session: class name, first class date, Meets on (dropdown) and number of classes (1 to 30). The sample is a fictional dance studio's January 2027 sessions.",
+        f"2. Closed dates tab, A5:A{cl} (yellow): every date the studio is closed, in any order, with an optional note in B. Only the dates you type are skipped; the sheet has no holiday list built in, so which days you close is up to you.",
+        f"3. Meets on tab: each day set has a 7-digit mask, Monday first, 0 = class that day, 1 = no class. Tue = 1011111, Tue + Thu = 1010111, Mon + Wed = 0101111. Add your own sets in the empty yellow rows (up to row {ml}); the dropdown on the Sessions tab lists them.",
+        f"4. Class # (A{f1}): =ROWS($A${f1}:A{f1}) counts 1, 2, 3 down the rows.",
+        f"5. Class date (B{f1}): =IF(OR($A{f1}>N(B$6),B$8<>\"OK\"),\"\",WORKDAY.INTL(B$4-1,$A{f1},B$7,'Closed dates'!$C$5:$C${cl})). WORKDAY.INTL with a one-day mask counts class days only and steps over the closed dates; starting from the day before the first date makes the first date itself class 1.",
+        "6. Why not add 7 days per class? =first+7*(class#-1) lands on closed dates: in the sample, Ballet basics would meet on 01/26 and 02/16 (both closed) and end on 02/23 instead of 03/09/2027.",
+        "7. Why the -1? WORKDAY.INTL(first,class#,...) without it starts counting after the first date: Ballet basics would start on 01/12 and end on 03/16/2027.",
+        "8. If the first date typed is not a class day or is closed, the list starts on the next open class day, and row 48 says where it moved (sample: Stretch and tone typed Mon 01/04, first class Thu 01/07/2027).",
+        "9. Closed dates, C (Date used): =IF(ISNUMBER(A5),IF(A5>=1,INT(A5),0),0). A time typed with a date is dropped; a date typed as text is not used and shows Check. Each date counts once even if listed twice.",
+        "10. Session summary (rows 42 to 48): first and last class, classes listed, class days counted again with NETWORKDAYS.INTL from first to last class (must equal the number of classes), closed dates skipped (closed dates on a class day between the first and last class), closed dates found in the list (must be 0).",
+        "11. Session check (row 8): first class date missing or text, no Meets on, a Meets on name not in the table or whose row shows Check (for example a mask of 1111111, which has no class day), number of classes missing, text, 0, over 30 or not whole.",
+        f"12. CHECK (B62, shown in G1) is OK when no session shows Check, every session lists exactly its number of classes, NETWORKDAYS.INTL agrees, no closed date is in any list, no Closed dates or Meets on row shows Check and nothing is typed below row {cl} or {ml}.",
+        "13. To print class lists for families, hide the session columns you do not need, or copy one column of dates and paste values.",
+        "",
+        "Sample data is fictional. Replace the yellow cells with your own sessions and closed dates.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    cd.page_setup.orientation = "portrait"
+    mo.page_setup.orientation = "portrait"
+    ss.print_title_rows = "9:9"
+    cd.print_title_rows = "4:4"
+    mo.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-class-session-dates.xlsx")
+
+
+CLV_LAST = 504
+CLV_FIELDS = "BCDEF"          # five field columns on Old and New
+CLV_WAS = "HIJKL"             # New: old value shown when that field changed
+CLV_HEADS = ["Name", "Email", "Phone", "ZIP", "Credit limit"]
+CLV_SAMPLE_OLD = [
+    ("C-101", "Ann Lee", "ann@example.com", "617-555-0101", "02108", 500),
+    ("C-102", "Ben Ortiz", "ben@example.com", "201-555-0102", "07030", 1000),
+    ("C-103", "Cara Patel", "cara@example.org", "312-555-0103", "60601", 750),
+    ("C-104", "Dev Shah", "Dev@example.net", "415-555-0104", "94103", 1500),
+    ("C-105", "Eve Kim", "eve@example.com", "617-555-0105", "02110", 250),
+    ("C-106", "Finn Moss", "finn@example.org", "503-555-0106", "97201", 400),
+]
+CLV_SAMPLE_NEW = [
+    ("C-101", "Ann Lee", "ann@example.com", "617-555-0101", "02108", 500),
+    ("C-107", "Gia Russo", "gia@example.net", "718-555-0107", "11201", 600),           # new account, row 2
+    ("C-102", "Ben Ortiz", "ben.ortiz@example.com", "201-555-0199", "07030", 1000),  # email and phone
+    ("C-103", "Cara Patel ", "cara@example.org", "312-555-0103", "60601", 750),      # trailing space
+    ("C-104", "Dev Shah", "dev@example.net", "415-555-0104", "94103", 1500),         # email case only
+    ("C-105", "Eve Kim", "eve@example.com", "617-555-0105", 2110, 250),              # ZIP lost its 0
+]                                                                                    # C-106 removed
+
+
+def _clv_list_tab(ws, note1, note2, rows, widths, extra_heads):
+    ws["A1"], ws["A2"] = note1, note2
+    ws["A1"].font = ws["A2"].font = Font(italic=True)
+    _head_row(ws, 4, ["ID"] + CLV_HEADS + extra_heads, widths, height=46)
+    for r in range(5, CLV_LAST + 1):
+        for col in "A" + CLV_FIELDS:
+            ws[f"{col}{r}"].fill = INPUT_FILL
+        ws[f"F{r}"].number_format = USD
+    for i, row in enumerate(rows):
+        for col, v in zip("A" + CLV_FIELDS, row):
+            ws[f"{col}{5 + i}"] = v
+    ws.freeze_panes = "B5"
+
+
+def compare_list_versions():
+    wb = Workbook()
+    od = wb.active
+    od.title = "Old"
+    nw = wb.create_sheet("New")
+    ch = wb.create_sheet("Changes")
+    L = CLV_LAST
+    old_key, new_key = f"Old!$I$5:$I${L}", f"New!$O$5:$O${L}"
+
+    # Old: the earlier export, one row per ID
+    _clv_list_tab(od, "Fictional sample: a candle maker's wholesale accounts, exported 06/30/2026. "
+                      f"Paste the OLD export here (yellow A:F, rows 5 to {L}); ID in column A.",
+                  "Status: Removed = the ID is not on the New tab. Field names are typed on the New tab, row 4.",
+                  CLV_SAMPLE_OLD, [9, 15, 22, 13, 8, 11, 13, 22, 10], ["Status", "Row check", "ID (trimmed)"])
+    for r in range(5, L + 1):
+        od[f"G{r}"] = f'=IF(I{r}="","",IF(COUNTIF({new_key},I{r})=0,"Removed","On new list"))'
+        od[f"H{r}"] = (f'=IF(I{r}="",IF(TRIM(B{r}&C{r}&D{r}&E{r}&F{r})="","","Check: no ID"),'
+                       f'IF(COUNTIF($I$5:$I${L},I{r})>1,"Check: ID listed twice","OK"))')
+        od[f"I{r}"] = f'=TRIM(A{r})&""'
+        _fill_cells(od, "GHI", [r], FORMULA_FILL, align_right=False)
+    og = f"G5:G{L}"
+    od.conditional_formatting.add(f"A5:F{L}", FormulaRule(formula=['$G5="Removed"'], fill=ALERT_FILL))
+    od.conditional_formatting.add(og, FormulaRule(formula=['$G5="Removed"'], fill=ALERT_FILL))
+    od.conditional_formatting.add(f"H5:H{L}", FormulaRule(formula=['LEFT($H5,5)="Check"'], fill=ALERT_FILL))
+
+    # New: the later export, compared field by field with the Old row that has the same ID
+    _clv_list_tab(nw, "Fictional sample: the same accounts exported 12/01/2026. "
+                      f"Paste the NEW export here (yellow A:F, rows 5 to {L}). Rows can be in any order.",
+                  "Type your own field names in B4:F4 (use the same names on the Old tab). "
+                  "Changed cells turn orange; H:L show the old value.",
+                  CLV_SAMPLE_NEW,
+                  [9, 15, 22, 13, 8, 11, 24, 13, 20, 13, 8, 11, 13, 21, 10, 7],
+                  ["Status"] + [""] * 5 + ["Case-only change (EXACT)", "Row check", "ID (trimmed)", "Old row #"])
+    for col, was in zip(CLV_FIELDS, CLV_WAS):
+        nw[f"{was}4"] = f'="Old "&{col}$4'
+    for r in range(5, L + 1):
+        nw[f"O{r}"] = f'=TRIM(A{r})&""'
+        nw[f"P{r}"] = f'=IF(O{r}="","",IFERROR(MATCH(O{r},{old_key},0),""))'
+        listed, case = [], []
+        for col, was in zip(CLV_FIELDS, CLV_WAS):
+            ov = f"INDEX(Old!{col}$5:{col}${L},$P{r})"
+            nw[f"{was}{r}"] = (f'=IF(N($P{r})=0,"",IF(TRIM({ov}&"")=TRIM({col}{r}&""),"",'
+                               f'IF(TRIM({ov}&"")="","(blank)",{ov})))')
+            listed.append(f'IF({was}{r}="","",", "&{col}$4)')
+            case.append(f'IF(AND({was}{r}="",NOT(EXACT(TRIM({ov}&""),TRIM({col}{r}&"")))),", "&{col}$4,"")')
+        nw[f"G{r}"] = (f'=IF(O{r}="","",IF(COUNTIF({old_key},O{r})=0,"New",'
+                       f'IF(H{r}&I{r}&J{r}&K{r}&L{r}="","Same","Changed: "&MID({"&".join(listed)},3,200))))')
+        nw[f"M{r}"] = f'=IF(N($P{r})=0,"",MID({"&".join(case)},3,200))'
+        nw[f"N{r}"] = (f'=IF(O{r}="",IF(TRIM(B{r}&C{r}&D{r}&E{r}&F{r})="","","Check: no ID"),'
+                       f'IF(COUNTIF($O$5:$O${L},O{r})>1,"Check: ID listed twice","OK"))')
+        nw[f"L{r}"].number_format = USD
+        _fill_cells(nw, "GHIJKLMNOP", [r], FORMULA_FILL, align_right=False)
+        for col in "LP":
+            nw[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for ref, text, f in [("M1", "CHECK", "=Changes!B21"),
+                         ("M2", "Summary", '=Changes!B8&" changed, "&Changes!B7&" new, "&Changes!B10&" removed"')]:
+        nw[ref] = text
+        nw[ref].font = Font(bold=True)
+        nw[ref].alignment = Alignment(horizontal="right")
+        nw[ref.replace("M", "N")] = f
+        nw[ref.replace("M", "N")].fill = FORMULA_FILL
+    nw.conditional_formatting.add(f"B5:F{L}", FormulaRule(formula=['AND(N($P5)>0,H5<>"")'], fill=CHECK_ORANGE))
+    nw.conditional_formatting.add(f"A5:F{L}", FormulaRule(formula=['$G5="New"'], fill=DONE_FILL))
+    ng = f"G5:G{L}"
+    nw.conditional_formatting.add(ng, FormulaRule(formula=['$G5="New"'], fill=DONE_FILL))
+    nw.conditional_formatting.add(ng, FormulaRule(formula=['LEFT($G5,7)="Changed"'], fill=CHECK_ORANGE))
+    nw.conditional_formatting.add(f"M5:M{L}", FormulaRule(formula=['$M5<>""'], fill=CHECK_ORANGE))
+    nw.conditional_formatting.add(f"N5:N{L}", FormulaRule(formula=['LEFT($N5,5)="Check"'], fill=ALERT_FILL))
+    nw.conditional_formatting.add("N1", FormulaRule(formula=['$N$1<>"OK"'], fill=ALERT_FILL))
+    nw.conditional_formatting.add("N1", FormulaRule(formula=['$N$1="OK"'], fill=DONE_FILL))
+
+    # Changes: counts and the CHECK
+    ch["A1"] = "What changed between the Old and New lists"
+    ch["A1"].font = Font(bold=True, size=13)
+    ch["A2"] = "Counts only (formulas). Edit the Old and New tabs, not this one."
+    ch["A2"].font = Font(italic=True)
+    _head_row(ch, 4, ["Count", "Value", "How it is counted"], [46, 11, 58], height=30)
+    ng, nm, nn = (f"New!${c}$5:${c}${L}" for c in "GMN")
+    og2, oh = f"Old!$G$5:$G${L}", f"Old!$H$5:$H${L}"
+    items = [
+        (5, "IDs on the Old tab", f'=COUNTIF({old_key},"?*")', "0", "Rows with an ID (Old column A)"),
+        (6, "IDs on the New tab", f'=COUNTIF({new_key},"?*")', "0", "Rows with an ID (New column A)"),
+        (7, "New (ID only on New)", f'=COUNTIF({ng},"New")', "0", "New tab Status = New"),
+        (8, "Changed", f'=COUNTIF({ng},"Changed*")', "0", "Same ID, at least one field different"),
+        (9, "Same", f'=COUNTIF({ng},"Same")', "0", "Same ID, every field the same (spaces and case ignored)"),
+        (10, "Removed (ID only on Old)", f'=COUNTIF({og2},"Removed")', "0", "Old tab Status = Removed"),
+        (11, "Same, but upper/lower case changed", f'=COUNTIF({nm},"?*")', "0", "New column M (EXACT); not counted as Changed"),
+    ]
+    for k, (col, was) in enumerate(zip(CLV_FIELDS, CLV_WAS)):
+        rng = f"New!${was}$5:${was}${L}"
+        items.append((12 + k, f"=New!{col}4&\" changed\"", f'=SUMPRODUCT(--({rng}<>""))', "0",
+                      f"Rows where this field changed (New column {was})"))
+    items += [
+        (17, "Old IDs + New - Removed - New IDs (should be 0)", "=B5+B7-B10-B6", "0", "Every ID is accounted for"),
+        (18, "Rows showing Check (Old and New)", f'=COUNTIF({oh},"Check*")+COUNTIF({nn},"Check*")', "0",
+         "No ID, or an ID listed twice on one tab"),
+        (19, "Field names that differ (Old B4:F4 vs New B4:F4)",
+         '=SUMPRODUCT(--(TRIM(Old!$B$4:$F$4&"")<>TRIM(New!$B$4:$F$4&"")))', "0", "Columns must be in the same order on both tabs"),
+        (20, f"Typed below row {L} (not read)", f"=COUNTA(Old!A{L + 1}:F3000)+COUNTA(New!A{L + 1}:F3000)", "0",
+         f"The formulas stop at row {L}"),
+        (21, "CHECK", '=IF(AND(B17=0,B18=0,B19=0,B20=0),"OK","Check")', "General",
+         "OK when B17:B20 are all 0"),
+    ]
+    _summary_block(ch, "A", "B", [(r, lab, f, fmt) for r, lab, f, fmt, _ in items])
+    for r, _, _, _, note in items:
+        ch[f"C{r}"] = note
+        ch[f"C{r}"].font = Font(italic=True)
+        ch[f"C{r}"].alignment = Alignment(indent=1)
+    ch.conditional_formatting.add("B18:B20", FormulaRule(formula=["N(B18)>0"], fill=ALERT_FILL))
+    ch.conditional_formatting.add("B17", FormulaRule(formula=["$B$17<>0"], fill=ALERT_FILL))
+    ch.conditional_formatting.add("B21", FormulaRule(formula=['$B$21<>"OK"'], fill=ALERT_FILL))
+    ch.conditional_formatting.add("B21", FormulaRule(formula=['$B$21="OK"'], fill=DONE_FILL))
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Compare Two Versions of a List by ID (Changed, New and Removed Rows)",
+        "",
+        f"1. Old tab, A5:F{L} (yellow): paste the earlier export. New tab, A5:F{L}: paste the later one. Column A is the ID (customer number, SKU, account code); B:F are up to five fields. Rows can be in any order on either tab. The sample is a fictional candle maker's wholesale accounts.",
+        "2. Type your field names in New B4:F4 and the same names, in the same order, on Old B4:F4. Changes B19 counts names that differ. The Status text and the H:L headers use the New names.",
+        f"3. ID (trimmed), New O5: =TRIM(A5)&\"\". Old row #, P5: =IF(O5=\"\",\"\",IFERROR(MATCH(O5,Old!$I$5:$I${L},0),\"\")). Rows are lined up by ID, not by position, so an inserted or deleted row does not shift anything.",
+        f"4. Old value when changed, New H5 (one column per field): =IF(N($P5)=0,\"\",IF(TRIM(INDEX(Old!B$5:B${L},$P5)&\"\")=TRIM(B5&\"\"),\"\",IF(TRIM(INDEX(Old!B$5:B${L},$P5)&\"\")=\"\",\"(blank)\",INDEX(Old!B$5:B${L},$P5)))). TRIM ignores extra spaces; &\"\" turns a number into text, so 18 and \"18\" match but 2110 and \"02110\" do not.",
+        f"5. Status, New G5: =IF(O5=\"\",\"\",IF(COUNTIF(Old!$I$5:$I${L},O5)=0,\"New\",IF(H5&I5&J5&K5&L5=\"\",\"Same\",\"Changed: \"&MID(IF(H5=\"\",\"\",\", \"&B$4)&IF(I5=\"\",\"\",\", \"&C$4)&IF(J5=\"\",\"\",\", \"&D$4)&IF(K5=\"\",\"\",\", \"&E$4)&IF(L5=\"\",\"\",\", \"&F$4),3,200)))). MID(...,3,200) drops the first \", \".",
+        f"6. Old tab Status, G5: =IF(I5=\"\",\"\",IF(COUNTIF(New!$O$5:$O${L},I5)=0,\"Removed\",\"On new list\")). Removed rows are red on the Old tab; New rows are green on the New tab; changed cells are orange.",
+        "7. Case-only change, New M5: a plain = comparison ignores upper and lower case, so dev@ and Dev@ count as Same. M lists the fields where EXACT sees a case difference. Decide yourself whether that matters (an email does not care; a password or code might).",
+        "8. Why not compare row 5 with row 5? One inserted row shifts every row below it. In the sample, Old!B5<>New!B5 style checks call 5 of 6 rows changed; lined up by ID, 2 rows changed.",
+        "9. Row check: Check: no ID (data typed with column A blank) and Check: ID listed twice (on that tab; only the first Old row with an ID is compared). IDs match without regard to case and extra spaces (c-101 = C-101).",
+        f"10. CHECK (Changes B21, shown on New N1) is OK when every ID is accounted for (B17 = 0), no row shows Check, the field names match and nothing is typed below row {L}.",
+        "11. A ZIP code or ID that lost its leading zero (2110 instead of 02110) shows as changed. Format those columns as Text before pasting, or see how to keep leading zeros. Dates compare as dates if both exports have real dates; a date typed as text shows as changed.",
+        "12. Leave * ? and ~ out of IDs: COUNTIF and MATCH can read them as wildcards. A non-breaking space (from a web page) is not removed by TRIM.",
+        "",
+        "Sample data is fictional (example.com addresses, 555 phone numbers). Delete the yellow rows on both tabs to start your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    ch.page_setup.orientation = "portrait"
+    od.page_setup.orientation = "portrait"
+    od.print_title_rows = "4:4"
+    nw.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-compare-list-versions.xlsx")
+
+
+STM_FIRST = 5
+STM_LAST = 24
+STM_THIS_TOT = 25
+STM_LAST_TOT = 26
+STM_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+STM_PICK = "Sep"
+STM_THIS = "This year"
+STM_PRIOR = "Last year"
+STM_PICK_FILL = PatternFill("solid", fgColor="FFD966")
+STM_SAMPLE = [
+    # fictional gift and candle shop, monthly sales; 2026 December not in yet
+    ("2026 sales", [3200, 2850, 3410, 3900, 4120, 4480, 4010, 3760, 3980, 4620, 6850, None], STM_THIS),
+    ("2025 sales", [2900, 2700, 3100, 3550, 3800, 4050, 3900, 3600, 3700, 4300, 6200, 8900], STM_PRIOR),
+]
+
+
+def _stm_match():
+    return f"MATCH(TRIM($B$1),$B$4:$M$4,0)"
+
+
+def sum_through_chosen_month():
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Months"
+    f1, ll, t1, t2 = STM_FIRST, STM_LAST, STM_THIS_TOT, STM_LAST_TOT
+    m = _stm_match()
+
+    _settings_rows(ws, [
+        (1, "Through month", STM_PICK, "General",
+         "Pick or type Jan to Dec (yellow). Sums run from Jan through this month."),
+    ])
+    ws["A2"] = "Months included"
+    ws["A2"].font = Font(bold=True)
+    # exact compare first: MATCH type 0 also takes wildcards (S* found Sep, * found Jan in LibreOffice)
+    ws["B2"] = f'=IF(SUMPRODUCT(($B$4:$M$4=TRIM($B$1))*1)=0,"Check month",IFERROR({m},"Check month"))'
+    ws["B2"].fill = FORMULA_FILL
+    ws["B2"].alignment = Alignment(horizontal="right")
+    ws["C2"] = "1 = Jan only, 12 = the whole year. Shaded headers are the months included."
+    ws["C2"].font = Font(italic=True)
+    ws["A3"] = (f"Fictional sample: a small gift and candle shop's monthly sales. One line per row (yellow A:M and Q, "
+                f"rows {f1} to {ll}); mark each line This year or Last year in column Q.")
+    ws["A3"].font = Font(italic=True)
+    _head_row(ws, 4, ["Line"] + STM_MONTHS + ["Jan through chosen month", "Full year (all 12)",
+                                               "Months filled in range", "Compare as", "Row check"],
+              [34] + [11] * 12 + [13, 13, 9, 20, 30], height=46)
+    usd = USD
+    for r in range(f1, ll + 1):
+        for col in "ABCDEFGHIJKLM":
+            ws[f"{col}{r}"].fill = INPUT_FILL
+        ws[f"Q{r}"].fill = INPUT_FILL
+        for col in "BCDEFGHIJKLM":
+            ws[f"{col}{r}"].number_format = usd
+        ws[f"N{r}"] = f'=IF(COUNTA($A{r}:$M{r})=0,"",IFERROR(SUM($B{r}:INDEX($B{r}:$M{r},{m})),"Check month"))'
+        ws[f"O{r}"] = f'=IF(COUNTA($A{r}:$M{r})=0,"",SUM($B{r}:$M{r}))'
+        ws[f"P{r}"] = f'=IF(COUNTA($A{r}:$M{r})=0,"",IF(ISNA({m}),"",COUNT($B{r}:INDEX($B{r}:$M{r},{m}))))'
+        ws[f"R{r}"] = (
+            f'=IF(COUNTA(A{r}:M{r},Q{r})=0,"",'
+            f'IF(NOT(ISNUMBER($B$2)),"Check: month in B1",'
+            f'IF(TRIM(A{r})="","Check: no line name",'
+            f'IF(COUNTA(B{r}:M{r})>COUNT(B{r}:M{r}),"Check: text in a month cell",'
+            f'IF(AND(Q{r}<>"",Q{r}<>"{STM_THIS}",Q{r}<>"{STM_PRIOR}"),"Check: Compare as",'
+            f'IF(P{r}<{m},"Not entered yet: "&({m}-P{r})&" blank","OK"))))))')
+        ws[f"N{r}"].number_format = ws[f"O{r}"].number_format = usd
+        ws[f"P{r}"].number_format = "0"
+        _fill_cells(ws, "NOPR", [r], FORMULA_FILL, align_right=False)
+        for col in "NOP":
+            ws[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, (label, vals, tag) in enumerate(STM_SAMPLE):
+        r = f1 + i
+        ws[f"A{r}"] = label
+        for j, v in enumerate(vals):
+            if v is not None:
+                ws.cell(row=r, column=2 + j, value=v)
+        ws[f"Q{r}"] = tag
+
+    # Total rows: one per Compare as value
+    for r, tag in ((t1, STM_THIS), (t2, STM_PRIOR)):
+        ws[f"A{r}"] = f"{tag} total"
+        ws[f"A{r}"].font = Font(bold=True)
+        for j in range(12):
+            col = "BCDEFGHIJKLM"[j]
+            ws[f"{col}{r}"] = f'=SUMIF($Q${f1}:$Q${ll},"{tag}",{col}${f1}:{col}${ll})'
+        ws[f"N{r}"] = f'=IFERROR(SUM($B{r}:INDEX($B{r}:$M{r},{m})),"Check month")'
+        ws[f"O{r}"] = f"=SUM($B{r}:$M{r})"
+        for col in "BCDEFGHIJKLMNO":
+            ws[f"{col}{r}"].number_format = usd
+            ws[f"{col}{r}"].font = Font(bold=True)
+        _fill_cells(ws, "BCDEFGHIJKLMNO", [r], FORMULA_FILL)
+        ws[f"Q{r}"] = f"(lines marked {tag})"
+        ws[f"Q{r}"].font = Font(italic=True)
+
+    # Comparison and checks, below the grid
+    ws["A28"], ws["B28"], ws["C28"] = "Year to date comparison", "Value", "Note"
+    for c in ("A28", "B28", "C28"):
+        ws[c].fill, ws[c].font = HEADER_FILL, HEADER_FONT
+        ws[c].alignment = Alignment(vertical="center", wrap_text=True)
+    ws["C28"].alignment = Alignment(vertical="center")
+    ws.row_dimensions[28].height = 30
+    q, nn = f"$Q${f1}:$Q${ll}", f"$N${f1}:$N${ll}"
+    heads = ",".join(f'{"BCDEFGHIJKLM"[j]}4="{STM_MONTHS[j]}"' for j in range(12))
+    items = [
+        (29, "Months included (Jan through B1)", "=B2", "General",
+         "MATCH finds the month name in the header row B4:M4."),
+        (30, "This year, Jan through chosen month", f'=IF(ISNUMBER(B29),N{t1},"Check month")', usd,
+         f"Sum of the {STM_THIS} total row from Jan through the chosen month."),
+        (31, "Last year, same months", f'=IF(ISNUMBER(B29),N{t2},"Check month")', usd, "The same months from the Last year total row."),
+        (32, "Change ($)", '=IF(AND(ISNUMBER(B30),ISNUMBER(B31)),B30-B31,"")', usd, "This year minus last year."),
+        (33, "Change (%)", '=IF(AND(ISNUMBER(B32),N(B31)>0),B32/B31,"")', "0.0%",
+         "Blank when last year's same months add up to 0 or less."),
+        (34, "Last year, full year (Jan to Dec)", f"=O{t2}", usd,
+         "Shown for reference only. Do not compare it with a part of this year."),
+        (35, "This year: blank months in range",
+         f'=IF(ISNUMBER(B29),SUMPRODUCT(({q}="{STM_THIS}")*(COLUMN($B${f1}:$M${ll})-1<=B29)*($B${f1}:$M${ll}="")),"")',
+         "0", "A blank month counts as 0. Above 0 means a month is not entered yet."),
+        (36, "Lines marked This year / Last year",
+         f'=COUNTIF({q},"{STM_THIS}")&" / "&COUNTIF({q},"{STM_PRIOR}")', "General",
+         "CHECK needs at least one of each."),
+        (37, "Lines showing Check", f'=COUNTIF($R${f1}:$R${ll},"Check*")', "0",
+         "Text in a month cell, no line name, Compare as typo, or month not found."),
+        (38, "Line sums minus total rows",
+         f'=IF(ISNUMBER(B29),ROUND(SUMIF({q},"{STM_THIS}",{nn})+SUMIF({q},"{STM_PRIOR}",{nn})-N{t1}-N{t2},2),"")',
+         usd, "Should be 0: the per-line sums add up to the total rows."),
+        (39, "Month headers Jan to Dec in order", f'=IF(AND({heads}),"OK","Check")', "General",
+         "Keep the 12 month columns together, in order, with these exact names."),
+        (40, "CHECK",
+         f'=IF(AND(ISNUMBER(B29),B37=0,N(B38)=0,B39="OK",COUNTIF({q},"{STM_THIS}")>0,'
+         f'COUNTIF({q},"{STM_PRIOR}")>0),"OK","Check")', "General",
+         "OK when the month is found, no line shows Check, totals agree and both years have a line."),
+    ]
+    _summary_block(ws, "A", "B", [(r, lab, f, fmt) for r, lab, f, fmt, _ in items])
+    for r, _, _, _, note in items:
+        ws[f"C{r}"] = note
+        ws[f"C{r}"].font = Font(italic=True)
+        ws[f"C{r}"].alignment = Alignment(indent=1)
+
+    # Top-right summary
+    for r, lab, f, fmt in ((1, "This year to date", "=B30", usd), (2, "Change vs last year", "=B33", "0.0%"),
+                           (3, "CHECK", "=B40", "General")):
+        ws[f"Q{r}"] = lab
+        ws[f"Q{r}"].font = Font(bold=True)
+        ws[f"R{r}"] = f
+        ws[f"R{r}"].number_format = fmt
+        ws[f"R{r}"].fill = FORMULA_FILL
+        ws[f"R{r}"].alignment = Alignment(horizontal="right")
+
+    # Validation (warning only, typed values still work)
+    dv_m = DataValidation(type="list", formula1='"' + ",".join(STM_MONTHS) + '"', allow_blank=True,
+                          errorStyle="warning")
+    dv_q = DataValidation(type="list", formula1=f'"{STM_THIS},{STM_PRIOR}"', allow_blank=True, errorStyle="warning")
+    dv_n = DataValidation(type="decimal", operator="between", formula1="-1000000000", formula2="1000000000",
+                          allow_blank=True, errorStyle="warning")
+    for dv in (dv_m, dv_q, dv_n):
+        ws.add_data_validation(dv)
+    dv_m.add("B1")
+    dv_q.add(f"Q{f1}:Q{ll}")
+    dv_n.add(f"B{f1}:M{ll}")
+
+    # Conditional formats
+    inc = "AND(ISNUMBER($B$2),COLUMN(B4)-1<=$B$2)"
+    ws.conditional_formatting.add("B4:M4", FormulaRule(formula=[inc], fill=STM_PICK_FILL,
+                                                       font=Font(bold=True, color="000000")))
+    ws.conditional_formatting.add(f"B{t1}:M{t2}", FormulaRule(formula=[inc.replace("B4", f"B{t1}")],
+                                                             fill=STM_PICK_FILL))
+    rr = f"R{f1}:R{ll}"
+    ws.conditional_formatting.add(rr, FormulaRule(formula=[f'LEFT($R{f1},5)="Check"'], fill=ALERT_FILL))
+    ws.conditional_formatting.add(rr, FormulaRule(formula=[f'LEFT($R{f1},3)="Not"'], fill=CHECK_ORANGE))
+    ws.conditional_formatting.add(rr, FormulaRule(formula=[f'$R{f1}="OK"'], fill=DONE_FILL))
+    ws.conditional_formatting.add(f"N{f1}:N{t2}", FormulaRule(formula=[f'N{f1}="Check month"'], fill=ALERT_FILL))
+    ws.conditional_formatting.add("B2", FormulaRule(formula=["NOT(ISNUMBER($B$2))"], fill=ALERT_FILL))
+    for c in ("B40", "R3"):
+        ws.conditional_formatting.add(c, FormulaRule(formula=[f'{c}<>"OK"'], fill=ALERT_FILL))
+        ws.conditional_formatting.add(c, FormulaRule(formula=[f'{c}="OK"'], fill=DONE_FILL))
+    ws.conditional_formatting.add("B35", FormulaRule(formula=["N($B$35)>0"], fill=CHECK_ORANGE))
+    ws.conditional_formatting.add("B37:B38", FormulaRule(formula=["N(B37)<>0"], fill=ALERT_FILL))
+    ws.conditional_formatting.add("B39", FormulaRule(formula=['$B$39<>"OK"'], fill=ALERT_FILL))
+    ws.freeze_panes = "B5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Sum January Through a Chosen Month (Year to Date) in a Months-Across Table",
+        "",
+        f"1. Months tab, A{f1}:M{ll} (yellow): one line per row, with a name in A and one amount per month in B:M (Jan to Dec). Leave a month blank until it is in. The sample is a fictional gift and candle shop: 2026 sales through Nov and all of 2025.",
+        f"2. Column Q (yellow): mark each line This year or Last year. The two total rows ({t1} and {t2}) add up the lines with each mark, so you can split a year into several lines (shop, online, wholesale) and still compare totals.",
+        "3. B1 (yellow): the last month to include. Pick it from the list or type Jan, Feb, ... Dec. Spaces and capitals do not matter (\" sep \" works); other spellings such as Sept or September, and wildcards such as S*, show Check month.",
+        f"4. Jan through chosen month, N{f1}: =IFERROR(SUM($B{f1}:INDEX($B{f1}:$M{f1},MATCH(TRIM($B$1),$B$4:$M$4,0))),\"Check month\"), wrapped in IF(COUNTA($A{f1}:$M{f1})=0,\"\",...) so empty rows stay blank. INDEX returns the cell under the chosen month, so the range B:that cell grows and shrinks with B1.",
+        "5. Do not use SUMIF(B4:M4,\"<=\"&\"Sep\",B5:M5): month names are text, and text compares alphabetically, so Apr, Aug, Dec, Feb, Jan, Jul, Jun, Mar, May, Nov, Oct and Sep are all \"<=\" Sep. A typed SUM(B5:J5) also works only until you change the month.",
+        "6. Full year (O) adds all 12 months. Months filled in range (P) counts the months with a number from Jan through the chosen month.",
+        "7. Comparison (rows 29 to 34): this year Jan through the chosen month, last year the same months, the change in dollars and percent. The percent is blank when last year's same months add up to 0 or less. Last year's full year is shown on its own line: comparing it with part of this year is not a like-for-like comparison.",
+        "8. Row check (R): OK; Not entered yet (a blank month inside the chosen range, counted as 0); Check: month in B1, no line name, text in a month cell (for example \"1,200\" pasted as text, which SUM skips), Compare as (not This year or Last year).",
+        "9. CHECK (B40, also shown in R3) is OK when the month is found, no line shows Check, the line sums add up to the total rows, the month headers are Jan to Dec in order and at least one line is marked This year and one Last year. A blank month (Not entered yet) does not turn CHECK to Check.",
+        "10. Keep the 12 month columns together and the headers as typed. If your headers are real dates instead of text, a SUMIF with \"<=\" and a date does work, but this sheet keeps text headers.",
+        "11. A fiscal year that starts in another month is not covered: put your first fiscal month in column B and rename the headers in order, or see the fiscal quarter post.",
+        "",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    ws.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-sum-through-chosen-month.xlsx")
+
+
+MSD_LAST = 504
+MSD_PROJ_FIRST = 21
+MSD_PROJ_LAST = 28
+MSD_SAMPLE = [
+    # (item, length typed as text, project) - fictional podcast and online course creator
+    ("Ep. 12 trailer", "0:45", "Podcast"),
+    ("Ep. 13 Pricing your first gig", "12:34", "Podcast"),
+    ("Ep. 14 Live Q&A", "48:05", "Podcast"),
+    ("Workshop replay", "1:02:03", "Course"),
+    ("Intro sting", "0:07", "Podcast"),
+    ("Module 2 full lesson", "75:10", "Course"),
+    ("Bonus tip", " 3:20 ", "Course"),
+]
+MSD_SAMPLE_PROJECTS = ["Podcast", "Course"]
+
+
+def _msd_digits(ref):
+    """TRUE when the text in ref is digits only (no sign, dot, space or letter)."""
+    return f'IFERROR(AND(LEN({ref})>0,TEXT(VALUE({ref}),REPT("0",LEN({ref})))={ref}),FALSE)'
+
+
+def minutes_seconds_durations():
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Lengths"
+    last, p1, p2 = MSD_LAST, MSD_PROJ_FIRST, MSD_PROJ_LAST
+    C, F, G = (f"${c}$5:${c}${last}" for c in "CFG")
+
+    ws["A1"] = "Type or paste lengths as text in B (yellow): 12:34 = 12 min 34 s."
+    ws["A2"] = "h:mm:ss also works (1:02:03). Fictional sample."
+    ws["A3"] = (f"Rows 5 to {last}. Columns H:K are the working parts of the text; "
+                "Check (F) says why a length is left out.")
+    for a in ("A1", "A2", "A3"):
+        ws[a].font = Font(italic=True)
+    _head_row(ws, 4, ["Item", "Length typed (text, m:ss or h:mm:ss)", "Seconds", "Length (m:ss)", "Minutes",
+                      "Check", "Project (optional)", "Colons", "First part (m or h)", "Middle part (mm)",
+                      "Last part (ss)"],
+              [30, 13, 9, 11, 9, 34, 14, 7, 9, 9, 8], height=46)
+    for r in range(5, last + 1):
+        for col in "ABG":
+            ws[f"{col}{r}"].fill = INPUT_FILL
+        ws[f"B{r}"].number_format = "@"
+        ws[f"B{r}"].alignment = Alignment(horizontal="right")
+        t = f"TRIM(B{r})"
+        ws[f"H{r}"] = f'=IF(OR(ISNUMBER(B{r}),{t}=""),"",LEN({t})-LEN(SUBSTITUTE({t},":","")))'
+        ws[f"I{r}"] = f'=IF(N(H{r})=0,"",LEFT({t},FIND(":",{t})-1))'
+        ws[f"J{r}"] = (f'=IF(N(H{r})<2,"",MID({t},FIND(":",{t})+1,'
+                       f'FIND("|",SUBSTITUTE({t},":","|",2))-FIND(":",{t})-1))')
+        ws[f"K{r}"] = f'=IF(N(H{r})=0,"",MID({t},FIND("|",SUBSTITUTE({t},":","|",H{r}))+1,99))'
+        ws[f"F{r}"] = (
+            f'=IF(ISNUMBER(B{r}),IF(B{r}<0,"Check: negative number",IF(B{r}<1,'
+            f'"Check: time value, not text. As m:ss: "&TEXT(ROUND(B{r}*1440,0)/86400,"[m]:ss"),'
+            f'"Check: number, not text (type m:ss)")),'
+            f'IF({t}="",IF(AND(TRIM(A{r})="",TRIM(G{r})=""),"","Check: no length"),'
+            f'IF(H{r}=0,IF(ISNUMBER(FIND(".",B{r})),"Check: dot, not colon (type 12:34)","Check: no colon (type m:ss)"),'
+            f'IF(H{r}>2,"Check: too many colons",'
+            f'IF(LEFT({t},1)="-","Check: negative length",'
+            f'IF(NOT(AND({_msd_digits(f"I{r}")},{_msd_digits(f"K{r}")},OR(H{r}=1,{_msd_digits(f"J{r}")}))),'
+            f'"Check: not a whole number between colons",'
+            f'IF(LEN(K{r})<>2,"Check: seconds need 2 digits",'
+            f'IF(VALUE(K{r})>=60,"Check: seconds 60 or more",'
+            f'IF(H{r}=1,"OK",IF(LEN(J{r})<>2,"Check: minutes need 2 digits",'
+            f'IF(VALUE(J{r})>=60,"Check: minutes 60 or more","OK")))))))))))')
+        ws[f"C{r}"] = (f'=IF(F{r}<>"OK","",IF(H{r}=1,VALUE(I{r})*60+VALUE(K{r}),'
+                       f'VALUE(I{r})*3600+VALUE(J{r})*60+VALUE(K{r})))')
+        ws[f"D{r}"] = f'=IF(C{r}="","",TEXT(C{r}/86400,"[m]:ss"))'
+        ws[f"E{r}"] = f'=IF(C{r}="","",ROUND(C{r}/60,2))'
+        ws[f"C{r}"].number_format = "#,##0"
+        ws[f"E{r}"].number_format = "0.00"
+        ws[f"H{r}"].number_format = "0"
+        _fill_cells(ws, "CDEFHIJK", [r], FORMULA_FILL)
+        ws[f"F{r}"].alignment = Alignment(horizontal="left", indent=1)
+        for col in "HIJK":
+            ws[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    for i, (item, length, proj) in enumerate(MSD_SAMPLE):
+        ws[f"A{5 + i}"], ws[f"B{5 + i}"], ws[f"G{5 + i}"] = item, length, proj
+
+    ws.column_dimensions["L"].width = 3
+    ws.column_dimensions["M"].width = 34
+    ws.column_dimensions["N"].width = 12
+    ws.column_dimensions["O"].width = 10
+    for ref, text in [("M4", "Totals and checks"), ("N4", "Value")]:
+        ws[ref] = text
+        ws[ref].fill, ws[ref].font = HEADER_FILL, HEADER_FONT
+        ws[ref].alignment = Alignment(vertical="center", wrap_text=True)
+    _summary_block(ws, "M", "N", [
+        (5, "Lengths counted (Check = OK)", f"=COUNT({C})", "0"),
+        (6, "Total seconds", f"=SUM({C})", "#,##0"),
+        (7, "Total (m:ss)", '=TEXT(N6/86400,"[m]:ss")', "General"),
+        (8, "Total (h:mm:ss)", '=TEXT(N6/86400,"[h]:mm:ss")', "General"),
+        (9, "Total minutes (decimal)", "=ROUND(N6/60,2)", "#,##0.00"),
+        (10, "Total hours (decimal)", "=ROUND(N6/3600,2)", "#,##0.00"),
+        (11, "Longest (m:ss)", f'=IF(N5=0,"",TEXT(MAX({C})/86400,"[m]:ss"))', "General"),
+        (12, "Shortest (m:ss)", f'=IF(N5=0,"",TEXT(MIN({C})/86400,"[m]:ss"))', "General"),
+        (13, "Average length (m:ss)", f'=IF(N5=0,"",TEXT(ROUND(N6/N5,0)/86400,"[m]:ss"))', "General"),
+        (14, "Rows showing Check (left out)", f'=COUNTIF({F},"Check*")', "0"),
+        (15, f"Typed below row {last} (not read)", f"=COUNTA(A{last + 1}:G3000)", "0"),
+        (16, "CHECK", f'=IF(AND(N14=0,N15=0,N5=COUNTIF({F},"OK")),"OK","Check")', "General"),
+    ])
+    ws["M17"] = "Rows showing Check are not in the totals. Fix them, then CHECK shows OK."
+    ws["M17"].font = Font(italic=True)
+    for ref, text in [(f"M{p1 - 1}", "Project (type it as in column G)"), (f"N{p1 - 1}", "Total (m:ss)"),
+                      (f"O{p1 - 1}", "Minutes")]:
+        ws[ref] = text
+        ws[ref].fill, ws[ref].font = HEADER_FILL, HEADER_FONT
+        ws[ref].alignment = Alignment(vertical="center", wrap_text=True)
+    ws.row_dimensions[p1 - 1].height = 32
+    ws[f"M{p1 - 2}"] = "Optional: totals per project (SUMIF on column G)."
+    ws[f"M{p1 - 2}"].font = Font(italic=True)
+    for r in range(p1, p2 + 1):
+        ws[f"M{r}"].fill = INPUT_FILL
+        s = f"SUMIF({G},TRIM(M{r}),{C})"
+        ws[f"N{r}"] = f'=IF(TRIM(M{r})="","",TEXT({s}/86400,"[m]:ss"))'
+        ws[f"O{r}"] = f'=IF(TRIM(M{r})="","",ROUND({s}/60,2))'
+        ws[f"O{r}"].number_format = "#,##0.00"
+        _fill_cells(ws, "NO", [r], FORMULA_FILL)
+    for i, proj in enumerate(MSD_SAMPLE_PROJECTS):
+        ws[f"M{p1 + i}"] = proj
+
+    for ref, text, f in [("E1", "Total (m:ss)", "=N7"), ("E2", "CHECK", "=N16")]:
+        ws[ref] = text
+        ws[ref].font = Font(bold=True)
+        ws[ref].alignment = Alignment(horizontal="right")
+        v = ref.replace("E", "F")
+        ws[v] = f
+        ws[v].fill = FORMULA_FILL
+        ws[v].font = Font(bold=True)
+        ws[v].alignment = Alignment(horizontal="left")
+    fr = f"F5:F{last}"
+    ws.conditional_formatting.add(fr, FormulaRule(formula=['LEFT($F5,5)="Check"'], fill=ALERT_FILL))
+    ws.conditional_formatting.add(fr, FormulaRule(formula=['$F5="OK"'], fill=DONE_FILL))
+    ws.conditional_formatting.add("N14:N15", FormulaRule(formula=["N(N14)>0"], fill=ALERT_FILL))
+    for ref in ("N16", "F2"):
+        ws.conditional_formatting.add(ref, FormulaRule(formula=[f'${ref[0]}${ref[1:]}<>"OK"'], fill=ALERT_FILL))
+        ws.conditional_formatting.add(ref, FormulaRule(formula=[f'${ref[0]}${ref[1:]}="OK"'], fill=DONE_FILL))
+    ws.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Add Up Minutes and Seconds (Video and Audio Lengths) Typed as Text",
+        "",
+        f"1. Lengths tab, A5:B{last} (yellow): the item name in A and its length in B, typed or pasted as text: 12:34 means 12 minutes 34 seconds, 75:10 means 75 minutes 10 seconds, and 1:02:03 (two colons) means 1 hour 2 minutes 3 seconds. Column B is already formatted as text (@). The sample is a fictional podcast and course creator.",
+        "2. Why text: a time parser reads 12:34 as 12 hours 34 minutes and 48:05 as 48 hours 5 minutes. If B is not text, a pasted 12:34 can turn into a real time value. The sheet keeps the text and turns it into whole seconds itself.",
+        "3. Working parts, H5:K5: Colons =IF(OR(ISNUMBER(B5),TRIM(B5)=\"\"),\"\",LEN(TRIM(B5))-LEN(SUBSTITUTE(TRIM(B5),\":\",\"\"))); First part =LEFT(TRIM(B5),FIND(\":\",TRIM(B5))-1); Middle part (only with 2 colons) is the text between the two colons; Last part =MID(TRIM(B5),FIND(\"|\",SUBSTITUTE(TRIM(B5),\":\",\"|\",H5))+1,99), the text after the last colon.",
+        "4. Seconds, C5: =IF(F5<>\"OK\",\"\",IF(H5=1,VALUE(I5)*60+VALUE(K5),VALUE(I5)*3600+VALUE(J5)*60+VALUE(K5))). One colon = m:ss, two colons = h:mm:ss.",
+        "5. Length, D5: =IF(C5=\"\",\"\",TEXT(C5/86400,\"[m]:ss\")). 86,400 is the number of seconds in a day; the square brackets let the minutes go past 59 (75:10, not 15:10). Minutes, E5: =IF(C5=\"\",\"\",ROUND(C5/60,2)).",
+        "6. Check, F5: OK, or the reason the row is left out of the totals: no length, no colon, dot instead of colon (12.34), too many colons, negative, not a whole number between the colons, seconds not 2 digits (3:5), seconds 60 or more (3:75), minutes in h:mm:ss not 2 digits or 60 or more, a number instead of text, or a real time value.",
+        "7. A real time value in B (12:34 that became 12:34:00 PM): Check shows what it would be as m:ss, for example \"As m:ss: 12:34\" (the time divided by 60). Retype it as text, or type '12:34 with an apostrophe.",
+        "8. Totals (M5:N16): lengths counted, total seconds, the total as m:ss =TEXT(N6/86400,\"[m]:ss\") and as h:mm:ss =TEXT(N6/86400,\"[h]:mm:ss\"), total minutes and hours as decimals, longest, shortest and average length.",
+        f"9. CHECK (N16, also shown in F2) is OK when no row shows Check and nothing is typed below row {last}. A row showing Check is not in any total, so fix it first.",
+        f"10. Projects (optional): type a project or playlist name in column G and the same name in M{p1}:M{p2}; N and O show its total with SUMIF. Leave * ? and ~ out of project names: SUMIF can read them as wildcards.",
+        "11. Lengths written as 12m 34s or 1h 30m are not read here (Check: no colon). Use a find-and-replace or the Tidy Tabs 1h 30m text post for those.",
+        "",
+        "Sample data is fictional. Delete the yellow rows A5:B11 and G5:G11 to start your own list.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    ws.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-minutes-seconds-durations.xlsx")
+
+
+ACD_ROSTER_LAST = 304
+ACD_GROUP_LAST = 24
+ACD_CUTOFF = date(2027, 1, 1)
+ACD_MAX_AGE = 18  # ages above this are flagged as a likely birth-year typo
+ACD_SAMPLE_GROUPS = [
+    # (min age, max age, group name) - the program's own table; edit to match your rules
+    (4, 5, "Ages 4-5"),
+    (6, 7, "Ages 6-7"),
+    (8, 9, "Ages 8-9"),
+    (10, 12, "Ages 10-12"),
+]
+ACD_SAMPLE_KIDS = [
+    # (first name, birth date) - fictional swim school spring session, ages on 01/01/2027
+    ("Mia", date(2019, 1, 2)),
+    ("Leo", date(2019, 1, 1)),
+    ("Ava", date(2020, 2, 29)),
+    ("Noah", date(2016, 12, 31)),
+    ("Zoe", date(2017, 1, 1)),
+    ("Eli", date(2021, 6, 15)),
+    ("Lua", date(2016, 1, 1)),
+    ("Owen", date(2014, 1, 3)),
+    ("Rosa", date(2020, 9, 30)),
+    ("June", date(2018, 11, 20)),
+    ("Nina", date(2022, 4, 18)),
+    ("Kai", date(2023, 3, 12)),
+    ("Theo", date(2013, 7, 4)),
+]
+
+
+def age_on_cutoff_date():
+    wb = Workbook()
+    ro = wb.active
+    ro.title = "Roster"
+    ag = wb.create_sheet("Age groups")
+    rl, gl = ACD_ROSTER_LAST, ACD_GROUP_LAST
+    ga, gb, gc, ge = (f"'Age groups'!${c}$5:${c}${gl}" for c in "ABCE")
+
+    # Roster: cutoff date, then one row per child
+    _settings_rows(ro, [
+        (1, "Cutoff date", ACD_CUTOFF, US_DATE,
+         "Type your program's cutoff date (yellow). Ages are whole years on this date."),
+    ])
+    ro["A2"] = (f"Fictional sample: a swim school's spring session. One row per child (yellow A:B, rows 5 to {rl}). "
+                "Keep this file private.")
+    ro["A2"].font = Font(italic=True)
+    _head_row(ro, 4, ["Child name", "Birth date", "Age on cutoff", "Age group",
+                      "Birthday on or before the cutoff day (cutoff year)", "Check"],
+              [16, 12, 9, 14, 15, 27], height=60)
+    for r in range(5, rl + 1):
+        ro[f"A{r}"].fill = ro[f"B{r}"].fill = INPUT_FILL
+        ro[f"B{r}"].number_format = US_DATE
+        ro[f"C{r}"] = (f'=IF(AND(TRIM(A{r})="",B{r}=""),"",'
+                       f'IF(OR(NOT(ISNUMBER(B{r})),NOT(ISNUMBER($B$1))),"Check",'
+                       f'IF(B{r}>$B$1,"Check",DATEDIF(B{r},$B$1,"y"))))')
+        ro[f"C{r}"].number_format = "0"
+        m = f"MATCH(C{r},{ga},1)"
+        ro[f"D{r}"] = (f'=IF(C{r}="","",IF(NOT(ISNUMBER(C{r})),"Check",'
+                       f'IF(OR(COUNT({ga})=0,COUNTIF({ge},"Check*")>0),"Check",'
+                       f'IF(C{r}<MIN({ga}),"Too young",IF(C{r}>MAX({gb}),"Too old",'
+                       f'IF(C{r}>INDEX({gb},{m}),"No group",INDEX({gc},{m})&""))))))')
+        ro[f"E{r}"] = (f'=IF(NOT(ISNUMBER(C{r})),"",'
+                       f'IF(DATE(YEAR($B$1),MONTH(B{r}),DAY(B{r}))<=$B$1,"Yes","No"))')
+        ro[f"F{r}"] = (
+            f'=IF(AND(TRIM(A{r})="",B{r}=""),"",'
+            f'IF(NOT(ISNUMBER($B$1)),"Check: cutoff date in B1",'
+            f'IF(TRIM(A{r})="","Check: no name",'
+            f'IF(B{r}="","Check: no birth date",'
+            f'IF(NOT(ISNUMBER(B{r})),"Check: birth date is text",'
+            f'IF(B{r}>$B$1,"Check: born after the cutoff",'
+            f'IF(C{r}>{ACD_MAX_AGE},"Check: age over {ACD_MAX_AGE}",'
+            f'IF(COUNTIFS($A$5:$A${rl},A{r},$B$5:$B${rl},B{r})>1,"Check: listed twice","OK"))))))))')
+        _fill_cells(ro, "CDEF", [r], FORMULA_FILL, align_right=False)
+        ro[f"C{r}"].alignment = Alignment(horizontal="center")
+        ro[f"E{r}"].alignment = Alignment(horizontal="center")
+    for i, (name, born) in enumerate(ACD_SAMPLE_KIDS):
+        ro[f"A{5 + i}"], ro[f"B{5 + i}"] = name, born
+    rd, rf = f"D5:D{rl}", f"F5:F{rl}"
+    ro.conditional_formatting.add(rd, FormulaRule(formula=['OR($D5="Check",$D5="No group")'], fill=ALERT_FILL))
+    ro.conditional_formatting.add(rd, FormulaRule(formula=['OR($D5="Too young",$D5="Too old")'], fill=CHECK_ORANGE))
+    ro.conditional_formatting.add(rd, FormulaRule(formula=['$D5<>""'], fill=DONE_FILL))
+    ro.conditional_formatting.add(rf, FormulaRule(formula=['LEFT($F5,5)="Check"'], fill=ALERT_FILL))
+    ro.conditional_formatting.add(rf, FormulaRule(formula=['$F5="OK"'], fill=DONE_FILL))
+
+    ro.column_dimensions["G"].width = 3
+    ro.column_dimensions["H"].width = 38
+    ro.column_dimensions["I"].width = 11
+    ro["H4"], ro["I4"] = "Totals and checks", "Value"
+    for c in ("H4", "I4"):
+        ro[c].fill, ro[c].font = HEADER_FILL, HEADER_FONT
+        ro[c].alignment = Alignment(vertical="center", wrap_text=True)
+    rr = lambda c: f"{c}5:{c}{rl}"  # noqa: E731
+    _summary_block(ro, "H", "I", [
+        (5, "Cutoff date (B1)",
+         '=IF(AND(ISNUMBER(B1),B1>=1),IF(INT(B1)=B1,"OK","Check: has a time"),"Check")', "General"),
+        (6, "Kids listed", f'=SUMPRODUCT(((TRIM({rr("A")})<>"")+({rr("B")}<>"")>0)*1)', "0"),
+        (7, "Placed in a group (Age groups D)", f"=SUM('Age groups'!$D$5:$D${gl})", "0"),
+        (8, "Too young", f'=COUNTIF({rr("D")},"Too young")', "0"),
+        (9, "Too old", f'=COUNTIF({rr("D")},"Too old")', "0"),
+        (10, "Age in a gap between groups", f'=COUNTIF({rr("D")},"No group")', "0"),
+        (11, "No age (Check in Age group)", f'=COUNTIF({rr("D")},"Check")', "0"),
+        (12, "Roster rows to check (F)", f'=COUNTIF({rr("F")},"Check*")', "0"),
+        (13, "Age groups rows to check", f'=COUNTIF({ge},"Check*")', "0"),
+        (14, f"Typed below row {rl} (not read)", f"=COUNTA(A{rl + 1}:B3000)", "0"),
+        (15, "Placed + young + old + gap + no age - listed", "=I7+I8+I9+I10+I11-I6", "0"),
+        (16, "CHECK", '=IF(AND(I5="OK",I11=0,I12=0,I13=0,I14=0,I15=0),"OK","Check")', "General"),
+    ])
+    ro.conditional_formatting.add("I5", FormulaRule(formula=['$I$5<>"OK"'], fill=ALERT_FILL))
+    ro.conditional_formatting.add("I12:I15", FormulaRule(formula=["I12<>0"], fill=ALERT_FILL))
+    ro.conditional_formatting.add("I16", FormulaRule(formula=['$I$16<>"OK"'], fill=ALERT_FILL))
+    ro.conditional_formatting.add("I16", FormulaRule(formula=['$I$16="OK"'], fill=DONE_FILL))
+    ro.freeze_panes = "A5"
+
+    # Age groups: the program's own table, youngest first
+    ag["A1"] = (f"Your program's age groups (yellow A:C, rows 5 to {gl}), youngest first, no blank rows between "
+                "groups. Ages are whole years on the cutoff date.")
+    ag["A2"] = "Sample groups only: use your league, school or camp rules."
+    ag["A1"].font = ag["A2"].font = Font(italic=True)
+    _head_row(ag, 4, ["Min age", "Max age", "Group name", "Kids in group", "Check"],
+              [9, 9, 18, 9, 32], height=46)
+    for r in range(5, gl + 1):
+        for col in "ABC":
+            ag[f"{col}{r}"].fill = INPUT_FILL
+        ag[f"D{r}"] = f'=IF(TRIM(C{r})="","",COUNTIF(Roster!$D$5:$D${rl},C{r}))'
+        order = ("" if r == 5 else
+                 f'IF(NOT(ISNUMBER(B{r - 1})),"Check: row above is blank or not a group",'
+                 f'IF(A{r}<=B{r - 1},"Check: overlaps or out of order",')
+        close = "" if r == 5 else "))"
+        ag[f"E{r}"] = (
+            f'=IF(AND(A{r}="",B{r}="",TRIM(C{r})=""),"",'
+            f'IF(OR(NOT(ISNUMBER(A{r})),NOT(ISNUMBER(B{r}))),"Check: min or max age missing",'
+            f'IF(A{r}<0,"Check: age below 0",'
+            f'IF(B{r}<A{r},"Check: max below min",'
+            f'IF(TRIM(C{r})="","Check: no group name",'
+            f'IF(COUNTIF($C$5:$C${gl},C{r})>1,"Check: name listed twice",'
+            f'{order}"OK"{close}))))))')
+        _fill_cells(ag, "DE", [r], FORMULA_FILL, align_right=False)
+        for col in "ABD":
+            ag[f"{col}{r}"].alignment = Alignment(horizontal="center")
+        ag[f"D{r}"].number_format = "0"
+    for i, (lo, hi, name) in enumerate(ACD_SAMPLE_GROUPS):
+        r = 5 + i
+        ag[f"A{r}"], ag[f"B{r}"], ag[f"C{r}"] = lo, hi, name
+    ag.conditional_formatting.add(f"E5:E{gl}", FormulaRule(formula=['LEFT($E5,5)="Check"'], fill=ALERT_FILL))
+    ag.conditional_formatting.add(f"E5:E{gl}", FormulaRule(formula=['$E5="OK"'], fill=DONE_FILL))
+    ag.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Age on a Cutoff Date and Age Group (Class and League Registration)",
+        "",
+        f"1. Roster B1 (yellow): your program's cutoff date, typed as a date. The sample uses 01/01/2027. Type it, do not use =TODAY(): the age must be the age on the cutoff date, not today.",
+        f"2. Roster A5:B{rl} (yellow): one row per child, first name and birth date (mm/dd/yyyy). The sample is fictional: 13 kids in a swim school's spring session. Keep a file with children's birth dates private.",
+        f"3. Age on cutoff, C5: =IF(AND(TRIM(A5)=\"\",B5=\"\"),\"\",IF(OR(NOT(ISNUMBER(B5)),NOT(ISNUMBER($B$1))),\"Check\",IF(B5>$B$1,\"Check\",DATEDIF(B5,$B$1,\"y\")))). DATEDIF \"y\" counts complete years: a child whose birthday is on the cutoff day has turned that age; a birthday one day after the cutoff has not.",
+        "4. Do not divide days by 365 or 365.25. =INT(($B$1-B5)/365) shows Mia (born 01/02/2019) as 8 on 01/01/2027; she is 7. =INT(($B$1-B5)/365.25) shows Zoe (born 01/01/2017) as 9 on her 10th birthday. A blank birth date counts as 12/30/1899 and gives 127.",
+        "5. Same answer without DATEDIF: =YEAR($B$1)-YEAR(B5)-IF(DATE(YEAR($B$1),MONTH(B5),DAY(B5))>$B$1,1,0). Column E shows that birthday test (Yes = the birthday in the cutoff year is on or before the cutoff day).",
+        "6. DATEDIF is not listed in the Excel function picker, but it works when typed in full. Google Sheets lists it.",
+        f"7. Age groups tab, A5:C{gl} (yellow): min age, max age and group name, youngest group first, no blank rows between groups. Group D5 on the Roster: INDEX('Age groups'!$C$5:$C${gl},MATCH(C5,'Age groups'!$A$5:$A${gl},1)) finds the last group whose min age is at or below the child's age.",
+        "8. Age group (Roster D) also shows Too young (below the first min age), Too old (above the last max age), No group (the age falls in a gap between your groups, for example 6 when you only have 4-5 and 8-9) and Check (no usable age, or the Age groups tab shows Check).",
+        "9. Check (Roster F): OK, or Check: cutoff date in B1, no name, no birth date, birth date is text (retype it as a date), born after the cutoff, age over 18 (likely a typo in the year), listed twice (same name and birth date).",
+        "10. Age groups Check (E): min or max age missing, age below 0, max below min, no group name, name listed twice, row above is blank or not a group, overlaps or out of order. Kids in group (D) counts the Roster rows with that group.",
+        f"11. CHECK (Roster I16) is OK when the cutoff date is a date without a time, no Roster or Age groups row shows Check, every listed child has an age (I11 = 0, so an empty Age groups tab is Check too), nothing is typed below row {rl}, and placed + too young + too old + gap + no age equals the kids listed.",
+        "12. Start group names with a word (Ages 10-12, U8), and leave * ? and ~ out of names: COUNTIF can read them as wildcards.",
+        "13. The cutoff date and the age groups are your program's rule. Check your league, school or camp rules; this sheet only does the date math.",
+        "",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    ag.page_setup.orientation = "portrait"
+    ro.print_title_rows = "4:4"
+    ag.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-age-on-cutoff-date.xlsx")
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     inventory()
@@ -27668,4 +28651,9 @@ if __name__ == "__main__":
     survey_rating_scores()
     lot_pick_by_expiration()
     time_clock_punch_hours()
+    class_session_dates()
+    compare_list_versions()
+    sum_through_chosen_month()
+    minutes_seconds_durations()
+    age_on_cutoff_date()
     print("\n".join(sorted(p.name for p in OUT.iterdir())))

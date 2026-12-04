@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-build-accounts-payable-aging.html
 title: How to Build an Accounts Payable Aging Report in Excel and Google Sheets
 labels: vendors, cash-flow, bookkeeping
 tested_in: Steps from Microsoft/Google help pages; not hands-on tested.

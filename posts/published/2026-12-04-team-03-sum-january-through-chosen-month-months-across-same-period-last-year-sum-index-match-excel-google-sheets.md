@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-sum-january-through-chosen-month.html
 title: How to Sum January Through a Chosen Month in Excel and Google Sheets
 labels: excel-formulas, sales-reports, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): template compared with an independent Python model, 280 workbooks and 34,720 cell comparisons, 0 mismatches, 0 error values, plus the sample, the SUMIF "<=" trap copy and the edge cases described in the post. Not opened in Excel or Google Sheets. The SUMIF "<="&"Sep" totals, the "Sept" Check month result and the MATCH wildcard results were seen in LibreOffice Calc only.

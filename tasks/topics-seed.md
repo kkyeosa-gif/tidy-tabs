@@ -341,3 +341,10 @@
 - How to Score Agree/Disagree Survey Answers (Average and Top-2-Box) in Excel and Google Sheets - `2026-12-02-team-03-survey-agree-disagree-answers-to-scores-average-and-top-2-box-percent-sumproduct-countif-excel-google-sheets`
 - How to Find Which Lot to Use First by Expiration Date in Excel and Google Sheets - `2026-12-02-team-04-which-lot-to-use-first-by-expiration-date-fefo-skip-empty-and-expired-minifs-index-match-excel-google-sheets`
 - How to Turn a Time Clock Punch Export Into Hours (and Catch Missing Punches) in Excel and Google Sheets - `2026-12-02-team-05-hours-worked-from-time-clock-punch-export-pair-in-and-out-missing-punch-countifs-maxifs-isodd-excel-google-sheets`
+
+## 2026-12-04 리서처 추가 5개 (검색 데이터 없음 - tasks/search-stats.md 없음, 3-gate 기준만 적용, 핵심 수식은 LibreOffice 24.2.7.2 프로브로만 확인 - Excel/Sheets 는 미확인, 상세는 tasks/team-topics-2026-12-04.md)
+- How to List Every Class Date in a Session (Skipping Closed Days) in Excel and Google Sheets - `2026-12-04-team-01-class-session-dates-every-tuesday-skip-closed-dates-workday-intl-excel-google-sheets`
+- How to Compare Two Versions of a List and See What Changed in Excel and Google Sheets - `2026-12-04-team-02-compare-two-versions-of-a-list-changed-new-removed-rows-by-id-index-match-countif-excel-google-sheets`
+- How to Sum January Through a Chosen Month (Year to Date) in a Months-Across Table in Excel and Google Sheets - `2026-12-04-team-03-sum-january-through-chosen-month-months-across-same-period-last-year-sum-index-match-excel-google-sheets`
+- How to Add Up Minutes and Seconds (Video and Audio Lengths) in Excel and Google Sheets - `2026-12-04-team-04-add-up-minutes-and-seconds-video-and-audio-lengths-text-mm-ss-to-seconds-left-mid-find-excel-google-sheets`
+- How to Find a Child's Age on a Cutoff Date (and Their Age Group) in Excel and Google Sheets - `2026-12-04-team-05-age-on-a-cutoff-date-and-age-group-for-class-registration-datedif-index-match-excel-google-sheets`

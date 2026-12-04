@@ -1376,7 +1376,47 @@ def heroes_2026_12_02_05():
          render(compact_copy(src, "Punches", 21, "tcp", hide_rows=[3], labels={"A1": "One row per punch, any order (fictional sample)", "A2": "Odd punch # = In, even = Out; odd count = Missing punch"}), "Punches", hide_cols="CE", name="tcp"))
 
 
+T_1204 = "templates/"
+D_1204 = "images/2026-12-04-team-0%d-%s/"
+
+
+def heroes_2026_12_04_01():
+    src = T_1204 + "tidy-tabs-class-session-dates.xlsx"
+    save(D_1204 % (1, "class-session-dates-every-tuesday-skip-closed-dates-workday-intl-excel-google-sheets") + "class-session-dates-skip-closed-dates-template.png",
+         render(compact_copy(src, "Sessions", 19, "csd", hide_rows=[7]), "Sessions", name="csd"))
+
+
+def heroes_2026_12_04_02():
+    src = T_1204 + "tidy-tabs-compare-list-versions.xlsx"
+    save(D_1204 % (2, "compare-two-versions-of-a-list-changed-new-removed-rows-by-id-index-match-countif-excel-google-sheets") + "compare-list-versions-changed-new-rows-template.png",
+         render(short_sheet_copy(src, "New", 10, "clv"), "New", hide_cols="OP", name="clv"))
+
+
+def heroes_2026_12_04_03():
+    src = T_1204 + "tidy-tabs-sum-through-chosen-month.xlsx"
+    save(D_1204 % (3, "sum-january-through-chosen-month-months-across-same-period-last-year-sum-index-match-excel-google-sheets") + "sum-january-through-chosen-month-template.png",
+         render(compact_copy(src, "Months", 26, "stm", hide_rows=range(7, 25)), "Months", hide_cols="OP", name="stm"))
+
+
+def heroes_2026_12_04_04():
+    src = T_1204 + "tidy-tabs-minutes-seconds-durations.xlsx"
+    save(D_1204 % (4, "add-up-minutes-and-seconds-video-and-audio-lengths-text-mm-ss-to-seconds-left-mid-find-excel-google-sheets") + "add-up-minutes-seconds-lengths-template.png",
+         render(short_sheet_copy(src, "Lengths", 16, "msd"), "Lengths", hide_cols="HIJK", name="msd"))
+
+
+def heroes_2026_12_04_05():
+    src = T_1204 + "tidy-tabs-age-on-cutoff-date.xlsx"
+    save(D_1204 % (5, "age-on-a-cutoff-date-and-age-group-for-class-registration-datedif-index-match-excel-google-sheets") + "age-on-cutoff-date-age-groups-template.png",
+         render(short_sheet_copy(src, "Roster", 17, "aoc"), "Roster", name="aoc"))
+
+
 def main():
+    if "--only-2026-12-04" in sys.argv:
+        for n in "123456789":
+            fn = globals().get(f"heroes_2026_12_04_0{n}")
+            if fn and (not any(a.startswith("--only-2026-12-04-0") for a in sys.argv) or f"--only-2026-12-04-0{n}" in sys.argv):
+                fn()
+        return
     if "--only-2026-12-02" in sys.argv:
         for n in "123456789":
             fn = globals().get(f"heroes_2026_12_02_0{n}")

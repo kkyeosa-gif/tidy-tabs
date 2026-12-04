@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-add-up-minutes-and-seconds-in.html
 title: How to Add Up Minutes and Seconds in Excel and Google Sheets
 labels: excel-formulas, small-business, time-tracking
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): template compared with an independent Python model, 262 workbooks and 1,055,860 cell comparisons, 0 mismatches, 0 error values, plus the sample, the TIMEVALUE trap copy, the CSV import and the edge cases described in the post. Not opened in Excel or Google Sheets. TIMEVALUE reading 12:34 as 12 hours 34 minutes, 48:05 wrapping to 0:05 and the CSV import turning lengths into times were seen in LibreOffice Calc only.

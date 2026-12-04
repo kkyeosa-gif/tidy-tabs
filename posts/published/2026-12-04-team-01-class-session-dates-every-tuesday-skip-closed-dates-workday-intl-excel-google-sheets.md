@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-list-every-class-date-in-session.html
 title: How to List Every Class Date in a Session and Skip Closed Days in Excel and Google Sheets
 labels: excel-formulas, dates, scheduling, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): template compared with an independent Python model, 272 workbooks and 182,240 cell comparisons, 0 mismatches, 0 error values, plus the sample, the +7, no -1 and no closed list trap copies and the edge cases described in the post. Not opened in Excel or Google Sheets. The closed dates landing in the +7 list, the lost first class without the -1, the #VALUE! masks and the text closed date that is not skipped were seen in LibreOffice Calc only.

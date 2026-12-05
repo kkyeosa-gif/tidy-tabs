@@ -348,3 +348,10 @@
 - How to Sum January Through a Chosen Month (Year to Date) in a Months-Across Table in Excel and Google Sheets - `2026-12-04-team-03-sum-january-through-chosen-month-months-across-same-period-last-year-sum-index-match-excel-google-sheets`
 - How to Add Up Minutes and Seconds (Video and Audio Lengths) in Excel and Google Sheets - `2026-12-04-team-04-add-up-minutes-and-seconds-video-and-audio-lengths-text-mm-ss-to-seconds-left-mid-find-excel-google-sheets`
 - How to Find a Child's Age on a Cutoff Date (and Their Age Group) in Excel and Google Sheets - `2026-12-04-team-05-age-on-a-cutoff-date-and-age-group-for-class-registration-datedif-index-match-excel-google-sheets`
+
+## 2026-12-05 리서처 추가 5개 (검색 데이터 없음 - tasks/search-stats.md 없음, 3-gate 기준만 적용, 핵심 수식은 LibreOffice 24.2.7.2 프로브로만 확인 - Excel/Sheets 는 미확인, 상세는 tasks/briefs.md 2026-12-05 리서치)
+- How to Find Donors Who Gave Last Year but Not This Year (LYBUNT) and Your Donor Retention Rate in Excel and Google Sheets - `2026-12-05-team-01-lybunt-sybunt-donors-gave-last-year-not-this-year-and-donor-retention-rate-sumifs-countif-excel-google-sheets`
+- How to Count How Many of Each Letter You Need for Name Orders in Excel and Google Sheets - `2026-12-05-team-02-count-letters-needed-for-name-orders-beads-vinyl-letters-and-shortfall-sumproduct-len-substitute-excel-google-sheets`
+- How to Make a Daily Prep List From Par Levels by Day of the Week in Excel and Google Sheets - `2026-12-05-team-03-daily-prep-list-from-par-levels-by-weekday-round-up-to-batch-size-index-match-roundup-excel-google-sheets`
+- How to Calculate a Weighted Grade When Some Scores Are Missing in Excel and Google Sheets - `2026-12-05-team-04-weighted-grade-average-with-missing-scores-reweight-skip-blank-and-excused-sumproduct-isnumber-excel-google-sheets`
+- How to Split the House Number From the Street Name to Sort a Route List in Excel and Google Sheets - `2026-12-05-team-05-split-house-number-from-street-name-to-sort-route-list-by-street-odd-even-side-left-find-mid-excel-google-sheets`

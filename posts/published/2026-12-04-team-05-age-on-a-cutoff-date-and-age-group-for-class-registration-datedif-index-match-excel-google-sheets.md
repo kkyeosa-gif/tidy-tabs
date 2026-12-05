@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-find-childs-age-on-cutoff-date.html
 title: How to Find a Child's Age on a Cutoff Date in Excel and Google Sheets
 labels: excel-formulas, dates, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): template compared with an independent Python model, 435 workbooks and 544,620 cell comparisons, 0 mismatches, 0 error values, plus the sample, the /365, /365.25 and YEARFRAC trap copy and the edge cases described in the post. Not opened in Excel or Google Sheets. The /365, /365.25 and YEARFRAC misses, the blank birth date giving 127 and the #VALUE! for a birth date after the cutoff were seen in LibreOffice Calc only.

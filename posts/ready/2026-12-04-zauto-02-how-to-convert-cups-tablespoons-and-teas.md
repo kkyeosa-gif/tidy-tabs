@@ -4,7 +4,7 @@ labels: measurements, food-business, handmade-business
 tested_in: Steps from Microsoft/Google help pages; not hands-on tested.
 image_prompts: A kitchen counter with a set of nested measuring cups, a row of measuring spoons, and a handwritten recipe card scaled up with doubled quantities crossed out and rewritten.
 image_alt: Measuring cups, measuring spoons and a recipe card on a kitchen counter
-search_description: Convert between cups, tablespoons, teaspoons and fluid ounces in Excel and Google Sheets with the built-in CONVERT function, plus a copy-paste formula table for scaling recipes and batch sizes.
+search_description: Convert cups, tablespoons, teaspoons and fluid ounces in Excel and Google Sheets with CONVERT, plus a formula table for scaling recipes.
 threads: Scaling a recipe or candle batch and tired of doing cup-to-tablespoon math by hand? Excel and Google Sheets both have a CONVERT function that does it for you, like =CONVERT(1,"cup","tbs") which returns 16. One catch: the unit codes are case sensitive, so "tbs" and "TBS" aren't the same thing.
 ---
 Use the built-in `CONVERT` function with US volume unit codes like `"tsp"`, `"tbs"`, `"cup"`, `"oz"`, `"pt"`, `"qt"`, and `"gal"`. For example, `=CONVERT(1,"cup","tbs")` returns 16, and the same formula works in both Excel and Google Sheets.

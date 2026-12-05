@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-find-donors-who-gave-last-year.html
 title: How to Find Donors Who Gave Last Year but Not This Year (LYBUNT) in Excel and Google Sheets
 labels: excel-formulas, small-business, nonprofit
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template with its sample, plus scratch copies with This year set to 2025, with the last-year SUMIFS changed to "<="&DATE(year,12,31), and with retention counted from gift rows instead of donors; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

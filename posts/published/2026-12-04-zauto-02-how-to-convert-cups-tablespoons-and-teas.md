@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-convert-cups-tablespoons-and.html
 title: How to Convert Cups, Tablespoons and Teaspoons in Excel and Google Sheets
 labels: measurements, food-business, handmade-business
 tested_in: Steps from Microsoft/Google help pages; not hands-on tested.

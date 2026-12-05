@@ -28370,6 +28370,583 @@ def age_on_cutoff_date():
     wb.save(OUT / "tidy-tabs-age-on-cutoff-date.xlsx")
 
 
+LYB_GIFT_LAST = 41
+LYB_DONOR_LAST = 24
+LYB_SAMPLE_GIFTS = [
+    # (gift date, donor ID, amount) - fictional; D-108's 12/31/2025 gift came in online at 4:30 PM
+    (datetime(2024, 3, 14), "D-104", 100),
+    (datetime(2024, 11, 29), "D-107", 50),
+    (datetime(2024, 12, 3), "D-101", 75),
+    (datetime(2025, 2, 10), "D-101", 50),
+    (datetime(2025, 5, 18), "D-102", 250),
+    (datetime(2025, 5, 18), "D-103", 40),
+    (datetime(2025, 9, 9), "D-105", 500),
+    (datetime(2025, 12, 2), "D-106", 25),
+    (datetime(2025, 12, 31, 16, 30), "D-108", 100),
+    (datetime(2026, 1, 15), "D-101", 50),
+    (datetime(2026, 4, 22), "D-102", 250),
+    (datetime(2026, 6, 30), "D-107", 60),
+    (datetime(2026, 10, 5), "D-109", 35),
+    (datetime(2026, 11, 28), "D-102", 100),
+    (datetime(2026, 12, 1), "D-110", 300),
+]
+LYB_SAMPLE_DONORS = [
+    ("D-101", "Maria Lopez"), ("D-102", "Riverside Hardware"), ("D-103", "James Carter"),
+    ("D-104", "Linda Nguyen"), ("D-105", "Sunrise Rotary Club"), ("D-106", "Kevin Brooks"),
+    ("D-107", "Patricia Ellis"), ("D-108", "Oak Street Bakery"), ("D-109", "Daniel Reyes"),
+    ("D-110", "Hilltop Garden Club"), ("D-111", "Susan Park"),
+]
+
+
+def lybunt_donor_report():
+    wb = Workbook()
+    gf = wb.active
+    gf.title = "Gifts"
+    dn = wb.create_sheet("Donors")
+    gl, dl = LYB_GIFT_LAST, LYB_DONOR_LAST
+    R, I, M = (f"Gifts!${c}$2:${c}${gl}" for c in "ABC")
+
+    # Gifts: one row per gift
+    header(gf, ["Gift date", "Donor ID", "Amount", "Note (optional)"], [20, 11, 12, 30])
+    for r in range(2, gl + 1):
+        for col in "ABCD":
+            gf[f"{col}{r}"].fill = INPUT_FILL
+        gf[f"A{r}"].number_format = US_DATE
+        gf[f"C{r}"].number_format = USD
+    for i, (d, did, amt) in enumerate(LYB_SAMPLE_GIFTS):
+        r = 2 + i
+        gf[f"A{r}"], gf[f"B{r}"], gf[f"C{r}"] = d, did, amt
+        if d.hour or d.minute:
+            gf[f"A{r}"].number_format = US_DATETIME
+            gf[f"D{r}"] = "Online gift, date and time from the export"
+    id_dv = DataValidation(type="list", formula1=f"=Donors!$A$5:$A${dl}", allow_blank=True, errorStyle="warning",
+                           error="Pick a Donor ID from the Donors tab, or add the donor there first.")
+    amt_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                            errorStyle="warning", error="Amount: a number, 0 or more.")
+    date_dv = DataValidation(type="date", operator="greaterThan", formula1="1", allow_blank=True,
+                             errorStyle="warning", error="Type a real date, such as 12/01/2026.")
+    for dv in (id_dv, amt_dv, date_dv):
+        gf.add_data_validation(dv)
+    id_dv.add(f"B2:B{gl}")
+    amt_dv.add(f"C2:C{gl}")
+    date_dv.add(f"A2:A{gl}")
+
+    # Donors: years, one row per donor, summary
+    _settings_rows(dn, [
+        (1, "This year", 2026, "0", "Type the year you are checking (yellow)."),
+    ])
+    dn["A2"], dn["B2"] = "Last year", "=B1-1"
+    dn["A2"].font = Font(bold=True)
+    dn["B2"].number_format = "0"
+    dn["B2"].fill = FORMULA_FILL
+    dn["B2"].alignment = Alignment(horizontal="right")
+    dn["C2"] = f"Fictional sample. One row per donor (yellow A:B, rows 5 to {dl})."
+    dn["C2"].font = Font(italic=True)
+    yr_dv = DataValidation(type="whole", operator="between", formula1="1900", formula2="2200", allow_blank=False,
+                           errorStyle="warning", error="Type a 4-digit year, such as 2026.")
+    dn.add_data_validation(yr_dv)
+    yr_dv.add("B1")
+    _head_row(dn, 4, ["Donor ID", "Name", "Before last year", "Last year", "This year", "Status"],
+              [11, 24, 13, 13, 13, 13], height=32)
+    for r in range(5, dl + 1):
+        dn[f"A{r}"].fill = dn[f"B{r}"].fill = INPUT_FILL
+        dn[f"C{r}"] = f'=IF($A{r}="","",SUMIFS({M},{I},$A{r},{R},"<"&DATE($B$2,1,1)))'
+        dn[f"D{r}"] = (f'=IF($A{r}="","",SUMIFS({M},{I},$A{r},{R},">="&DATE($B$2,1,1),'
+                       f'{R},"<"&DATE($B$1,1,1)))')
+        dn[f"E{r}"] = (f'=IF($A{r}="","",SUMIFS({M},{I},$A{r},{R},">="&DATE($B$1,1,1),'
+                       f'{R},"<"&DATE($B$1+1,1,1)))')
+        dn[f"F{r}"] = (f'=IF($A{r}="","",IF(E{r}>0,IF(D{r}>0,"Retained",IF(C{r}>0,"Recaptured","New")),'
+                       f'IF(D{r}>0,"LYBUNT",IF(C{r}>0,"SYBUNT","No gifts"))))')
+        for col in "CDE":
+            dn[f"{col}{r}"].number_format = USD
+        _fill_cells(dn, "CDEF", [r], FORMULA_FILL, align_right=False)
+        dn[f"F{r}"].alignment = Alignment(horizontal="center")
+    for i, (did, name) in enumerate(LYB_SAMPLE_DONORS):
+        dn[f"A{5 + i}"], dn[f"B{5 + i}"] = did, name
+    fr = f"F5:F{dl}"
+    dn.conditional_formatting.add(fr, FormulaRule(formula=['$F5="LYBUNT"'], fill=ALERT_FILL))
+    dn.conditional_formatting.add(fr, FormulaRule(formula=['$F5="SYBUNT"'], fill=CHECK_ORANGE))
+    dn.conditional_formatting.add(fr, FormulaRule(formula=['$F5="Retained"'], fill=DONE_FILL))
+
+    dn.column_dimensions["G"].width = 3
+    dn.column_dimensions["H"].width = 40
+    dn.column_dimensions["I"].width = 12
+    dn["H4"], dn["I4"] = "Summary", "Value"
+    for c in ("H4", "I4"):
+        dn[c].fill, dn[c].font = HEADER_FILL, HEADER_FONT
+        dn[c].alignment = Alignment(vertical="center", wrap_text=True)
+    d, f = f"D5:D{dl}", f"F5:F{dl}"
+    _summary_block(dn, "H", "I", [
+        (5, "Donors who gave last year", f'=COUNTIF({d},">0")', "0"),
+        (6, "Of those, gave again this year (Retained)", f'=COUNTIF({f},"Retained")', "0"),
+        (7, "Donor retention rate", '=IF(I5=0,"",I6/I5)', "0.0%"),
+        (8, "LYBUNT donors (last year, not this year)", f'=COUNTIF({f},"LYBUNT")', "0"),
+        (9, "LYBUNT donors' last-year gifts", f'=SUMIFS({d},{f},"LYBUNT")', USD),
+        (10, "SYBUNT donors (gave before last year only)", f'=COUNTIF({f},"SYBUNT")', "0"),
+        (11, "New donors this year", f'=COUNTIF({f},"New")', "0"),
+        (12, "Recaptured (back after missing last year)", f'=COUNTIF({f},"Recaptured")', "0"),
+        (13, "Gift rows with a Donor ID not on this tab",
+         f'=SUMPRODUCT((TRIM({I})<>"")*(COUNTIF($A$5:$A${dl},{I})=0))', "0"),
+    ])
+    dn.conditional_formatting.add("I13", FormulaRule(formula=["$I$13>0"], fill=ALERT_FILL))
+    dn.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: LYBUNT and SYBUNT Donors and Donor Retention Rate",
+        "",
+        f"1. Gifts tab, rows 2 to {gl} (yellow): one row per gift. Gift date, Donor ID (dropdown from the Donors tab) and Amount. A date with a time from an online export is fine.",
+        f"2. Donors tab, rows 5 to {dl} (yellow): Donor ID and Name, one row per donor. The ID must be typed exactly as on the Gifts tab.",
+        "3. Donors B1 (yellow): the year you are checking. B2 is last year (=B1-1). Change B1 to 2027 next year; nothing else needs editing.",
+        f"4. Last year, D5: =IF($A5=\"\",\"\",SUMIFS(Gifts!$C$2:$C${gl},Gifts!$B$2:$B${gl},$A5,Gifts!$A$2:$A${gl},\">=\"&DATE($B$2,1,1),Gifts!$A$2:$A${gl},\"<\"&DATE($B$1,1,1))). This year (E) runs from DATE($B$1,1,1) up to, not including, DATE($B$1+1,1,1). Before last year (C) is everything before DATE($B$2,1,1).",
+        "5. Why \"<\" January 1 and not \"<=\" December 31: a gift dated 12/31 at 4:30 PM is later than 12/31 at midnight, so \"<=\"&DATE(year,12,31) leaves it out. In the sample that drops D-108's $100.00 gift: 5 last-year donors and 40.0% instead of 6 and 33.3%.",
+        "6. Status (F): Retained = gave last year and this year; LYBUNT = gave Last Year But Unfortunately Not This year; SYBUNT = gave Some Year (before last year) But not this year or last; New = first gift is this year; Recaptured = gave this year and before last year, but not last year; No gifts.",
+        "7. Summary H5:I13: donor retention rate = donors who gave last year and again this year / donors who gave last year (I6/I5). It counts donors, not gifts: counting gift rows gives 6 / 6 = 100% in the sample.",
+        "8. I9 is what the LYBUNT donors gave last year, a starting list for a year-end appeal. I13 counts gift rows whose Donor ID is not on the Donors tab (those gifts are in no total).",
+        "9. This year is not over until 12/31: a LYBUNT donor may still give in December.",
+        "10. This sheet only adds up gift amounts by date. It does not decide tax receipts or whether a gift is deductible.",
+        "",
+        "Sample data is fictional (11 donors, 15 gifts from 03/14/2024 to 12/01/2026). Delete the yellow rows to start your own list.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    gf.page_setup.orientation = "portrait"
+    dn.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-lybunt-donor-report.xlsx")
+
+
+LCN_LAST = 34
+LCN_SAMPLE_ORDERS = [
+    # (order #, name as typed by the buyer, qty) - fictional Etsy name-bracelet orders
+    (1001, "EMMA", 1), (1002, "Liam", 2), (1003, "SOPHIA", 1), (1004, "MOM", 3),
+    (1005, "Anne-Marie", 1), (1006, "JOSÉ", 1), (1007, "BE KIND", 1), (1008, "AVA", 2),
+    (1009, "O'NEIL", 1), (1010, "NOAH", 1), (1011, "Grace", None),
+]
+LCN_ON_HAND = {"A": 8, "E": 10, "M": 6, "O": 10, "I": 4}  # every other letter: 5
+
+
+def letter_count_name_orders():
+    wb = Workbook()
+    od = wb.active
+    od.title = "Orders"
+    lt = wb.create_sheet("Letters")
+    ol = LCN_LAST
+    names, qtys = f"Orders!$B$5:$B${ol}", f"Orders!$C$5:$C${ol}"
+
+    od["A1"] = f"One row per name to make (yellow A:C, rows 5 to {ol}). Qty = how many of that name."
+    od["A2"] = "Fictional sample: name bracelet orders. Upper and lower case count the same."
+    od["A3"] = "Letters A-Z (D) counts letters only; spaces are ignored; anything else shows in E and Check."
+    for a in ("A1", "A2", "A3"):
+        od[a].font = Font(italic=True)
+    _head_row(od, 4, ["Order #", "Name", "Qty", "Letters A-Z", "Other characters", "Check"],
+              [10, 22, 7, 10, 11, 30], height=32)
+    for r in range(5, ol + 1):
+        for col in "ABC":
+            od[f"{col}{r}"].fill = INPUT_FILL
+        od[f"D{r}"] = (f'=IF(B{r}="","",SUMPRODUCT(LEN(UPPER(B{r}))-'
+                       f'LEN(SUBSTITUTE(UPPER(B{r}),Letters!$A$2:$A$27,""))))')
+        od[f"E{r}"] = f'=IF(B{r}="","",LEN(SUBSTITUTE(B{r}," ",""))-D{r})'
+        od[f"F{r}"] = (f'=IF(B{r}="","",IF(OR(NOT(ISNUMBER(C{r})),C{r}<1,C{r}<>INT(C{r})),"Check qty",'
+                       f'IF(E{r}>0,"Check: "&E{r}&" other character(s)","")))')
+        _fill_cells(od, "DEF", [r], FORMULA_FILL, align_right=False)
+        for col in "CDE":
+            od[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    for i, (no, name, q) in enumerate(LCN_SAMPLE_ORDERS):
+        r = 5 + i
+        od[f"A{r}"], od[f"B{r}"] = no, name
+        if q is not None:
+            od[f"C{r}"] = q
+    q_dv = DataValidation(type="whole", operator="greaterThanOrEqual", formula1="1", allow_blank=True,
+                          errorStyle="warning", error="Qty: a whole number, 1 or more.")
+    od.add_data_validation(q_dv)
+    q_dv.add(f"C5:C{ol}")
+    od.conditional_formatting.add(f"F5:F{ol}", FormulaRule(formula=['LEFT($F5,5)="Check"'], fill=ALERT_FILL))
+    od.freeze_panes = "A5"
+
+    header(lt, ["Letter", "Needed", "On hand", "Short", "Status"], [8, 9, 9, 9, 14])
+    for i in range(26):
+        r = 2 + i
+        ch = chr(65 + i)
+        lt[f"A{r}"] = ch
+        lt[f"B{r}"] = (f'=SUMPRODUCT((LEN(UPPER({names}))-LEN(SUBSTITUTE(UPPER({names}),A{r},"")))'
+                       f'*{qtys})')
+        lt[f"C{r}"] = LCN_ON_HAND.get(ch, 5)
+        lt[f"C{r}"].fill = INPUT_FILL
+        lt[f"D{r}"] = f'=IF(ISNUMBER(C{r}),MAX(0,B{r}-C{r}),"")'
+        lt[f"E{r}"] = f'=IF(ISNUMBER(D{r}),IF(D{r}>0,"Order more","OK"),IF(B{r}>0,"Type on hand",""))'
+        _fill_cells(lt, "BDE", [r], FORMULA_FILL, align_right=False)
+        for col in "ABCD":
+            lt[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    oh_dv = DataValidation(type="whole", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                           errorStyle="warning", error="On hand: a whole number, 0 or more.")
+    lt.add_data_validation(oh_dv)
+    oh_dv.add("C2:C27")
+    lt.conditional_formatting.add("E2:E27", FormulaRule(formula=['$E2="Order more"'], fill=ALERT_FILL))
+    lt.conditional_formatting.add("E2:E27", FormulaRule(formula=['$E2="Type on hand"'], fill=CHECK_ORANGE))
+    lt.conditional_formatting.add("E2:E27", FormulaRule(formula=['$E2="OK"'], fill=DONE_FILL))
+    lt.column_dimensions["F"].width = 3
+    lt.column_dimensions["G"].width = 40
+    lt.column_dimensions["H"].width = 10
+    lt["G1"], lt["H1"] = "Totals and checks", "Value"
+    for c in ("G1", "H1"):
+        lt[c].fill, lt[c].font = HEADER_FILL, HEADER_FONT
+        lt[c].alignment = Alignment(vertical="center", wrap_text=True)
+    _summary_block(lt, "G", "H", [
+        (2, "Total letters needed (sum of B)", "=SUM(B2:B27)", "0"),
+        (3, "Cross-check: letters per order x Qty", f"=SUMPRODUCT(Orders!$D$5:$D${ol},Orders!$C$5:$C${ol})", "0"),
+        (4, "Totals match", '=IF(H2=H3,"OK","Check")', "General"),
+        (5, "Letters to order (Short > 0)", '=COUNTIF(D2:D27,">0")', "0"),
+        (6, "Total letters short", "=SUM(D2:D27)", "0"),
+        (7, "Orders showing Check", f'=COUNTIF(Orders!$F$5:$F${ol},"Check*")', "0"),
+    ])
+    lt.conditional_formatting.add("H4", FormulaRule(formula=['$H$4<>"OK"'], fill=ALERT_FILL))
+    lt.conditional_formatting.add("H4", FormulaRule(formula=['$H$4="OK"'], fill=DONE_FILL))
+    lt.conditional_formatting.add("H7", FormulaRule(formula=["$H$7>0"], fill=ALERT_FILL))
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Count How Many of Each Letter You Need for Name Orders",
+        "",
+        f"1. Orders tab, rows 5 to {ol} (yellow): order number, the name exactly as it goes on the item, and Qty (how many of that name). The sample is fictional: name bracelets, but it works the same for vinyl or wood letters.",
+        f"2. Letters tab, B2 (Needed): =SUMPRODUCT((LEN(UPPER(Orders!$B$5:$B${ol}))-LEN(SUBSTITUTE(UPPER(Orders!$B$5:$B${ol}),A2,\"\")))*Orders!$C$5:$C${ol}). For each name, the length minus the length with that letter removed is how many times the letter appears; times Qty, added up.",
+        "3. UPPER makes Liam and LIAM count the same. Without it, SUBSTITUTE only removes capital letters and the lowercase letters in Liam and Anne-Marie are missed.",
+        "4. Do not use COUNTIF(names,\"*A*\"): it counts orders that contain an A, not letters, and ignores Qty. In the sample it gives A 7 instead of 11 and M 4 instead of 11.",
+        "5. Letters tab C (yellow): what you have on hand. Short (D) = MAX(0, Needed - On hand); Status says Order more when Short is above 0. Needed equal to On hand (N in the sample) is not short.",
+        "6. Orders D (Letters A-Z) counts the A-Z letters in one name. E (Other characters) counts everything else except spaces: a hyphen, an apostrophe, an accented letter like É. Check (F) flags those, and a Qty that is blank, below 1 or not a whole number (that row adds 0 to Needed).",
+        "7. Totals: H2 (sum of Needed) should equal H3 (letters per order x Qty); H4 shows OK when they match. H5 letters to order, H6 total letters short, H7 orders showing Check.",
+        "8. Letter beads for symbols (heart, hyphen) or accented letters are not counted here; count those by hand from the Check rows.",
+        "",
+        "Sample data is fictional. Delete the yellow rows on Orders and type your own on-hand counts on Letters.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    od.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-letter-count-name-orders.xlsx")
+
+
+DPP_PAR_LAST = 21
+DPP_LIST_LAST = 24
+DPP_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+DPP_SAMPLE_PARS = [
+    # (item, unit, batch yield, Mon..Sun) - fictional BBQ food truck, closed Mondays
+    ("Pulled pork", "portions", 40, [None, 60, 60, 70, 110, 140, 90]),
+    ("Brisket", "portions", 24, [None, 30, 30, 36, 60, 72, 48]),
+    ("Mac and cheese", "portions", 30, [None, 45, 45, 50, 80, 100, 70]),
+    ("Coleslaw", "portions", 50, [None, 40, 40, 45, 70, 90, 60]),
+    ("Cornbread", "pieces", 36, [None, 50, 50, 55, 90, 110, 75]),
+    ("Smoked wings", "portions", 20, [None, 0, 0, 30, 50, 60, 40]),
+    ("Sweet tea", "cups", 48, [None, 60, 60, 70, 120, 150, 100]),
+    ("Banana pudding", "cups", 24, [None, 20, 20, 24, 40, 48, 30]),
+]
+DPP_SAMPLE_ON_HAND = [35, 80, 28, 40, None, 0, 30, 48]
+
+
+def daily_prep_list_par():
+    wb = Workbook()
+    pl = wb.active
+    pl.title = "Prep List"
+    pr = wb.create_sheet("Pars")
+    ll, pl_last = DPP_LIST_LAST, DPP_PAR_LAST
+    pa, pc, pd = f"Pars!$A$2:$A${pl_last}", f"Pars!$C$2:$C${pl_last}", f"Pars!$D$2:$J${pl_last}"
+
+    # Pars: item, unit, batch yield, par per weekday
+    header(pr, ["Item", "Unit", "Batch yield", *DPP_DAYS], [20, 10, 9] + [7] * 7)
+    for r in range(2, pl_last + 1):
+        for col in "ABCDEFGHIJ":
+            pr[f"{col}{r}"].fill = INPUT_FILL
+        for col in "CDEFGHIJ":
+            pr[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    for i, (item, unit, batch, pars) in enumerate(DPP_SAMPLE_PARS):
+        r = 2 + i
+        pr[f"A{r}"], pr[f"B{r}"], pr[f"C{r}"] = item, unit, batch
+        for col, v in zip("DEFGHIJ", pars):
+            if v is not None:
+                pr[f"{col}{r}"] = v
+    n_dv = DataValidation(type="whole", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                          errorStyle="warning", error="A whole number, 0 or more.")
+    b_dv = DataValidation(type="decimal", operator="greaterThan", formula1="0", allow_blank=True,
+                          errorStyle="warning", error="Batch yield: how many one batch makes, above 0.")
+    pr.add_data_validation(n_dv)
+    pr.add_data_validation(b_dv)
+    n_dv.add(f"D2:J{pl_last}")
+    b_dv.add(f"C2:C{pl_last}")
+
+    # Prep List: date, then one row per item to prep
+    _settings_rows(pl, [
+        (1, "Date", date(2026, 12, 5), US_DATE, "Type the service date (yellow). The day picks the par column."),
+    ])
+    pl["A2"] = "Day"
+    pl["A2"].font = Font(bold=True)
+    pl["B2"] = '=IF(ISNUMBER(B1),CHOOSE(WEEKDAY(B1,2),"Mon","Tue","Wed","Thu","Fri","Sat","Sun"),"")'
+    pl["B2"].fill = FORMULA_FILL
+    pl["B2"].alignment = Alignment(horizontal="right")
+    pl["C2"] = f"Fictional sample: a BBQ food truck. Items in A5:A{ll} and On hand in C (yellow)."
+    pl["C2"].font = Font(italic=True)
+    d_dv = DataValidation(type="date", operator="greaterThan", formula1="1", allow_blank=True,
+                          errorStyle="warning", error="Type a real date, such as 12/05/2026.")
+    pl.add_data_validation(d_dv)
+    d_dv.add("B1")
+    _head_row(pl, 4, ["Item", "Par today", "On hand", "Short", "Batch yield", "Batches to make",
+                      "On hand after prep", "Status"],
+              [20, 12, 9, 8, 9, 9, 10, 22], height=46)
+    for r in range(5, ll + 1):
+        pl[f"A{r}"].fill = pl[f"C{r}"].fill = INPUT_FILL
+        m = f"MATCH(A{r},{pa},0)"
+        pl[f"B{r}"] = f'=IF(A{r}="","",IFERROR(INDEX({pd},{m},MATCH($B$2,Pars!$D$1:$J$1,0))+0,"Check"))'
+        pl[f"D{r}"] = f'=IF(OR(A{r}="",NOT(ISNUMBER(B{r})),NOT(ISNUMBER(C{r}))),"",MAX(0,B{r}-C{r}))'
+        pl[f"E{r}"] = f'=IF(A{r}="","",IFERROR(INDEX({pc},{m}),"Check"))'
+        pl[f"F{r}"] = f'=IF(OR(D{r}="",NOT(ISNUMBER(E{r}))),"",ROUNDUP(D{r}/E{r},0))'
+        pl[f"G{r}"] = f'=IF(F{r}="","",C{r}+F{r}*E{r})'
+        pl[f"H{r}"] = (f'=IF(A{r}="","",IF(OR(NOT(ISNUMBER(B{r})),NOT(ISNUMBER(E{r}))),"Check item or date",'
+                       f'IF(B{r}=0,"Not on today\'s menu",IF(NOT(ISNUMBER(C{r})),"Count on hand",'
+                       f'IF(F{r}=0,"Enough","Prep")))))')
+        _fill_cells(pl, "BDEFGH", [r], FORMULA_FILL, align_right=False)
+        for col in "BCDEFG":
+            pl[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    for i, ((item, _u, _b, _p), oh) in enumerate(zip(DPP_SAMPLE_PARS, DPP_SAMPLE_ON_HAND)):
+        pl[f"A{5 + i}"] = item
+        if oh is not None:
+            pl[f"C{5 + i}"] = oh
+    item_dv = DataValidation(type="list", formula1=f"={pa}", allow_blank=True, errorStyle="warning",
+                             error="Pick an item from the Pars tab.")
+    oh_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                           errorStyle="warning", error="On hand: a number, 0 or more.")
+    pl.add_data_validation(item_dv)
+    pl.add_data_validation(oh_dv)
+    item_dv.add(f"A5:A{ll}")
+    oh_dv.add(f"C5:C{ll}")
+    hr = f"H5:H{ll}"
+    pl.conditional_formatting.add(hr, FormulaRule(formula=['$H5="Prep"'], fill=CHECK_ORANGE))
+    pl.conditional_formatting.add(hr, FormulaRule(formula=['OR($H5="Count on hand",$H5="Check item or date")'],
+                                                  fill=ALERT_FILL))
+    pl.conditional_formatting.add(hr, FormulaRule(formula=['$H5="Enough"'], fill=DONE_FILL))
+    pl.conditional_formatting.add("B2", FormulaRule(formula=['$B$2=""'], fill=ALERT_FILL))
+
+    pl.column_dimensions["I"].width = 3
+    pl.column_dimensions["J"].width = 31
+    pl.column_dimensions["K"].width = 8
+    pl["J4"], pl["K4"] = "Summary", "Items"
+    for c in ("J4", "K4"):
+        pl[c].fill, pl[c].font = HEADER_FILL, HEADER_FONT
+        pl[c].alignment = Alignment(vertical="center", wrap_text=True)
+    _summary_block(pl, "J", "K", [
+        (5, "Items to prep", f'=COUNTIF({hr},"Prep")', "0"),
+        (6, "Items to count first", f'=COUNTIF({hr},"Count on hand")', "0"),
+        (7, "Items to check (name or date)", f'=COUNTIF({hr},"Check item or date")', "0"),
+    ])
+    pl.conditional_formatting.add("K6:K7", FormulaRule(formula=["K6>0"], fill=ALERT_FILL))
+    pl.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Daily Prep List From Par Levels by Day of the Week",
+        "",
+        f"1. Pars tab, rows 2 to {pl_last} (yellow): item, unit, batch yield (how many one batch makes) and a par for each day, Mon to Sun. Leave a closed day blank or 0. Keep the headers D1:J1 exactly Mon, Tue, Wed, Thu, Fri, Sat, Sun.",
+        "2. Prep List B1 (yellow): the date you are prepping for. B2 turns it into a day name: =IF(ISNUMBER(B1),CHOOSE(WEEKDAY(B1,2),\"Mon\",\"Tue\",\"Wed\",\"Thu\",\"Fri\",\"Sat\",\"Sun\"),\"\"). CHOOSE gives the same text on every computer; TEXT(B1,\"ddd\") depends on the language setting.",
+        f"3. Prep List A5:A{ll} (yellow, dropdown from Pars): the items, and On hand (C) counted before you start. Par today, B5: =IF(A5=\"\",\"\",IFERROR(INDEX(Pars!$D$2:$J${pl_last},MATCH(A5,Pars!$A$2:$A${pl_last},0),MATCH($B$2,Pars!$D$1:$J$1,0))+0,\"Check\")). The +0 turns a blank par into 0.",
+        "4. Short (D) = MAX(0, Par today - On hand). Plain Par - On hand gives -8 for brisket (80 on hand, par 72); MAX keeps it at 0.",
+        "5. Batches to make (F) = ROUNDUP(Short / Batch yield, 0): 105 short with a 40-portion batch is 2.625, so make 3. On hand after prep (G) = On hand + Batches x Batch yield.",
+        "6. Status (H): Prep, Enough, Count on hand (On hand is blank; a real 0 is a count), Not on today's menu (par 0 or blank today), Check item or date (the item is not on Pars or B1 is not a date).",
+        "7. Summary K5:K7: items to prep, items still to count, items to check.",
+        "8. Par levels, batch sizes and what you prep are your kitchen's decisions. This sheet only does the math; it makes no food-safety call (holding times, cooling, discarding).",
+        "",
+        "Sample data is fictional (a BBQ food truck closed on Mondays, Saturday 12/05/2026). Change the Pars rows and On hand to your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    pl.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-daily-prep-list-par.xlsx")
+
+
+WGM_LAST = 15
+WGM_CATEGORIES = [("Homework", 0.20), ("Quizzes", 0.30), ("Project", 0.20), ("Final test", 0.30)]
+WGM_SCALE = [(0, "F"), (60, "D"), (70, "C"), (80, "B"), (90, "A")]
+WGM_SAMPLE = [
+    # (student, homework, quizzes, project, final test) - None = not graded yet, "EX" = excused
+    ("Ava", 92, 88, 95, 90), ("Ben", 85, 78, None, None), ("Chloe", 100, 94, 88, None),
+    ("Diego", 70, 65, 72, 68), ("Emma", 88, "EX", 91, None), ("Finn", None, None, None, None),
+    ("Grace", 90, 89.9, 90, None), ("Hannah", 0, 80, 75, 82), ("Isaac", 76, "n/a", 80, 74),
+    ("Julia", 98, 101, 96, 97),
+]
+
+
+def weighted_grade_missing_scores():
+    wb = Workbook()
+    gr = wb.active
+    gr.title = "Grades"
+    sc = wb.create_sheet("Scale")
+    last = WGM_LAST
+
+    gr["A1"] = (f"Fictional sample: a tutor's class. Scores 0-100 in B6:E{last} (yellow). "
+                "Blank = not graded yet, EX = excused.")
+    gr["A1"].font = Font(italic=True)
+    gr["A2"], gr["A3"] = "Category", "Weight"
+    for a in ("A2", "A3"):
+        gr[a].font = Font(bold=True)
+    for col, (name, w) in zip("BCDE", WGM_CATEGORIES):
+        gr[f"{col}2"], gr[f"{col}3"] = name, w
+        gr[f"{col}2"].fill = gr[f"{col}3"].fill = INPUT_FILL
+        gr[f"{col}3"].number_format = "0%"
+        gr[f"{col}2"].alignment = gr[f"{col}3"].alignment = Alignment(horizontal="center")
+    gr["F2"] = "Weights add to 100%?"
+    gr["F2"].font = Font(bold=True)
+    gr["F2"].alignment = Alignment(wrap_text=True)
+    gr["F3"] = "=ROUND(SUM(B3:E3),6)=1"
+    gr["F3"].fill = FORMULA_FILL
+    gr["F3"].alignment = Alignment(horizontal="center")
+    gr["G3"] = '=IF(F3,"","Weights must add to 100%")'
+    gr["G3"].font = Font(bold=True, color="9C0006")
+    gr.conditional_formatting.add("F3", FormulaRule(formula=["$F$3=FALSE"], fill=ALERT_FILL))
+    gr.conditional_formatting.add("F3", FormulaRule(formula=["$F$3=TRUE"], fill=DONE_FILL))
+    w_dv = DataValidation(type="decimal", operator="between", formula1="0", formula2="1", allow_blank=True,
+                          errorStyle="warning", error="Weight: a percent from 0% to 100%.")
+    gr.add_data_validation(w_dv)
+    w_dv.add("B3:E3")
+
+    _head_row(gr, 5, ["Student", "=B2", "=C2", "=D2", "=E2", "Weight counted", "Weighted average", "Letter",
+                      "Check"], [14, 11, 11, 11, 11, 10, 10, 8, 12], height=32)
+    for r in range(6, last + 1):
+        for col in "ABCDE":
+            gr[f"{col}{r}"].fill = INPUT_FILL
+        for col in "BCDE":
+            gr[f"{col}{r}"].alignment = Alignment(horizontal="center")
+        gr[f"F{r}"] = f'=IF(A{r}="","",SUMPRODUCT($B$3:$E$3*ISNUMBER(B{r}:E{r})))'
+        gr[f"G{r}"] = f'=IF(A{r}="","",IF(F{r}=0,"No scores",SUMPRODUCT($B$3:$E$3,B{r}:E{r})/F{r}))'
+        gr[f"H{r}"] = (f'=IF(ISNUMBER(G{r}),INDEX(Scale!$B$2:$B$6,'
+                       f'MATCH(ROUND(G{r},1),Scale!$A$2:$A$6,1)),"")')
+        gr[f"I{r}"] = (f'=IF(A{r}="","",IF(COUNTA(B{r}:E{r})>COUNT(B{r}:E{r})+COUNTIF(B{r}:E{r},"EX"),'
+                       f'"Check text",""))')
+        gr[f"F{r}"].number_format = "0%"
+        gr[f"G{r}"].number_format = "0.0"
+        _fill_cells(gr, "FGHI", [r], FORMULA_FILL, align_right=False)
+        for col in "FGH":
+            gr[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    for i, row in enumerate(WGM_SAMPLE):
+        for col, v in zip("ABCDE", row):
+            if v is not None:
+                gr[f"{col}{6 + i}"] = v
+    gr[f"A{last + 2}"] = "Class average"
+    gr[f"A{last + 2}"].font = Font(bold=True)
+    gr[f"G{last + 2}"] = f'=IF(COUNT(G6:G{last})=0,"",AVERAGE(G6:G{last}))'
+    gr[f"G{last + 2}"].number_format = "0.0"
+    gr[f"G{last + 2}"].fill = FORMULA_FILL
+    gr[f"G{last + 2}"].alignment = Alignment(horizontal="center")
+    gr[f"A{last + 3}"] = "Students with a Check"
+    gr[f"A{last + 3}"].font = Font(bold=True)
+    gr[f"G{last + 3}"] = f'=COUNTIF(I6:I{last},"Check*")'
+    gr[f"G{last + 3}"].fill = FORMULA_FILL
+    gr[f"G{last + 3}"].alignment = Alignment(horizontal="center")
+    gr.conditional_formatting.add(f"I6:I{last}", FormulaRule(formula=['$I6="Check text"'], fill=ALERT_FILL))
+    gr.conditional_formatting.add(f"G6:G{last}", FormulaRule(formula=['$G6="No scores"'], fill=CHECK_ORANGE))
+    gr.freeze_panes = "B6"
+
+    header(sc, ["Minimum score", "Letter"], [14, 10])
+    for i, (lo, letter) in enumerate(WGM_SCALE):
+        sc[f"A{2 + i}"], sc[f"B{2 + i}"] = lo, letter
+        sc[f"A{2 + i}"].fill = sc[f"B{2 + i}"].fill = INPUT_FILL
+        sc[f"A{2 + i}"].alignment = sc[f"B{2 + i}"].alignment = Alignment(horizontal="center")
+    sc["D1"] = "Lowest score first. Sample scale only: use your own."
+    sc["D1"].font = Font(italic=True)
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Weighted Grade When Some Scores Are Missing",
+        "",
+        "1. Grades B2:E2 and B3:E3 (yellow): your categories and their weights. F3 is TRUE when the weights add to 100% (=ROUND(SUM(B3:E3),6)=1).",
+        f"2. Rows 6 to {last} (yellow): one student per row, a score from 0 to 100 in each category. Leave a cell blank when that work is not graded yet. Type EX when the student is excused from it.",
+        "3. Weight counted, F6: =IF(A6=\"\",\"\",SUMPRODUCT($B$3:$E$3*ISNUMBER(B6:E6))). It adds the weights of the categories that have a number. Blank and EX are left out; a real 0 counts.",
+        "4. Weighted average, G6: =IF(A6=\"\",\"\",IF(F6=0,\"No scores\",SUMPRODUCT($B$3:$E$3,B6:E6)/F6)). Dividing by the weight counted re-weights the grade over the work done so far.",
+        "5. Why not divide by 100%: Ben has Homework 85 and Quizzes 78 so far. SUMPRODUCT/SUM of all weights gives 40.4 (an F). Divided by the 50% counted it is 80.8 (a B).",
+        "6. Letter, H6: =IF(ISNUMBER(G6),INDEX(Scale!$B$2:$B$6,MATCH(ROUND(G6,1),Scale!$A$2:$A$6,1)),\"\"). MATCH type 1 finds the highest minimum score at or below the average, so the Scale tab must be lowest first. Grace averages 89.957: rounded to 1 decimal it is 90.0 (A); unrounded it would be a B.",
+        "7. Check (I): Check text when a score cell holds text other than EX (n/a, a typo). That cell is left out like a blank, so fix it.",
+        f"8. Class average (G{last + 2}) averages the students who have a weighted average.",
+        "9. The grading scale, the weights and the rounding rule belong to the teacher or the program. This sheet uses a sample scale (90 A, 80 B, 70 C, 60 D) and rounds to 1 decimal before the letter; change both to match your policy.",
+        "",
+        "Sample data is fictional. Delete the yellow rows to start your own class.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    gr.print_title_rows = "5:5"
+    wb.save(OUT / "tidy-tabs-weighted-grade-missing-scores.xlsx")
+
+
+HNS_LAST = 40
+HNS_SAMPLE = [
+    # (client, address line 1 as typed, unit, city, state, ZIP) - fictional lawn care route
+    ("Carter residence", "418 Maple Ave", "", "Westfield", "NJ", "07090"),
+    ("Hillside Dental", "1020 Oak St", "Suite 2", "Westfield", "NJ", "07090"),
+    ("Nguyen residence", "214 Oak St", "", "Westfield", "NJ", "07090"),
+    ("Brooks residence", "  25   Cedar Ct ", "", "Westfield", "NJ", "07090"),
+    ("Ellis residence", "12B Elm St", "", "Westfield", "NJ", "07090"),
+    ("Reyes residence", "PO Box 77", "", "Westfield", "NJ", "07091"),
+    ("Park residence", "7 oak st", "", "Westfield", "NJ", "07090"),
+    ("Maple Court HOA", "1503A Maple Ave", "", "Westfield", "NJ", "07090"),
+    ("Lopez residence", "96 Elm St", "", "Westfield", "NJ", "07090"),
+    ("Birch Duplex LLC", "12-14 Birch Rd", "", "Westfield", "NJ", "07090"),
+    ("Kim residence", "3 Maple Ave", "", "Westfield", "NJ", "07090"),
+    ("Owens residence", "88 Cedar Ct", "", "Westfield", "NJ", "07090"),
+]
+
+
+def house_number_street_split():
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Clients"
+    last = HNS_LAST
+
+    ws["A1"] = f"Type or paste client addresses in B5:B{last} (yellow): house number, then street. Fictional sample."
+    ws["A2"] = ("Gray columns C:H split the number from the street. To sort the route: select A4 to the last filled "
+                "row (A4:L16 in the sample), Data > Sort, by Street (E) A to Z, then by Sort number (F) smallest first.")
+    ws["A3"] = 'Sort number is "Check" for ranges like 12-14 or 1/2: give those a number by hand.'
+    for a in ("A1", "A2", "A3"):
+        ws[a].font = Font(italic=True)
+    _head_row(ws, 4, ["Client", "Address line 1", "First word", "House no. (text)", "Street", "Sort number",
+                      "Side", "Stops on street", "Unit / Apt", "City", "State", "ZIP"],
+              [18, 22, 10, 10, 16, 9, 7, 8, 10, 12, 6, 8], height=32)
+    for r in range(5, last + 1):
+        for col in "ABIJKL":
+            ws[f"{col}{r}"].fill = INPUT_FILL
+        ws[f"L{r}"].number_format = "@"
+        ws[f"C{r}"] = f'=IF(TRIM(B{r})="","",LEFT(TRIM(B{r}),FIND(" ",TRIM(B{r})&" ")-1))'
+        ws[f"D{r}"] = f'=IF(C{r}="","",IF(ISNUMBER(--LEFT(C{r},1)),C{r},""))'
+        ws[f"E{r}"] = f'=IF(C{r}="","",IF(D{r}="",TRIM(B{r}),TRIM(MID(TRIM(B{r}),LEN(D{r})+1,200))))'
+        ws[f"F{r}"] = (f'=IF(D{r}="","",IF(OR(ISNUMBER(FIND("-",D{r})),ISNUMBER(FIND("/",D{r}))),"Check",'
+                       f'IF(ISNUMBER(--RIGHT(D{r},1)),--D{r},IFERROR(--LEFT(D{r},LEN(D{r})-1),"Check"))))')
+        ws[f"G{r}"] = f'=IF(ISNUMBER(F{r}),IF(MOD(F{r},2)=1,"Odd","Even"),"")'
+        ws[f"H{r}"] = f'=IF(E{r}="","",COUNTIF($E$5:$E${last},E{r}))'
+        _fill_cells(ws, "CDEFGH", [r], FORMULA_FILL, align_right=False)
+        for col in "CDFGH":
+            ws[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    for i, row in enumerate(HNS_SAMPLE):
+        for col, v in zip("ABIJKL", row):
+            if v:
+                ws[f"{col}{5 + i}"] = v
+    ws.conditional_formatting.add(f"F5:F{last}", FormulaRule(formula=['$F5="Check"'], fill=ALERT_FILL))
+    ws.freeze_panes = "C5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Split the House Number From the Street Name to Sort a Route List",
+        "",
+        f"1. Clients tab, rows 5 to {last} (yellow): client, address line 1 (house number then street), and optional unit, city, state and ZIP. ZIP is formatted as text so 07090 keeps its 0.",
+        "2. First word, C5: =IF(TRIM(B5)=\"\",\"\",LEFT(TRIM(B5),FIND(\" \",TRIM(B5)&\" \")-1)). TRIM removes extra spaces first; the &\" \" stops FIND from failing on a one-word address.",
+        "3. House no. (text), D5: =IF(C5=\"\",\"\",IF(ISNUMBER(--LEFT(C5,1)),C5,\"\")). The first word counts as a house number only when it starts with a digit, so PO Box 77 has none.",
+        "4. Street, E5: =IF(C5=\"\",\"\",IF(D5=\"\",TRIM(B5),TRIM(MID(TRIM(B5),LEN(D5)+1,200)))). Everything after the house number.",
+        "5. Sort number, F5: a real number for sorting. 12B and 1503A drop the last letter (12, 1503). A range like 12-14 or a fraction like 1/2 shows Check, so it is never turned into a date or a wrong number.",
+        "6. Side, G5: Odd or Even from MOD(F5,2), for routes that do one side of the street at a time. Stops on street, H5: =COUNTIF($E$5:$E$40,E5). COUNTIF ignores case, so 7 oak st and 1020 Oak St are on the same street.",
+        "7. To sort the route: select A4 to the last row you filled in, through column L (A4:L16 in the sample, with the header), Data > Sort, My data has headers, sort by Street A to Z, then by Sort number smallest to largest. The formulas move with their rows.",
+        f"   Do not include the empty rows below your list: their formulas return empty text, which sorts before A, so the empty rows end up at the top and your list moves down (in the sample, to rows 29 to {last}).",
+        "8. Do not sort by the whole address: it sorts by the house number first (1020 Oak St before 214 Oak St before 3 Maple Ave). Do not sort by the text in D: text puts 1020 before 214. Sort number (F) is a real number.",
+        "9. Main St and Main Street are different text and do not group. Make the street names match before you sort.",
+        "",
+        "Sample data is fictional (12 lawn care clients in Westfield, NJ). Delete the yellow rows to start your own list.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    ws.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-house-number-street-split.xlsx")
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     inventory()
@@ -28656,4 +29233,9 @@ if __name__ == "__main__":
     sum_through_chosen_month()
     minutes_seconds_durations()
     age_on_cutoff_date()
+    lybunt_donor_report()
+    letter_count_name_orders()
+    daily_prep_list_par()
+    weighted_grade_missing_scores()
+    house_number_street_split()
     print("\n".join(sorted(p.name for p in OUT.iterdir())))

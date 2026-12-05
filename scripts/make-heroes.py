@@ -1410,7 +1410,50 @@ def heroes_2026_12_04_05():
          render(short_sheet_copy(src, "Roster", 17, "aoc"), "Roster", name="aoc"))
 
 
+T_1205 = "templates/"
+D_1205 = "images/2026-12-05-team-0%d-%s/"
+
+
+def heroes_2026_12_05_01():
+    src = T_1205 + "tidy-tabs-lybunt-donor-report.xlsx"
+    save(D_1205 % (1, "lybunt-sybunt-donors-gave-last-year-not-this-year-and-donor-retention-rate-sumifs-countif-excel-google-sheets") + "lybunt-donor-report-retention-rate-template.png",
+         render(compact_copy(src, "Donors", 15, "lyb", labels={"C1": "Year to check (yellow)", "C2": "Fictional sample"}), "Donors", name="lyb"))
+
+
+def heroes_2026_12_05_02():
+    src = T_1205 + "tidy-tabs-letter-count-name-orders.xlsx"
+    labels = {"A1": "One row per name (fictional sample)", "A2": "Qty = how many of that name", "A3": "Letters A-Z counted per name"}
+    save(D_1205 % (2, "count-letters-needed-for-name-orders-beads-vinyl-letters-and-shortfall-sumproduct-len-substitute-excel-google-sheets") + "letter-count-name-orders-shortfall-template.png",
+         render(compact_copy(src, "Orders", 15, "lco", labels=labels), "Orders", name="lco"),
+         render(compact_copy(src, "Letters", 27, "lcl", hide_rows=[18, 21, 22, 24, 25, 26, 27]), "Letters", name="lcl"))
+
+
+def heroes_2026_12_05_03():
+    src = T_1205 + "tidy-tabs-daily-prep-list-par.xlsx"
+    save(D_1205 % (3, "daily-prep-list-from-par-levels-by-weekday-round-up-to-batch-size-index-match-roundup-excel-google-sheets") + "daily-prep-list-par-levels-batches-template.png",
+         render(compact_copy(src, "Prep List", 12, "dpl", labels={"C1": "Service date (yellow)", "C2": "Fictional sample: BBQ food truck"}), "Prep List", name="dpl"))
+
+
+def heroes_2026_12_05_04():
+    src = T_1205 + "tidy-tabs-weighted-grade-missing-scores.xlsx"
+    save(D_1205 % (4, "weighted-grade-average-with-missing-scores-reweight-skip-blank-and-excused-sumproduct-isnumber-excel-google-sheets") + "weighted-grade-missing-scores-template.png",
+         render(compact_copy(src, "Grades", 18, "wgm", labels={"A1": "Fictional sample: blank = not graded yet, EX = excused"}), "Grades", name="wgm"))
+
+
+def heroes_2026_12_05_05():
+    src = T_1205 + "tidy-tabs-house-number-street-split.xlsx"
+    labels = {"A1": "Addresses in B (yellow), fictional sample", "A2": "Gray C:H split number from street", "A3": "Sort by Street, then Sort number"}
+    save(D_1205 % (5, "split-house-number-from-street-name-to-sort-route-list-by-street-odd-even-side-left-find-mid-excel-google-sheets") + "house-number-street-split-route-list-template.png",
+         render(compact_copy(src, "Clients", 16, "hns", labels=labels), "Clients", hide_cols="JKL", name="hns"))
+
+
 def main():
+    if "--only-2026-12-05" in sys.argv:
+        for n in "123456789":
+            fn = globals().get(f"heroes_2026_12_05_0{n}")
+            if fn and (not any(a.startswith("--only-2026-12-05-0") for a in sys.argv) or f"--only-2026-12-05-0{n}" in sys.argv):
+                fn()
+        return
     if "--only-2026-12-04" in sys.argv:
         for n in "123456789":
             fn = globals().get(f"heroes_2026_12_04_0{n}")

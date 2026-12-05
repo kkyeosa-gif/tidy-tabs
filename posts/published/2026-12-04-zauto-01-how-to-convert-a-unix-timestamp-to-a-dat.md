@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-convert-unix-timestamp-to-date.html
 title: How to Convert a Unix Timestamp to a Date and Time in Excel and Google Sheets
 labels: dates-and-times, formulas
 tested_in: Steps from Microsoft/Google help pages; not hands-on tested.

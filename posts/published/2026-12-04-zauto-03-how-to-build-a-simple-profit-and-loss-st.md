@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-build-simple-profit-and-loss.html
 title: How to Build a Simple Profit and Loss Statement Template in Excel and Google Sheets
 labels: small-business-bookkeeping, budgeting, expenses
 tested_in: Steps from Microsoft/Google help pages; not hands-on tested.

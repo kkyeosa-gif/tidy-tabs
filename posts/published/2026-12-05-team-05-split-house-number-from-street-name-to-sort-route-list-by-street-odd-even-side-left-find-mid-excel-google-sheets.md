@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-split-house-number-from-street.html
 title: How to Split the House Number From the Street Name to Sort a Route List in Excel and Google Sheets
 labels: excel-formulas, small-business, customers
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation) of the template plus scratch copies with edge addresses (4-12 Oak St, 1/2 Elm St, one-word Main, spaces only), and a two-key sort (Street, then Sort number) run through LibreOffice's sort API rather than the Data > Sort dialog. Not opened in Excel or Google Sheets.

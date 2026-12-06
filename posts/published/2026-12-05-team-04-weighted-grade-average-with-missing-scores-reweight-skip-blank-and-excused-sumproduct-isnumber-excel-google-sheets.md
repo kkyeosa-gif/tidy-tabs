@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-calculate-weighted-grade-when.html
 title: How to Calculate a Weighted Grade When Some Scores Are Missing in Excel and Google Sheets
 labels: excel-formulas, small-business, formulas
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies with the divide-by-all-weights formula, the letter without ROUND and Final test weight changed to 25% so the weights add to 95%; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

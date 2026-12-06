@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-make-daily-prep-list-from-par.html
 title: How to Make a Daily Prep List From Par Levels by Day of the Week in Excel and Google Sheets
 labels: excel-formulas, inventory, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template dated Sat 12/05/2026, copies dated Mon 12/07/2026 and Wed 12/02/2026, and a copy with the item typed as "Brisket " (trailing space), all compared with expected values, 0 mismatches and 0 error values. Not opened in Excel or Google Sheets.

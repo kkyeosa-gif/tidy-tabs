@@ -355,3 +355,10 @@
 - How to Make a Daily Prep List From Par Levels by Day of the Week in Excel and Google Sheets - `2026-12-05-team-03-daily-prep-list-from-par-levels-by-weekday-round-up-to-batch-size-index-match-roundup-excel-google-sheets`
 - How to Calculate a Weighted Grade When Some Scores Are Missing in Excel and Google Sheets - `2026-12-05-team-04-weighted-grade-average-with-missing-scores-reweight-skip-blank-and-excused-sumproduct-isnumber-excel-google-sheets`
 - How to Split the House Number From the Street Name to Sort a Route List in Excel and Google Sheets - `2026-12-05-team-05-split-house-number-from-street-name-to-sort-route-list-by-street-odd-even-side-left-find-mid-excel-google-sheets`
+
+## 2026-12-06 리서처 추가 5개 (검색 데이터 없음 - tasks/search-stats.md 없음, 3-gate 기준만 적용, 핵심 수식은 LibreOffice 24.2.7.2 프로브로만 확인 - Excel/Sheets 는 미확인, 상세는 tasks/team-topics-2026-12-06.md)
+- How to Track a Holiday Gift Budget for Each Person in Excel and Google Sheets - `2026-12-06-team-01-holiday-gift-budget-per-person-planned-bought-left-over-budget-sumifs-max-excel-google-sheets`
+- How to Convert Weekly, Every-2-Weeks and Yearly Bills to a Monthly Amount in Excel and Google Sheets - `2026-12-06-team-02-convert-weekly-biweekly-quarterly-yearly-bills-to-monthly-amount-times-per-year-index-match-excel-google-sheets`
+- How to Total Card Purchases by Statement Closing Date (Not Calendar Month) in Excel and Google Sheets - `2026-12-06-team-03-total-card-purchases-by-statement-closing-date-cycle-ends-on-day-n-month-end-fix-eomonth-min-sumifs-excel-google-sheets`
+- How to Compare Utility Bills by Cost per Day in Excel and Google Sheets - `2026-12-06-team-04-compare-utility-bills-cost-per-day-different-billing-period-lengths-year-over-year-sumifs-excel-google-sheets`
+- How to Find the Turnover Time Between Guests for Each Rental Property in Excel and Google Sheets - `2026-12-06-team-05-rental-turnover-days-between-guests-next-check-in-same-property-same-day-turnovers-minifs-countifs-excel-google-sheets`

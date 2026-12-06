@@ -28947,6 +28947,761 @@ def house_number_street_split():
     wb.save(OUT / "tidy-tabs-house-number-street-split.xlsx")
 
 
+HGB_PEOPLE_LAST = 34
+HGB_GIFT_LAST = 204
+HGB_STATUSES = ["Idea", "Bought", "Wrapped", "Given"]
+HGB_SAMPLE_PEOPLE = [
+    ("Mom", 150), ("Dad", 120), ("Jake", 100), ("Lily", 100), ("Grandma", 75), ("Aunt Rosa", 50),
+    ("Office exchange", 25), ("Teachers", 60), ("Neighbors", 40),
+]
+HGB_SAMPLE_GIFTS = [
+    # (person as typed, gift, store or link, cost, status) - fictional family list.
+    # "jake" is lower case (still counted); "Grandma " has a trailing space (not counted: the trap).
+    ("Mom", "Cashmere scarf", "Department store", 68, "Bought"),
+    ("Mom", "Candle set", "Local shop", 34, "Wrapped"),
+    ("Mom", "Cookbook", "Bookstore", 29, "Idea"),
+    ("Dad", "Grill tool set", "Hardware store", 79, "Bought"),
+    ("Dad", "Wool socks", "Outdoor store", 24, "Wrapped"),
+    ("Dad", "Coffee beans", "Coffee roaster", 38, "Idea"),
+    ("Jake", "Building set", "Toy store", 89.99, "Bought"),
+    ("jake", "Paperback", "Bookstore", 14.99, "Idea"),
+    ("Jake", "Hoodie", "Online", 34, "Bought"),
+    ("Lily", "Art kit", "Craft store", 45, "Wrapped"),
+    ("Lily", "Headphones", "Online", 39.99, "Bought"),
+    ("Grandma", "Photo calendar", "Photo lab", 32, "Bought"),
+    ("Grandma ", "Slippers", "Department store", 28, "Idea"),
+    ("Aunt Rosa", "Tea sampler", "Tea shop", 26, "Bought"),
+    ("Office exchange", "Mug and cocoa", "Grocery store", 22, "Wrapped"),
+    ("Teachers", "Ornaments (3)", "Craft fair", 36, "Idea"),
+    ("Neighbors", "Cookie tins", "Bakery", 30, "Bought"),
+]
+
+
+def holiday_gift_budget():
+    wb = Workbook()
+    pp = wb.active
+    pp.title = "People"
+    gf = wb.create_sheet("Gifts")
+    pl, gl = HGB_PEOPLE_LAST, HGB_GIFT_LAST
+    GP, GD, GE = (f"Gifts!${c}$5:${c}${gl}" for c in "ADE")
+
+    # Gifts: one row per gift idea or purchase
+    gf["A1"] = f"One row per gift (yellow A:E, rows 5 to {gl}). Person must match the People tab exactly."
+    gf["A2"] = "Fictional sample. Status: Idea (not bought yet), Bought, Wrapped, Given."
+    gf["A3"] = 'Check (F) flags a name that is not on People (a typo or an extra space), a cost that is not a number, and a blank status.'
+    for a in ("A1", "A2", "A3"):
+        gf[a].font = Font(italic=True)
+    _head_row(gf, 4, ["Person", "Gift", "Store or link", "Cost", "Status", "Check"],
+              [17, 22, 20, 11, 10, 34], height=32)
+    for r in range(5, gl + 1):
+        for col in "ABCDE":
+            gf[f"{col}{r}"].fill = INPUT_FILL
+        gf[f"D{r}"].number_format = USD
+        gf[f"F{r}"] = (f'=IF(AND(TRIM(A{r})="",B{r}="",D{r}=""),"",IF(TRIM(A{r})="","Pick a person",'
+                       f'IF(COUNTIF(People!$A$5:$A${pl},A{r})=0,"Not on People: check spelling and spaces",'
+                       f'IF(AND(D{r}<>"",NOT(ISNUMBER(D{r}))),"Check cost: type a number",'
+                       f'IF(E{r}="","Pick a status","")))))')
+        _fill_cells(gf, "F", [r], FORMULA_FILL, align_right=False)
+        gf[f"E{r}"].alignment = Alignment(horizontal="center")
+    for i, (p, g, s, c, st) in enumerate(HGB_SAMPLE_GIFTS):
+        r = 5 + i
+        gf[f"A{r}"], gf[f"B{r}"], gf[f"C{r}"], gf[f"D{r}"], gf[f"E{r}"] = p, g, s, c, st
+    who_dv = DataValidation(type="list", formula1=f"=People!$A$5:$A${pl}", allow_blank=True, errorStyle="warning",
+                            error="Pick a person from the People tab, or add them there first.")
+    st_dv = DataValidation(type="list", formula1='"' + ",".join(HGB_STATUSES) + '"', allow_blank=True,
+                           errorStyle="warning", error="Status: Idea, Bought, Wrapped or Given.")
+    cost_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="-100000", allow_blank=True,
+                             errorStyle="warning", error="Cost: a number, such as 25 (a return can be negative).")
+    for dv in (who_dv, st_dv, cost_dv):
+        gf.add_data_validation(dv)
+    who_dv.add(f"A5:A{gl}")
+    st_dv.add(f"E5:E{gl}")
+    cost_dv.add(f"D5:D{gl}")
+    gf.conditional_formatting.add(f"F5:F{gl}", FormulaRule(formula=['$F5<>""'], fill=ALERT_FILL))
+    gf.freeze_panes = "A5"
+
+    # People: one row per person, budget, totals from Gifts
+    pp["A1"] = f"One row per person (yellow A:B, rows 5 to {pl}). Gray columns add up the Gifts tab."
+    pp["A2"] = "Fictional sample. Left = Budget - Planned; Over = how far Planned is above Budget (never below 0)."
+    pp["A3"] = "The overall Left in J7 can look fine while some people are over: read column F and J8:J9."
+    for a in ("A1", "A2", "A3"):
+        pp[a].font = Font(italic=True)
+    _head_row(pp, 4, ["Person", "Budget", "Planned (all gifts)", "Bought or wrapped", "Left", "Over",
+                      "Status"], [17, 11, 12, 12, 11, 10, 15], height=32)
+    for r in range(5, pl + 1):
+        pp[f"A{r}"].fill = pp[f"B{r}"].fill = INPUT_FILL
+        pp[f"C{r}"] = f'=IF(A{r}="","",SUMIFS({GD},{GP},A{r}))'
+        pp[f"D{r}"] = f'=IF(A{r}="","",SUMIFS({GD},{GP},A{r},{GE},"<>Idea"))'
+        pp[f"E{r}"] = f'=IF(OR(A{r}="",NOT(ISNUMBER(B{r}))),"",B{r}-C{r})'
+        pp[f"F{r}"] = f'=IF(OR(A{r}="",NOT(ISNUMBER(B{r}))),"",MAX(0,C{r}-B{r}))'
+        pp[f"G{r}"] = (f'=IF(A{r}="","",IF(NOT(ISNUMBER(B{r})),"No budget",'
+                       f'IF(F{r}>0,"Over by "&TEXT(F{r},"$#,##0.00"),"OK")))')
+        for col in "BCDEF":
+            pp[f"{col}{r}"].number_format = USD
+        _fill_cells(pp, "CDEFG", [r], FORMULA_FILL, align_right=False)
+        pp[f"G{r}"].alignment = Alignment(horizontal="center")
+    for i, (p, b) in enumerate(HGB_SAMPLE_PEOPLE):
+        pp[f"A{5 + i}"], pp[f"B{5 + i}"] = p, b
+    b_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                          errorStyle="warning", error="Budget: a number, 0 or more.")
+    pp.add_data_validation(b_dv)
+    b_dv.add(f"B5:B{pl}")
+    gr = f"G5:G{pl}"
+    pp.conditional_formatting.add(gr, FormulaRule(formula=['LEFT($G5,4)="Over"'], fill=ALERT_FILL))
+    pp.conditional_formatting.add(gr, FormulaRule(formula=['$G5="No budget"'], fill=CHECK_ORANGE))
+    pp.conditional_formatting.add(gr, FormulaRule(formula=['$G5="OK"'], fill=DONE_FILL))
+
+    pp.column_dimensions["H"].width = 3
+    pp.column_dimensions["I"].width = 40
+    pp.column_dimensions["J"].width = 25
+    pp["I4"], pp["J4"] = "Summary", "Value"
+    for c in ("I4", "J4"):
+        pp[c].fill, pp[c].font = HEADER_FILL, HEADER_FONT
+        pp[c].alignment = Alignment(vertical="center", wrap_text=True)
+    _summary_block(pp, "I", "J", [
+        (5, "Total budget", f"=SUM(B5:B{pl})", USD),
+        (6, "Total planned (people on this tab)", f"=SUM(C5:C{pl})", USD),
+        (7, "Left overall (J5 - J6)", "=J5-J6", USD),
+        (8, "People over budget", f'=COUNTIF(F5:F{pl},">0")', "0"),
+        (9, "Total over budget (those people)", f"=SUM(F5:F{pl})", USD),
+        (10, "Gifts still at Idea", f'=COUNTIF({GE},"Idea")', "0"),
+        (11, "Gift rows whose person is not on this tab",
+         f'=SUMPRODUCT((TRIM({GP})<>"")*(COUNTIF($A$5:$A${pl},{GP})=0))', "0"),
+        (12, "All gift costs on the Gifts tab", f"=SUM({GD})", USD),
+        (13, "Check: every gift counted for a person",
+         '=IF(ROUND(J12-J6,2)=0,"OK","Check: "&TEXT(J12-J6,"$#,##0.00")&" not counted")', "@"),
+    ])
+    pp.conditional_formatting.add("J8:J9", FormulaRule(formula=["J8>0"], fill=ALERT_FILL))
+    pp.conditional_formatting.add("J11", FormulaRule(formula=["$J$11>0"], fill=ALERT_FILL))
+    pp.conditional_formatting.add("J13", FormulaRule(formula=['$J$13<>"OK"'], fill=ALERT_FILL))
+    pp.conditional_formatting.add("J13", FormulaRule(formula=['$J$13="OK"'], fill=DONE_FILL))
+    pp.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Holiday Gift Budget for Each Person",
+        "",
+        f"1. People tab, rows 5 to {pl} (yellow): each person or group you shop for, and a budget for them.",
+        f"2. Gifts tab, rows 5 to {gl} (yellow): one row per gift. Person (dropdown from People), gift, store or link, cost, and status: Idea, Bought, Wrapped or Given.",
+        f"3. Planned, People C5: =IF(A5=\"\",\"\",SUMIFS(Gifts!$D$5:$D${gl},Gifts!$A$5:$A${gl},A5)). Every gift for that person, ideas included.",
+        f"4. Bought or wrapped, D5: the same SUMIFS with one more pair, Gifts!$E$5:$E${gl},\"<>Idea\": everything that is no longer just an idea.",
+        "5. Left, E5: =B5-C5. Over, F5: =MAX(0,C5-B5), so a person under budget shows 0, not a negative. Status (G) says Over by $x, OK, or No budget (Budget is blank).",
+        "6. Why the overall Left (J7) is not enough: the sample shows money left overall while Dad ($21.00) and Jake ($38.98) are over, $59.98 together (J8:J9). One total hides who is over; read column F.",
+        "7. A name must match People exactly, except for upper and lower case (jake counts for Jake). In the sample the Slippers row says \"Grandma \" with a space at the end, so its $28.00 is in no one's total. Gifts F shows \"Not on People: check spelling and spaces\", J11 counts those rows, and J13 shows how much is not counted.",
+        "   Fix the name (pick Grandma from the dropdown) and Grandma's Planned goes from $32.00 to $60.00 and Left overall (J7) goes from $78.03 to $50.03.",
+        "8. A cost typed as text, such as $25 with the dollar sign typed in a text cell, is not added. Gifts F shows Check cost. A return can be a negative cost.",
+        "9. J10 counts gifts still at Idea: what is left to buy.",
+        "",
+        "Sample data is fictional (9 people, 17 gifts, $720.00 of budgets). Delete the yellow rows to start your own list.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    pp.print_title_rows = "4:4"
+    gf.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-holiday-gift-budget.xlsx")
+
+
+BTM_LAST = 104
+BTM_FREQ_LAST = 21
+BTM_FREQ = [
+    ("Weekly", 52), ("Every 2 weeks", 26), ("Twice a month", 24), ("Every 4 weeks", 13), ("Monthly", 12),
+    ("Every 2 months", 6), ("Every 3 months", 4), ("Every 6 months", 2), ("Yearly", 1),
+]
+BTM_SAMPLE = [
+    # (bill, amount, how often, category) - fictional household
+    ("Rent", 1650, "Monthly", "Housing"),
+    ("Groceries", 150, "Weekly", "Food"),
+    ("Gas", 55, "Weekly", "Car"),
+    ("House cleaner", 120, "Every 2 weeks", "Housing"),
+    ("Dog daycare", 90, "Twice a month", "Pets"),
+    ("Phone", 85, "Monthly", "Utilities"),
+    ("Water and sewer", 96, "Every 3 months", "Utilities"),
+    ("Car insurance", 690, "Every 6 months", "Car"),
+    ("Streaming", 15.99, "Monthly", "Fun"),
+    ("Warehouse club", 65, "Yearly", "Food"),
+    ("Trash pickup", 78, "Every 3 months", "Utilities"),
+]
+BTM_CATEGORIES = ["Housing", "Food", "Car", "Utilities", "Pets", "Fun"]
+
+
+def bills_to_monthly_amount():
+    wb = Workbook()
+    bl = wb.active
+    bl.title = "Bills"
+    hf = wb.create_sheet("How often")
+    last, fl = BTM_LAST, BTM_FREQ_LAST
+    FA, FB = f"'How often'!$A$2:$A${fl}", f"'How often'!$B$2:$B${fl}"
+
+    # How often: label -> times per year
+    header(hf, ["How often", "Times per year"], [18, 12])
+    for r in range(2, fl + 1):
+        hf[f"A{r}"].fill = hf[f"B{r}"].fill = INPUT_FILL
+        hf[f"B{r}"].alignment = Alignment(horizontal="center")
+    for i, (lab, n) in enumerate(BTM_FREQ):
+        hf[f"A{2 + i}"], hf[f"B{2 + i}"] = lab, n
+    hf["D1"] = "Times per year, not weeks per month: 52 weeks / 12 months is 4.33, not 4."
+    hf["D2"] = "Biweekly is not on the list on purpose: it can mean every 2 weeks (26) or twice a month (24)."
+    hf["D3"] = f"Add your own label in A{2 + len(BTM_FREQ)}:A{fl} with its times per year in B."
+    for a in ("D1", "D2", "D3"):
+        hf[a].font = Font(italic=True)
+
+    # Bills: one row per bill
+    bl["A1"] = f"One row per bill (yellow A:C and G, rows 5 to {last}). Pick How often from the dropdown."
+    bl["A2"] = "Fictional sample. Monthly = Amount x Times per year / 12, rounded to the cent."
+    bl["A3"] = "Weekly x 4 and every-2-weeks x 2 leave out 4 weeks a year. See How to use."
+    for a in ("A1", "A2", "A3"):
+        bl[a].font = Font(italic=True)
+    _head_row(bl, 4, ["Bill", "Amount", "How often", "Times per year", "Monthly", "Yearly", "Category (optional)"],
+              [18, 11, 15, 9, 15, 12, 13], height=32)
+    for r in range(5, last + 1):
+        for col in "ABCG":
+            bl[f"{col}{r}"].fill = INPUT_FILL
+        bl[f"D{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}=""),"",IF(TRIM(C{r})="","Check",'
+                       f'IFERROR(INDEX({FB},MATCH(TRIM(C{r}),{FA},0)),"Check")))')
+        bl[f"E{r}"] = (f'=IF(D{r}="","",IF(NOT(ISNUMBER(D{r})),"Check how often",'
+                       f'IF(NOT(ISNUMBER(B{r})),"Check amount",ROUND(B{r}*D{r}/12,2))))')
+        bl[f"F{r}"] = f'=IF(ISNUMBER(E{r}),B{r}*D{r},"")'
+        for col in "BEF":
+            bl[f"{col}{r}"].number_format = USD
+        _fill_cells(bl, "DEF", [r], FORMULA_FILL, align_right=False)
+        bl[f"D{r}"].alignment = Alignment(horizontal="center")
+        bl[f"E{r}"].alignment = bl[f"F{r}"].alignment = Alignment(horizontal="right")
+    for i, (b, a, h, c) in enumerate(BTM_SAMPLE):
+        r = 5 + i
+        bl[f"A{r}"], bl[f"B{r}"], bl[f"C{r}"], bl[f"G{r}"] = b, a, h, c
+    h_dv = DataValidation(type="list", formula1=f"={FA}", allow_blank=True, errorStyle="warning",
+                          error="Pick How often from the list (or add a row on the How often tab).")
+    a_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="-1000000", allow_blank=True,
+                          errorStyle="warning", error="Amount: a number, such as 150 or 15.99.")
+    bl.add_data_validation(h_dv)
+    bl.add_data_validation(a_dv)
+    h_dv.add(f"C5:C{last}")
+    a_dv.add(f"B5:B{last}")
+    bl.conditional_formatting.add(f"D5:E{last}", FormulaRule(formula=['LEFT(D5,5)="Check"'], fill=ALERT_FILL))
+
+    bl.column_dimensions["H"].width = 3
+    bl.column_dimensions["I"].width = 36
+    bl.column_dimensions["J"].width = 14
+    bl["I4"], bl["J4"] = "Summary", "Value"
+    for c in ("I4", "J4"):
+        bl[c].fill, bl[c].font = HEADER_FILL, HEADER_FONT
+        bl[c].alignment = Alignment(vertical="center", wrap_text=True)
+    e, f = f"E5:E{last}", f"F5:F{last}"
+    _summary_block(bl, "I", "J", [
+        (5, "Monthly total", f"=SUM({e})", USD),
+        (6, "Yearly total", f"=SUM({f})", USD),
+        (7, "Yearly total / 12", "=J6/12", USD),
+        (8, "Weekly equivalent (yearly / 52)", "=J6/52", USD),
+        (9, "Rows showing Check", f'=COUNTIF({e},"Check*")', "0"),
+        (10, "Check: monthly total vs yearly / 12",
+         f'=IF(ABS(J5-J7)<=0.005*COUNT({e})+0.000001,"OK","Check")', "@"),
+    ])
+    bl.conditional_formatting.add("J9", FormulaRule(formula=["$J$9>0"], fill=ALERT_FILL))
+    bl.conditional_formatting.add("J10", FormulaRule(formula=['$J$10<>"OK"'], fill=ALERT_FILL))
+    bl.conditional_formatting.add("J10", FormulaRule(formula=['$J$10="OK"'], fill=DONE_FILL))
+    bl["I12"], bl["J12"] = "Category (yellow)", "Monthly"
+    for c in ("I12", "J12"):
+        bl[c].fill, bl[c].font = HEADER_FILL, HEADER_FONT
+    for i in range(8):
+        r = 13 + i
+        bl[f"I{r}"].fill = INPUT_FILL
+        if i < len(BTM_CATEGORIES):
+            bl[f"I{r}"] = BTM_CATEGORIES[i]
+        bl[f"J{r}"] = f'=IF(I{r}="","",SUMIF($G$5:$G${last},I{r},{e}))'
+        bl[f"J{r}"].number_format = USD
+        bl[f"J{r}"].fill = FORMULA_FILL
+    bl["I21"], bl["J21"] = "Not in a category above", "=J5-SUM(J13:J20)"
+    bl["I21"].font = Font(bold=True)
+    bl["J21"].number_format = USD
+    bl["J21"].fill = FORMULA_FILL
+    bl.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Convert Weekly, Every-2-Weeks and Yearly Bills to a Monthly Amount",
+        "",
+        f"1. Bills tab, rows 5 to {last} (yellow): the bill, the amount you pay each time, and How often (dropdown). Category is optional.",
+        f"2. Times per year, D5: =IF(AND(A5=\"\",B5=\"\",C5=\"\"),\"\",IF(TRIM(C5)=\"\",\"Check\",IFERROR(INDEX('How often'!$B$2:$B${fl},MATCH(TRIM(C5),'How often'!$A$2:$A${fl},0)),\"Check\"))). TRIM drops extra spaces, and MATCH ignores upper and lower case, so \" every 2 weeks \" still finds 26.",
+        "3. Monthly, E5: =IF(D5=\"\",\"\",IF(NOT(ISNUMBER(D5)),\"Check how often\",IF(NOT(ISNUMBER(B5)),\"Check amount\",ROUND(B5*D5/12,2)))). Amount x times per year is the yearly cost; / 12 spreads it over 12 months. Yearly (F) = B5*D5.",
+        "4. Why not weekly x 4: a year has 52 weeks, not 48. In the sample, weekly x 4, every 2 weeks x 2, twice a month x 2, every 3 months / 3, every 6 months / 6 and yearly / 12 give $3,169.41 a month, $88.33 less than the $3,257.74 in J5. Groceries alone: $600.00 instead of $650.00.",
+        "5. Twice a month (24) and every 2 weeks (26) are different. Biweekly is not on the How often list because people use it for both; pick the one that matches the calendar. A label that is not on the list shows Check.",
+        "6. An amount typed as text (for example \" 40\" with a space, pasted from a bank site) shows Check amount instead of being used.",
+        "7. Summary J5:J10: monthly total, yearly total, yearly / 12 (equal to the monthly total except for cent rounding: J10 shows OK), weekly equivalent and rows showing Check.",
+        "8. Category table I13:J21: type up to 8 category names (yellow); each adds the Monthly amounts with that category. J21 is what is in no category above.",
+        "9. To add a schedule (for example every 8 weeks, 6.5 times a year) type it under the list on the How often tab.",
+        "10. This sheet only converts amounts. It does not tell you what to pay, save or cut.",
+        "",
+        "Sample data is fictional (11 household bills). Delete the yellow rows on Bills to start your own list.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    hf.page_setup.orientation = "portrait"
+    bl.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-bills-to-monthly-amount.xlsx")
+
+
+CSC_LAST = 504
+CSC_STATEMENTS = 12
+CSC_CLOSING_DAY = 25
+CSC_FIRST_MONTH = date(2026, 11, 1)
+CSC_SAMPLE = [
+    # (posted date, description, amount) - fictional photographer's card export
+    (date(2026, 11, 24), "Backdrop paper", 64.00),
+    (date(2026, 11, 25), "Lens rental", 95.00),
+    (date(2026, 11, 26), "Cloud storage", 9.99),
+    (date(2026, 12, 3), "Print lab", 142.50),
+    (date(2026, 12, 18), "Gas", 48.20),
+    (datetime(2026, 12, 25, 20, 15), "Props", 36.75),
+    (date(2026, 12, 26), "Software", 29.99),
+    (date(2026, 12, 30), "Memory cards", 79.00),
+    (date(2027, 1, 5), "Parking", 12.00),
+    (date(2027, 1, 26), "Client coffee", 18.40),
+]
+
+
+def _csc_close(d, n):
+    """Closing date with day n in the month of d (day clamped to the month's last day)."""
+    return f"DATE(YEAR({d}),MONTH({d}),MIN({n},DAY(EOMONTH({d},0))))"
+
+
+def card_statement_cycle():
+    wb = Workbook()
+    pu = wb.active
+    pu.title = "Purchases"
+    st = wb.create_sheet("Statements")
+    last = CSC_LAST
+    PA, PC, PD, PE = (f"Purchases!${c}$5:${c}${last}" for c in "ACDE")
+
+    # Purchases: closing day, one row per purchase
+    _settings_rows(pu, [
+        (1, "Closing day", CSC_CLOSING_DAY, "0", "Day of the month your statement closes, 1 to 31 (yellow)."),
+    ])
+    pu["A2"] = "Closing day OK?"
+    pu["A2"].font = Font(bold=True)
+    pu["B2"] = ('=IF(AND(ISNUMBER(B1),B1>=1,B1<=31),IF(B1=INT(B1),"OK","Check: a whole day, 1 to 31"),'
+                '"Check: a whole day, 1 to 31")')
+    pu["B2"].fill = FORMULA_FILL
+    pu["B2"].alignment = Alignment(horizontal="right")
+    pu["C2"] = f"Fictional sample. Posted date, description and amount in A5:C{last} (yellow)."
+    pu["C2"].font = Font(italic=True)
+    pu["A3"] = "Day 29, 30 or 31 closes on the last day in shorter months (02/28/2027)."
+    pu["A3"].font = Font(italic=True)
+    cd_dv = DataValidation(type="whole", operator="between", formula1="1", formula2="31", allow_blank=False,
+                           errorStyle="warning", error="Closing day: a whole number from 1 to 31.")
+    pu.add_data_validation(cd_dv)
+    cd_dv.add("B1")
+    _head_row(pu, 4, ["Posted date", "Description", "Amount", "Statement closing date", "Check"],
+              [20, 24, 12, 14, 30], height=32)
+    for r in range(5, last + 1):
+        for col in "ABC":
+            pu[f"{col}{r}"].fill = INPUT_FILL
+        pu[f"A{r}"].number_format = US_DATE
+        pu[f"C{r}"].number_format = USD
+        this_m = _csc_close(f"A{r}", "$B$1")
+        nxt = f"DATE(YEAR(EOMONTH(A{r},1)),MONTH(EOMONTH(A{r},1)),MIN($B$1,DAY(EOMONTH(A{r},1))))"
+        pu[f"D{r}"] = (f'=IF(OR($B$2<>"OK",NOT(ISNUMBER(A{r}))),"",'
+                       f'IF(INT(A{r})<={this_m},{this_m},{nxt}))')
+        pu[f"D{r}"].number_format = US_DATE
+        pu[f"E{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}=""),"",IF(NOT(ISNUMBER(A{r})),"Check date",'
+                       f'IF(NOT(ISNUMBER(C{r})),"Check amount",IF($B$2<>"OK","Check closing day (B1)",""))))')
+        _fill_cells(pu, "DE", [r], FORMULA_FILL, align_right=False)
+        pu[f"D{r}"].alignment = Alignment(horizontal="center")
+    for i, (d, desc, amt) in enumerate(CSC_SAMPLE):
+        r = 5 + i
+        pu[f"A{r}"], pu[f"B{r}"], pu[f"C{r}"] = d, desc, amt
+        if isinstance(d, datetime):
+            pu[f"A{r}"].number_format = US_DATETIME
+    d_dv = DataValidation(type="date", operator="greaterThan", formula1="1", allow_blank=True,
+                          errorStyle="warning", error="Type a real date, such as 12/03/2026.")
+    pu.add_data_validation(d_dv)
+    d_dv.add(f"A5:A{last}")
+    pu.conditional_formatting.add(f"E5:E{last}", FormulaRule(formula=['$E5<>""'], fill=ALERT_FILL))
+    pu.conditional_formatting.add("B2", FormulaRule(formula=['$B$2<>"OK"'], fill=ALERT_FILL))
+    pu.freeze_panes = "A5"
+
+    # Statements: 12 closing dates from the first month
+    _settings_rows(st, [
+        (1, "First month", CSC_FIRST_MONTH, US_DATE, "Any date in the month of the first statement (yellow)."),
+    ])
+    st["A2"], st["B2"] = "Closing day", "=Purchases!B1"
+    st["A2"].font = Font(bold=True)
+    st["B2"].fill = FORMULA_FILL
+    st["B2"].alignment = Alignment(horizontal="right")
+    st["C2"] = "From the Purchases tab. Cycle start = the previous closing date + 1 day."
+    st["C2"].font = Font(italic=True)
+    sd_dv = DataValidation(type="date", operator="greaterThan", formula1="1", allow_blank=False,
+                           errorStyle="warning", error="Type a date in the first statement's month, such as 11/01/2026.")
+    st.add_data_validation(sd_dv)
+    sd_dv.add("B1")
+    _head_row(st, 4, ["Statement", "Cycle start", "Closing date", "Purchases", "Statement total",
+                      "Calendar month of closing date (for comparison)"], [13, 12, 12, 10, 14, 20], height=46)
+    s_last = 4 + CSC_STATEMENTS
+    for r in range(5, s_last + 1):
+        k = r - 5
+        st[f"A{r}"] = k + 1
+        st[f"A{r}"].alignment = Alignment(horizontal="center")
+        ok = 'Purchases!$B$2<>"OK"'
+        st[f"B{r}"] = (f'=IF({ok},"",DATE(YEAR(EOMONTH($B$1,{k - 2})+1),MONTH(EOMONTH($B$1,{k - 2})+1),'
+                       f'MIN(Purchases!$B$1,DAY(EOMONTH($B$1,{k - 1}))))+1)')
+        st[f"C{r}"] = (f'=IF({ok},"",DATE(YEAR(EOMONTH($B$1,{k - 1})+1),MONTH(EOMONTH($B$1,{k - 1})+1),'
+                       f'MIN(Purchases!$B$1,DAY(EOMONTH($B$1,{k})))))')
+        st[f"D{r}"] = f'=IF(C{r}="","",COUNTIFS({PD},C{r}))'
+        st[f"E{r}"] = f'=IF(C{r}="","",SUMIFS(Purchases!$C$5:$C${last},{PD},C{r}))'
+        st[f"F{r}"] = (f'=IF(C{r}="","",SUMIFS(Purchases!$C$5:$C${last},{PA},">="&DATE(YEAR(C{r}),MONTH(C{r}),1),'
+                       f'{PA},"<"&EOMONTH(C{r},0)+1))')
+        st[f"B{r}"].number_format = st[f"C{r}"].number_format = US_DATE
+        st[f"E{r}"].number_format = st[f"F{r}"].number_format = USD
+        _fill_cells(st, "BCDEF", [r], FORMULA_FILL, align_right=False)
+        for col in "BCD":
+            st[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    st.column_dimensions["G"].width = 3
+    st.column_dimensions["H"].width = 44
+    st.column_dimensions["I"].width = 14
+    st["H4"], st["I4"] = "Summary", "Value"
+    for c in ("H4", "I4"):
+        st[c].fill, st[c].font = HEADER_FILL, HEADER_FONT
+        st[c].alignment = Alignment(vertical="center", wrap_text=True)
+    _summary_block(st, "H", "I", [
+        (5, "Total on these 12 statements", f"=SUM(E5:E{s_last})", USD),
+        (6, "All purchases with a closing date", f'=SUMIFS(Purchases!$C$5:$C${last},{PD},">0")', USD),
+        (7, "Purchases outside these 12 statements", f'=COUNTIF({PD},">0")-SUM(D5:D{s_last})', "0"),
+        (8, "Purchase rows showing Check", f'=SUMPRODUCT(({PE}<>"")*1)', "0"),
+        (9, "Check: every dated purchase is on a statement",
+         '=IF(AND(ROUND(I5-I6,2)=0,I7=0),"OK","Check: change B1 or add rows")', "@"),
+    ])
+    st.conditional_formatting.add("I7:I8", FormulaRule(formula=["I7>0"], fill=ALERT_FILL))
+    st.conditional_formatting.add("I9", FormulaRule(formula=['$I$9<>"OK"'], fill=ALERT_FILL))
+    st.conditional_formatting.add("I9", FormulaRule(formula=['$I$9="OK"'], fill=DONE_FILL))
+    st.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Total Card Purchases by Statement Closing Date",
+        "",
+        "1. Purchases B1 (yellow): the day of the month your statement closes, 1 to 31. Your card statement shows it; the issuer's statement is what counts, this sheet only groups your own list.",
+        f"2. Purchases rows 5 to {last} (yellow): the posted date from your export, a description and the amount. A date with a time is fine. Use the same date column every month (posted or transaction date, whichever your export has).",
+        "3. Statement closing date, D5: =IF(OR($B$2<>\"OK\",NOT(ISNUMBER(A5))),\"\",IF(INT(A5)<=DATE(YEAR(A5),MONTH(A5),MIN($B$1,DAY(EOMONTH(A5,0)))),DATE(YEAR(A5),MONTH(A5),MIN($B$1,DAY(EOMONTH(A5,0)))),DATE(YEAR(EOMONTH(A5,1)),MONTH(EOMONTH(A5,1)),MIN($B$1,DAY(EOMONTH(A5,1))))))",
+        "   In words: the closing date in the purchase's own month, or, if the purchase is after it, the closing date in the next month. A purchase on the closing day is on that statement.",
+        "4. MIN($B$1,DAY(EOMONTH(...))) keeps a closing day of 29, 30 or 31 inside short months. With closing day 30, the plain DATE(YEAR(A5),MONTH(A5)+1,30) gives 03/02/2027 for a 01/31/2027 purchase, because February 2027 has no 30th; this sheet gives 02/28/2027 (and 02/29/2028 in a leap year).",
+        "5. INT(A5) drops the time. Without it, a purchase at 12/25/2026 8:15 PM is later than 12/25/2026 (midnight) and lands on the next statement.",
+        "6. Statements tab: B1 (First month, yellow) is any date in the month of the first statement. Each row: cycle start (the previous closing date + 1), closing date, number of purchases and Statement total = SUMIFS(amounts, closing dates, this closing date).",
+        "7. Column F adds the calendar month of the closing date instead, for comparison. In the sample, calendar December is $336.44 but the 12/25/2026 statement is $237.44: it includes 11/26 and leaves out 12/26 and 12/30.",
+        "8. Summary I5:I9: I9 shows OK when every dated purchase is on one of the 12 statements. Purchases E shows Check date or Check amount for rows that are not counted.",
+        "9. A refund can be a negative amount. This sheet says nothing about due dates, interest or payments.",
+        "",
+        "Sample data is fictional (10 purchases from 11/24/2026 to 01/26/2027, closing day 25). Delete the yellow rows on Purchases to start your own list.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    pu.print_title_rows = "4:4"
+    st.page_setup.orientation = "landscape"
+    st.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-card-statement-cycle.xlsx")
+
+
+UCD_LAST = 204
+UCD_SERVICES = ["Electric", "Gas", "Water", "Internet", "Trash"]
+UCD_SAMPLE = [
+    # (service, start read, end read, amount, usage) - fictional home office; dates as printed on each bill
+    ("Electric", date(2025, 8, 13), date(2025, 9, 16), 176.80, 1040),
+    ("Electric", date(2025, 9, 16), date(2025, 10, 14), 112.00, 659),
+    ("Electric", date(2025, 10, 14), date(2025, 11, 12), 116.00, 682),
+    ("Electric", date(2025, 11, 12), date(2025, 12, 12), 148.30, 872),
+    ("Electric", date(2025, 12, 12), date(2026, 1, 14), 162.40, 955),
+    ("Electric", date(2026, 1, 14), date(2026, 2, 12), 151.10, 889),
+    ("Electric", date(2026, 2, 12), date(2026, 3, 13), 129.80, 764),
+    ("Electric", date(2026, 3, 13), date(2026, 4, 14), 104.50, 615),
+    ("Electric", date(2026, 4, 14), date(2026, 5, 13), 98.20, 578),
+    ("Electric", date(2026, 5, 13), date(2026, 6, 12), 121.70, 716),
+    ("Electric", date(2026, 6, 12), date(2026, 7, 15), 168.90, 994),
+    ("Electric", date(2026, 7, 15), date(2026, 8, 14), 184.30, 1084),
+    ("Electric", date(2026, 8, 14), date(2026, 9, 15), 171.20, 1007),
+    ("Electric", date(2026, 9, 15), date(2026, 10, 13), 118.60, 698),
+    ("Electric", date(2026, 10, 13), date(2026, 11, 16), 132.60, 780),
+    ("Gas", date(2026, 9, 15), date(2026, 10, 13), 38.40, 25),
+    ("Gas", date(2026, 10, 13), date(2026, 11, 16), 71.90, 52),
+]
+
+
+def utility_cost_per_day():
+    wb = Workbook()
+    bl = wb.active
+    bl.title = "Bills"
+    cp = wb.create_sheet("Compare")
+    last = UCD_LAST
+    A, B, C, D, E, F = (f"Bills!${c}$5:${c}${last}" for c in "ABCDEF")
+    a, b, c, d, f = (f"${x}$5:${x}${last}" for x in "ABCDF")
+
+    bl["A1"] = f"One row per bill (yellow A:E and I, rows 5 to {last}). Use the meter read dates printed on the bill."
+    bl["A2"] = "Fictional sample. Days = end read - start read: the shared read day belongs to one bill only."
+    bl["A3"] = "Cost per day takes out the length of the billing period. The Compare tab adds several bills."
+    for x in ("A1", "A2", "A3"):
+        bl[x].font = Font(italic=True)
+    _head_row(bl, 4, ["Service", "Start read date", "End read date", "Amount", "Usage (optional)", "Days",
+                      "Cost per day", "Usage per day", "Days on bill (optional)", "Check",
+                      "Dollars vs previous bill", "Per day vs previous bill"],
+              [11, 12, 12, 11, 10, 7, 10, 9, 12, 26, 11, 11], height=58)
+    for r in range(5, last + 1):
+        for col in "ABCDEI":
+            bl[f"{col}{r}"].fill = INPUT_FILL
+        bl[f"B{r}"].number_format = bl[f"C{r}"].number_format = US_DATE
+        bl[f"D{r}"].number_format = USD
+        bl[f"F{r}"] = f'=IF(OR(NOT(ISNUMBER(B{r})),NOT(ISNUMBER(C{r}))),"",C{r}-B{r})'
+        bl[f"G{r}"] = f'=IF(OR(NOT(ISNUMBER(F{r})),NOT(ISNUMBER(D{r}))),"",IF(F{r}<=0,"",D{r}/F{r}))'
+        bl[f"H{r}"] = f'=IF(OR(NOT(ISNUMBER(F{r})),NOT(ISNUMBER(E{r}))),"",IF(F{r}<=0,"",E{r}/F{r}))'
+        bl[f"J{r}"] = (f'=IF(A{r}="","",IF(OR(NOT(ISNUMBER(B{r})),NOT(ISNUMBER(C{r}))),"Check dates",'
+                       f'IF(C{r}<=B{r},"End must be after start",IF(NOT(ISNUMBER(D{r})),"Check amount",'
+                       f'IF(COUNTIFS({a},A{r},{b},"<"&C{r},{c},">"&B{r})>1,"Overlaps another "&A{r}&" bill",'
+                       f'IF(AND(COUNTIFS({a},A{r},{c},"<"&B{r})>0,COUNTIFS({a},A{r},{c},B{r})=0),'
+                       f'"Gap before this bill",IF(AND(ISNUMBER(I{r}),I{r}<>F{r}),"Bill says "&I{r}&" days",'
+                       f'"")))))))')
+        prev = f'COUNTIFS({a},A{r},{c},B{r})'
+        bl[f"K{r}"] = (f'=IF(OR(NOT(ISNUMBER(G{r})),{prev}<>1),"",'
+                       f'D{r}/SUMIFS({d},{a},A{r},{c},B{r})-1)')
+        bl[f"L{r}"] = (f'=IF(OR(NOT(ISNUMBER(G{r})),{prev}<>1),"",'
+                       f'G{r}/(SUMIFS({d},{a},A{r},{c},B{r})/SUMIFS({f},{a},A{r},{c},B{r}))-1)')
+        bl[f"G{r}"].number_format = USD
+        bl[f"H{r}"].number_format = "0.0"
+        bl[f"K{r}"].number_format = bl[f"L{r}"].number_format = "+0.0%;-0.0%;0.0%"
+        _fill_cells(bl, "FGHJKL", [r], FORMULA_FILL, align_right=False)
+        for col in "FGHIKL":
+            bl[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    for i, (s, st_, en, amt, use) in enumerate(UCD_SAMPLE):
+        r = 5 + i
+        bl[f"A{r}"], bl[f"B{r}"], bl[f"C{r}"], bl[f"D{r}"], bl[f"E{r}"] = s, st_, en, amt, use
+    s_dv = DataValidation(type="list", formula1='"' + ",".join(UCD_SERVICES) + '"', allow_blank=True,
+                          errorStyle="warning", error="Pick a service, or type your own name the same way every time.")
+    dt_dv = DataValidation(type="date", operator="greaterThan", formula1="1", allow_blank=True,
+                           errorStyle="warning", error="Type the read date printed on the bill, such as 10/13/2026.")
+    am_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="-100000", allow_blank=True,
+                           errorStyle="warning", error="Amount: a number, such as 132.60.")
+    for dv in (s_dv, dt_dv, am_dv):
+        bl.add_data_validation(dv)
+    s_dv.add(f"A5:A{last}")
+    dt_dv.add(f"B5:C{last}")
+    am_dv.add(f"D5:D{last}")
+    bl.conditional_formatting.add(f"J5:J{last}", FormulaRule(formula=['$J5<>""'], fill=ALERT_FILL))
+    bl.freeze_panes = "B5"
+
+    # Compare: one service, two date ranges
+    _settings_rows(cp, [
+        (1, "Service", "Electric", "@", "Type the service exactly as on the Bills tab (yellow)."),
+    ])
+    cp["A2"] = "A bill counts in a period when its start read and end read are both inside From and To."
+    cp["A2"].font = Font(italic=True)
+    _head_row(cp, 4, ["Period", "From", "To", "Bills", "Days", "Amount", "Cost per day", "Usage per day"],
+              [22, 12, 12, 7, 7, 12, 11, 10], height=32)
+    periods = [(5, "This period", date(2026, 8, 1), date(2026, 11, 30)),
+               (6, "Same period last year", date(2025, 8, 1), date(2025, 11, 30))]
+    for r, lab, fr, to in periods:
+        cp[f"A{r}"], cp[f"B{r}"], cp[f"C{r}"] = lab, fr, to
+        cp[f"A{r}"].font = Font(bold=True)
+        cp[f"B{r}"].fill = cp[f"C{r}"].fill = INPUT_FILL
+        cp[f"B{r}"].number_format = cp[f"C{r}"].number_format = US_DATE
+        cond = f'{A},$B$1,{B},">="&B{r},{C},"<="&C{r}'
+        cp[f"D{r}"] = f"=COUNTIFS({cond})"
+        cp[f"E{r}"] = f"=SUMIFS({F},{cond})"
+        cp[f"F{r}"] = f"=SUMIFS({D},{cond})"
+        cp[f"G{r}"] = f'=IF(E{r}>0,F{r}/E{r},"")'
+        cp[f"H{r}"] = f'=IF(E{r}>0,IF(SUMIFS({E},{cond})>0,SUMIFS({E},{cond})/E{r},""),"")'
+        cp[f"F{r}"].number_format = USD
+        cp[f"G{r}"].number_format = '"$"#,##0.0000'
+        cp[f"H{r}"].number_format = "0.0"
+        _fill_cells(cp, "DEFGH", [r], FORMULA_FILL, align_right=False)
+        for col in "DEFGH":
+            cp[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    cp["A7"] = "Change"
+    cp["A7"].font = Font(bold=True)
+    cp["E7"] = '=IF(AND(E5>0,E6>0),E5-E6,"")'
+    cp["F7"] = '=IF(AND(ISNUMBER(F5),ISNUMBER(F6),F6<>0,D5>0,D6>0),F5/F6-1,"")'
+    cp["G7"] = '=IF(AND(ISNUMBER(G5),ISNUMBER(G6)),G5/G6-1,"")'
+    cp["H7"] = '=IF(AND(ISNUMBER(H5),ISNUMBER(H6)),H5/H6-1,"")'
+    cp["E7"].number_format = "+0;-0;0"
+    for col in "FGH":
+        cp[f"{col}7"].number_format = "+0.0%;-0.0%;0.0%"
+    _fill_cells(cp, "EFGH", [7], FORMULA_FILL, align_right=False)
+    for col in "EFGH":
+        cp[f"{col}7"].alignment = Alignment(horizontal="center")
+    cp["A9"] = ("Read F7 (dollars) next to G7 (per day). Dollars go up when a period has more days; "
+                "per day does not.")
+    cp["A10"] = "E7 is the difference in days covered. To compare two single bills, set From and To to their read dates."
+    for x in ("A9", "A10"):
+        cp[x].font = Font(italic=True)
+    p_dv = DataValidation(type="date", operator="greaterThan", formula1="1", allow_blank=True,
+                          errorStyle="warning", error="Type a date, such as 08/01/2026.")
+    cp.add_data_validation(p_dv)
+    p_dv.add("B5:C6")
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Compare Utility Bills by Cost per Day",
+        "",
+        f"1. Bills tab, rows 5 to {last} (yellow): service, start read date, end read date and amount, as printed on each bill. Usage (kWh, therms, gallons) and Days on bill are optional. Several services can share the list.",
+        "2. Days, F5: =C5-B5. Back-to-back bills share a read date (one ends 10/13/2026, the next starts 10/13/2026). End - start counts that day once. End - start + 1 counts it on both bills: three bills from 08/14/2026 to 11/16/2026 would add up to 97 days instead of 94.",
+        "3. Cost per day, G5: =D5/F5 (blank when the dates are missing or the end is not after the start). Usage per day (H) is the same for usage.",
+        "4. Dollars vs previous bill (K) and Per day vs previous bill (L): the previous bill is the one for the same service that ends on this bill's start date. In the sample the 11/16/2026 electric bill is +11.8% in dollars but -7.9% per day ($3.90 a day vs $4.24), because it covers 34 days instead of 28.",
+        "5. Check (J): Check dates, End must be after start, Check amount, Overlaps another bill (same service), Gap before this bill (no bill of that service ends on this start date), or Bill says N days when the typed Days on bill differs from F.",
+        "6. Compare tab: B1 is the service; rows 5 and 6 are two date ranges. Amount = SUMIFS(amounts, service, B1, start, \">=\"&From, end, \"<=\"&To); Days the same with Days; Cost per day = Amount / Days. Adding amounts and days first gives each day the same weight; it is not an average of the bills' per-day rates.",
+        "7. In the sample, fall 2026 (08/01 to 11/30) is +4.3% in dollars against fall 2025 ($422.40 vs $404.80) but only +1.0% per day, because this year's three bills cover 94 days and last year's 91. A range with no bills shows blank, not an error.",
+        "8. This sheet only divides by days. It says nothing about rates, providers, weather or how to use less.",
+        "",
+        "Sample data is fictional (15 electric bills from 08/13/2025 to 11/16/2026 and 2 gas bills). Delete the yellow rows on Bills to start your own list.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    bl.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-utility-cost-per-day.xlsx")
+
+
+RTS_LAST = 304
+RTS_PROP_LAST = 14
+RTS_DAYS = 31
+RTS_PROPERTIES = ["Downtown Loft", "Lake Cabin", "Garden Suite"]
+RTS_SAMPLE = [
+    # (property, booking ID, check-in, check-out) - fictional; sorted by check-in like a channel export
+    ("Downtown Loft", "BK-2041", date(2026, 12, 1), date(2026, 12, 4)),
+    ("Lake Cabin", "BK-2042", date(2026, 12, 2), date(2026, 12, 6)),
+    ("Garden Suite", "BK-2043", date(2026, 12, 3), date(2026, 12, 5)),
+    ("Downtown Loft", "BK-2044", date(2026, 12, 4), date(2026, 12, 7)),
+    ("Garden Suite", "BK-2045", date(2026, 12, 8), date(2026, 12, 12)),
+    ("Downtown Loft", "BK-2046", date(2026, 12, 10), date(2026, 12, 14)),
+    ("Lake Cabin", "BK-2047", date(2026, 12, 11), date(2026, 12, 14)),
+    ("Lake Cabin", "BK-2048", date(2026, 12, 14), date(2026, 12, 20)),
+    ("Garden Suite", "BK-2049", date(2026, 12, 18), date(2026, 12, 23)),
+    ("Downtown Loft", "BK-2050", date(2026, 12, 18), date(2026, 12, 27)),
+    ("Lake Cabin", "BK-2051", date(2026, 12, 23), date(2026, 12, 28)),
+    ("Garden Suite", "BK-2052", date(2026, 12, 26), date(2027, 1, 2)),
+]
+
+
+def rental_turnover_schedule():
+    wb = Workbook()
+    bk = wb.active
+    bk.title = "Bookings"
+    cd = wb.create_sheet("Cleaning days")
+    last, pl = RTS_LAST, RTS_PROP_LAST
+    a, c, d, g = (f"${x}$5:${x}${last}" for x in "ACDG")
+    BA, BC, BD, BG = (f"Bookings!${x}$5:${x}${last}" for x in "ACDG")
+
+    bk["A1"] = f"One row per booking (yellow A:D, rows 5 to {last}), any order. Properties in J5:J{pl} (yellow)."
+    bk["A2"] = "Fictional sample. Next check-in looks only at the same property, on or after this check-out day."
+    bk["A3"] = "Nights between = next check-in - check-out. 0 = Same-day turnover (clean between check-out and check-in)."
+    for x in ("A1", "A2", "A3"):
+        bk[x].font = Font(italic=True)
+    _head_row(bk, 4, ["Property", "Guest or booking ID", "Check-in", "Check-out", "Next check-in (same property)",
+                      "Nights between", "Turnover", "Check"], [15, 12, 12, 12, 14, 14, 10, 28], height=46)
+    for r in range(5, last + 1):
+        for col in "ABCD":
+            bk[f"{col}{r}"].fill = INPUT_FILL
+        bk[f"C{r}"].number_format = bk[f"D{r}"].number_format = US_DATE
+        crit = f'{a},A{r},{c},">="&INT(D{r})'
+        ok = f'OR(A{r}="",NOT(ISNUMBER(C{r})),NOT(ISNUMBER(D{r})))'
+        bk[f"E{r}"] = (f'=IF({ok},"",IF(INT(D{r})<=INT(C{r}),"",IF(COUNTIFS({crit})=0,"",'
+                       f'_xlfn.MINIFS({c},{crit}))))')
+        bk[f"E{r}"].number_format = US_DATE
+        bk[f"F{r}"] = (f'=IF({ok},"",IF(INT(D{r})<=INT(C{r}),"",IF(E{r}="","No next booking",'
+                       f'INT(E{r})-INT(D{r}))))')
+        bk[f"G{r}"] = f'=IF(NOT(ISNUMBER(F{r})),"",IF(F{r}=0,"Same-day",IF(F{r}=1,"1 night","")))'
+        bk[f"H{r}"] = (f'=IF(A{r}="","",IF(OR(NOT(ISNUMBER(C{r})),NOT(ISNUMBER(D{r}))),"Check dates",'
+                       f'IF(INT(D{r})<=INT(C{r}),"Check-out must be after check-in",'
+                       f'IF(COUNTIF($J$5:$J${pl},A{r})=0,"Property not on the list (J)",'
+                       f'IF(COUNTIFS({a},A{r},{c},"<"&INT(D{r}),{d},">="&INT(C{r})+1)>1,"Overlaps another stay",'
+                       f'"")))))')
+        _fill_cells(bk, "EFGH", [r], FORMULA_FILL, align_right=False)
+        for col in "CDEFG":
+            bk[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    for i, row in enumerate(RTS_SAMPLE):
+        for col, v in zip("ABCD", row):
+            bk[f"{col}{5 + i}"] = v
+    bk.column_dimensions["I"].width = 3
+    bk.column_dimensions["J"].width = 30
+    bk.column_dimensions["K"].width = 10
+    bk.column_dimensions["L"].width = 11
+    for x, t in (("J4", "Properties (yellow)"), ("K4", "Bookings"), ("L4", "Same-day turnovers")):
+        bk[x] = t
+        bk[x].fill, bk[x].font = HEADER_FILL, HEADER_FONT
+        bk[x].alignment = Alignment(vertical="center", wrap_text=True)
+    for r in range(5, pl + 1):
+        bk[f"J{r}"].fill = INPUT_FILL
+        bk[f"K{r}"] = f'=IF(J{r}="","",COUNTIF({a},J{r}))'
+        bk[f"L{r}"] = f'=IF(J{r}="","",COUNTIFS({a},J{r},{g},"Same-day"))'
+        _fill_cells(bk, "KL", [r], FORMULA_FILL, align_right=False)
+        bk[f"K{r}"].alignment = bk[f"L{r}"].alignment = Alignment(horizontal="center")
+    for i, p in enumerate(RTS_PROPERTIES):
+        bk[f"J{5 + i}"] = p
+    bk["J16"], bk["K16"] = "Summary", "Value"
+    for x in ("J16", "K16"):
+        bk[x].fill, bk[x].font = HEADER_FILL, HEADER_FONT
+    _summary_block(bk, "J", "K", [
+        (17, "Same-day turnovers", f'=COUNTIF({g},"Same-day")', "0"),
+        (18, "Bookings with no next booking", f'=COUNTIF($F$5:$F${last},"No next booking")', "0"),
+        (19, "Rows showing Check", f'=SUMPRODUCT(($H$5:$H${last}<>"")*1)', "0"),
+    ])
+    bk.conditional_formatting.add("K19", FormulaRule(formula=["$K$19>0"], fill=ALERT_FILL))
+    p_dv = DataValidation(type="list", formula1=f"=$J$5:$J${pl}", allow_blank=True, errorStyle="warning",
+                          error="Pick a property from the list in column J, or add it there first.")
+    dt_dv = DataValidation(type="date", operator="greaterThan", formula1="1", allow_blank=True,
+                           errorStyle="warning", error="Type a date, such as 12/14/2026.")
+    bk.add_data_validation(p_dv)
+    bk.add_data_validation(dt_dv)
+    p_dv.add(f"A5:A{last}")
+    dt_dv.add(f"C5:D{last}")
+    bk.conditional_formatting.add(f"G5:G{last}", FormulaRule(formula=['$G5="Same-day"'], fill=CHECK_ORANGE))
+    bk.conditional_formatting.add(f"H5:H{last}", FormulaRule(formula=['$H5<>""'], fill=ALERT_FILL))
+    bk.freeze_panes = "B5"
+
+    # Cleaning days: one row per day
+    _settings_rows(cd, [
+        (1, "First day", date(2026, 12, 1), US_DATE, f"Type the first day to plan (yellow). The list shows {RTS_DAYS} days."),
+    ])
+    _head_row(cd, 4, ["Date", "Day", "Check-outs (cleanings)", "Same-day turnovers", "Check-ins"],
+              [12, 11, 13, 13, 10], height=32)
+    for r in range(5, 5 + RTS_DAYS):
+        cd[f"A{r}"] = f"=$B$1+ROWS($A$5:A{r})-1"
+        cd[f"A{r}"].number_format = US_DATE
+        cd[f"B{r}"] = f'=CHOOSE(WEEKDAY(A{r},2),"Mon","Tue","Wed","Thu","Fri","Sat","Sun")'
+        cd[f"C{r}"] = f'=COUNTIFS({BD},">="&A{r},{BD},"<"&A{r}+1)'
+        cd[f"D{r}"] = f'=COUNTIFS({BG},"Same-day",{BD},">="&A{r},{BD},"<"&A{r}+1)'
+        cd[f"E{r}"] = f'=COUNTIFS({BC},">="&A{r},{BC},"<"&A{r}+1)'
+        _fill_cells(cd, "ABCDE", [r], FORMULA_FILL, align_right=False)
+        for col in "ABCDE":
+            cd[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    last_day = 4 + RTS_DAYS
+    cd.conditional_formatting.add(f"C5:C{last_day}", FormulaRule(formula=["$C5>=2"], fill=CHECK_ORANGE))
+    cd.conditional_formatting.add(f"D5:D{last_day}", FormulaRule(formula=["$D5>0"], fill=ALERT_FILL))
+    cd["A2"] = "Shaded: 2 or more check-outs that day. Red: a same-day turnover (a cleaning with a guest arriving)."
+    cd["A2"].font = Font(italic=True)
+    fd_dv = DataValidation(type="date", operator="greaterThan", formula1="1", allow_blank=False,
+                           errorStyle="warning", error="Type a date, such as 12/01/2026.")
+    cd.add_data_validation(fd_dv)
+    fd_dv.add("B1")
+    cd.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Turnover Days Between Guests for Each Rental Property",
+        "",
+        f"1. Bookings tab, rows 5 to {last} (yellow): property (dropdown from J5:J{pl}), guest or booking ID, check-in and check-out dates. The list can be in any order and mix properties.",
+        f"2. Next check-in, E5: =IF(OR(A5=\"\",NOT(ISNUMBER(C5)),NOT(ISNUMBER(D5))),\"\",IF(INT(D5)<=INT(C5),\"\",IF(COUNTIFS($A$5:$A${last},A5,$C$5:$C${last},\">=\"&INT(D5))=0,\"\",MINIFS($C$5:$C${last},$A$5:$A${last},A5,$C$5:$C${last},\">=\"&INT(D5)))))",
+        "   MINIFS finds the earliest check-in at the same property on or after this check-out day. The file stores it as _xlfn.MINIFS, the way .xlsx files save newer functions; LibreOffice Calc shows it as MINIFS. Per Microsoft's help page, MINIFS needs Excel 2019 or Microsoft 365.",
+        "3. The COUNTIFS part: when a property has no later check-in, MINIFS returns 0, which shows as a date in 1899 or 1900. The guard shows a blank instead, and Nights between says No next booking.",
+        "4. INT(D5) drops a time. A check-out typed as 01/03/2027 11:00 AM is later than a check-in typed as 01/03/2027, so without INT the same-day booking is missed.",
+        "5. Nights between, F5: =INT(E5)-INT(D5). Turnover (G) says Same-day for 0 and 1 night for 1.",
+        "6. Do not subtract the next row's check-in. In a list sorted by date the next row is often another property: in the sample that gives a negative gap on 9 of 11 rows, and Downtown Loft on 12/07 shows 1 night instead of 3.",
+        "7. Check (H): Check dates, Check-out must be after check-in, Property not on the list (J) (for example a name with an extra space), or Overlaps another stay at the same property.",
+        f"8. Cleaning days tab: B1 is the first day; each row counts check-outs (cleanings), same-day turnovers and check-ins on that date for the next {RTS_DAYS} days.",
+        "9. This sheet only schedules. It says nothing about local rental rules, permits or taxes.",
+        "",
+        "Sample data is fictional (3 properties, 12 December bookings). Delete the yellow rows on Bookings to start your own list.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    cd.page_setup.orientation = "portrait"
+    bk.print_title_rows = "4:4"
+    cd.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-rental-turnover-schedule.xlsx")
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     inventory()
@@ -29238,4 +29993,9 @@ if __name__ == "__main__":
     daily_prep_list_par()
     weighted_grade_missing_scores()
     house_number_street_split()
+    holiday_gift_budget()
+    bills_to_monthly_amount()
+    card_statement_cycle()
+    utility_cost_per_day()
+    rental_turnover_schedule()
     print("\n".join(sorted(p.name for p in OUT.iterdir())))

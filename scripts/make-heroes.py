@@ -1447,7 +1447,52 @@ def heroes_2026_12_05_05():
          render(compact_copy(src, "Clients", 16, "hns", labels=labels), "Clients", hide_cols="JKL", name="hns"))
 
 
+T_1206 = "templates/"
+D_1206 = "images/2026-12-06-team-0%d-%s/"
+
+
+def heroes_2026_12_06_01():
+    src = T_1206 + "tidy-tabs-holiday-gift-budget.xlsx"
+    labels = {"A1": "One row per person (fictional sample)", "A2": "Planned adds up the Gifts tab", "A3": "Overall Left can hide who is over"}
+    save(D_1206 % (1, "holiday-gift-budget-per-person-over-budget-and-names-not-on-list-sumifs-countif-excel-google-sheets") + "holiday-gift-budget-per-person-template.png",
+         render(compact_copy(src, "People", 13, "hgb", labels=labels), "People", name="hgb"))
+
+
+def heroes_2026_12_06_02():
+    src = T_1206 + "tidy-tabs-bills-to-monthly-amount.xlsx"
+    labels = {"A1": "One row per bill (fictional sample)", "A2": "Monthly = Amount x Times per year / 12", "A3": "Not weekly x 4 (that drops 4 weeks)"}
+    save(D_1206 % (2, "convert-weekly-every-2-weeks-yearly-bills-to-monthly-amount-times-per-year-index-match-excel-google-sheets") + "bills-to-monthly-amount-template.png",
+         render(compact_copy(src, "Bills", 21, "btm", hide_rows=[19, 20], labels=labels), "Bills", name="btm"))
+
+
+def heroes_2026_12_06_03():
+    src = T_1206 + "tidy-tabs-card-statement-cycle.xlsx"
+    labels = {"C1": "Fictional sample (yellow)", "C2": "From the Purchases tab"}
+    save(D_1206 % (3, "total-card-purchases-by-statement-closing-date-not-calendar-month-eomonth-sumifs-excel-google-sheets") + "card-statement-cycle-totals-template.png",
+         render(compact_copy(src, "Statements", 10, "csc", labels=labels), "Statements", name="csc"))
+
+
+def heroes_2026_12_06_04():
+    src = T_1206 + "tidy-tabs-utility-cost-per-day.xlsx"
+    labels = {"A1": "One row per bill (fictional sample)", "A2": "Days = end read - start read", "A3": "Cost per day = Amount / Days"}
+    save(D_1206 % (4, "compare-utility-bills-by-cost-per-day-different-billing-days-sumifs-excel-google-sheets") + "utility-bills-cost-per-day-template.png",
+         render(compact_copy(src, "Bills", 21, "ucd", labels=labels), "Bills", hide_cols="EHIJ", name="ucd"))
+
+
+def heroes_2026_12_06_05():
+    src = T_1206 + "tidy-tabs-rental-turnover-schedule.xlsx"
+    labels = {"A1": "One row per booking (fictional sample)", "A2": "Next check-in: same property only", "A3": "0 nights = Same-day turnover"}
+    save(D_1206 % (5, "rental-turnover-time-between-guests-next-check-in-same-property-same-day-minifs-countifs-excel-google-sheets") + "rental-turnover-cleaning-schedule-template.png",
+         render(compact_copy(src, "Bookings", 19, "rts", labels=labels), "Bookings", hide_cols="H", name="rts"))
+
+
 def main():
+    if "--only-2026-12-06" in sys.argv:
+        for n in "123456789":
+            fn = globals().get(f"heroes_2026_12_06_0{n}")
+            if fn and (not any(a.startswith("--only-2026-12-06-0") for a in sys.argv) or f"--only-2026-12-06-0{n}" in sys.argv):
+                fn()
+        return
     if "--only-2026-12-05" in sys.argv:
         for n in "123456789":
             fn = globals().get(f"heroes_2026_12_05_0{n}")

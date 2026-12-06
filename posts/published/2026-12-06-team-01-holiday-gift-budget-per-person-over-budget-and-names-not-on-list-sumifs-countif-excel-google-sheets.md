@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-track-holiday-gift-budget-for.html
 title: How to Track a Holiday Gift Budget for Each Person in Excel and Google Sheets
 labels: excel-formulas, small-business, formulas
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template as shipped plus scratch copies with the "Grandma " name fixed, a person with no budget, a budget with no gifts, a cost typed as text, a return as a negative cost, a blank status, a row with no person and 200 random gift rows; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

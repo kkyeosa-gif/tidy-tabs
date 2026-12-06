@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-count-how-many-of-each-letter.html
 title: How to Count How Many of Each Letter You Need for Name Orders in Excel and Google Sheets
 labels: excel-formulas, small-business, inventory
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template with its fictional sample, plus scratch copies with the COUNTIF "*A*" shortcut, the formulas without UPPER, a Qty of 2.5 and a Qty typed as the text "2"; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

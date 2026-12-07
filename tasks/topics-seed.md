@@ -362,3 +362,10 @@
 - How to Total Card Purchases by Statement Closing Date (Not Calendar Month) in Excel and Google Sheets - `2026-12-06-team-03-total-card-purchases-by-statement-closing-date-cycle-ends-on-day-n-month-end-fix-eomonth-min-sumifs-excel-google-sheets`
 - How to Compare Utility Bills by Cost per Day in Excel and Google Sheets - `2026-12-06-team-04-compare-utility-bills-cost-per-day-different-billing-period-lengths-year-over-year-sumifs-excel-google-sheets`
 - How to Find the Turnover Time Between Guests for Each Rental Property in Excel and Google Sheets - `2026-12-06-team-05-rental-turnover-days-between-guests-next-check-in-same-property-same-day-turnovers-minifs-countifs-excel-google-sheets`
+
+## 2026-12-07 리서처 추가 5개 (검색 데이터 없음 - tasks/search-stats.md 없음, 3-gate 기준만 적용, 핵심 수식은 LibreOffice 24.2.7.2 프로브로만 확인 - Excel/Sheets 는 미확인, 상세는 tasks/team-topics-2026-12-07.md)
+- How to Find the Months With Three Paychecks in Excel and Google Sheets - `2026-12-07-team-01-months-with-three-paychecks-every-2-weeks-pay-dates-27-paydays-in-a-year-mod-countifs-excel-google-sheets`
+- How to See Which Months Your Quarterly and Yearly Bills Are Due in Excel and Google Sheets - `2026-12-07-team-02-bill-due-calendar-which-months-quarterly-yearly-every-2-years-bills-are-due-12-month-grid-mod-excel-google-sheets`
+- How to Add the Right Year to Month and Day Dates in Excel and Google Sheets - `2026-12-07-team-03-add-the-right-year-to-month-day-dates-without-a-year-december-january-statement-lines-date-left-mid-find-excel-google-sheets`
+- How to Estimate When Your Heating Oil Tank Needs a Refill in Excel and Google Sheets - `2026-12-07-team-04-heating-oil-propane-refill-estimate-heating-degree-days-per-gallon-k-factor-gallons-left-sumifs-maxifs-excel-google-sheets`
+- How to Apply a Sibling Discount to Class Fees in Excel and Google Sheets - `2026-12-07-team-05-sibling-discount-for-class-fees-highest-fee-child-pays-full-rank-within-family-countifs-index-excel-google-sheets`

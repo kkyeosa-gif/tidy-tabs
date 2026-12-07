@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-total-card-purchases-by.html
 title: How to Total Card Purchases by Statement Closing Date in Excel and Google Sheets
 labels: excel-formulas, small-business, formulas
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies without INT, with closing day 30 and the shorter DATE(YEAR(A5),MONTH(A5)+1,30) formula, with bad closing days, text dates and amounts and a refund, and every day from 01/01/2026 to 12/31/2028 for closing days 1, 15, 25, 28, 29, 30 and 31 against an independent model; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

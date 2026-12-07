@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-find-months-with-three-paychecks.html
 title: How to Find the Months With Three Paychecks in Excel and Google Sheets
 labels: excel-formulas, dates, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies with a known payday after New Year, the ROUNDUP formula, a 26-row list, weekly paydays, the year 2028, a payday with a time, a text payday, a blank payday, 10 days between and a text year, and 90 schedules for 2026 to 2030 compared with Python date stepping; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

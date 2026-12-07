@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-convert-weekly-every-2-weeks-and.html
 title: How to Convert Weekly, Every-2-Weeks and Yearly Bills to a Monthly Amount in Excel and Google Sheets
 labels: excel-formulas, small-business, formulas
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies with the weekly x4 shortcut, labels typed with extra spaces and in capitals, "Biweekly", a text amount " 40", blank cells and a refund; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

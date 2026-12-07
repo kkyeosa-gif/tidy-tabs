@@ -1486,7 +1486,53 @@ def heroes_2026_12_06_05():
          render(compact_copy(src, "Bookings", 19, "rts", labels=labels), "Bookings", hide_cols="H", name="rts"))
 
 
+T_1207 = "templates/"
+D_1207 = "images/2026-12-07-team-0%d-%s/"
+
+
+def heroes_2026_12_07_01():
+    src = T_1207 + "tidy-tabs-three-paycheck-months.xlsx"
+    labels = {"A1": "Paydays per month (fictional sample: every 2 weeks)", "A2": "Extra payday month = 3 paydays"}
+    save(D_1207 % (1, "months-with-three-paychecks-every-2-weeks-pay-dates-27-paydays-in-a-year-mod-countifs-excel-google-sheets") + "three-paycheck-months-template.png",
+         render(compact_copy(src, "Months", 16, "tpm", labels=labels), "Months", hide_cols="I", name="tpm"))
+
+
+def heroes_2026_12_07_02():
+    src = T_1207 + "tidy-tabs-bill-due-calendar.xlsx"
+    labels = {"C1": "Year to show (yellow)", "A2": "One row per bill (fictional sample)"}
+    save(D_1207 % (2, "bill-due-calendar-which-months-quarterly-yearly-every-2-years-bills-are-due-12-month-grid-mod-excel-google-sheets") + "bill-due-calendar-12-month-grid-template.png",
+         render(compact_copy(src, "Bills", 66, "bdc", hide_rows=range(17, 66), labels=labels), "Bills", hide_cols="CR", name="bdc"))
+
+
+def heroes_2026_12_07_03():
+    src = T_1207 + "tidy-tabs-add-year-to-month-day-dates.xlsx"
+    labels = {"C1": "Yellow: last day of the statement", "A2": "Statement lines pasted in A:C (fictional sample)", "A3": "December lines get the year before"}
+    save(D_1207 % (3, "add-the-right-year-to-month-day-dates-without-a-year-december-january-statement-lines-date-left-mid-find-excel-google-sheets") + "add-year-to-month-day-dates-template.png",
+         render(compact_copy(src, "Lines", 14, "aym", labels=labels), "Lines", name="aym"))
+
+
+def heroes_2026_12_07_04():
+    src = T_1207 + "tidy-tabs-heating-degree-days-refill.xlsx"
+    labels = {"A1": "One row per delivery (fictional sample)", "A2": "Degree days per gallon: between two fills to full"}
+    save(D_1207 % (4, "heating-oil-propane-refill-estimate-heating-degree-days-per-gallon-k-factor-gallons-left-sumifs-maxifs-excel-google-sheets") + "heating-oil-refill-estimate-template.png",
+         render(compact_copy(src, "Fills", 8, "hdf", labels=labels), "Fills", hide_cols="HI", name="hdf"),
+         render(src, "Estimate", hide_cols="C", name="hde"))
+
+
+def heroes_2026_12_07_05():
+    src = T_1207 + "tidy-tabs-sibling-discount.xlsx"
+    labels = {"A1": "One row per child (fictional sample)", "A2": "Highest fee in each family = child no. 1, pays full", "A3": "Next children get the Discounts tab rate"}
+    save(D_1207 % (5, "sibling-discount-for-class-fees-highest-fee-child-pays-full-rank-within-family-countifs-index-excel-google-sheets") + "sibling-discount-class-fees-template.png",
+         render(compact_copy(src, "Students", 22, "sdc", labels=labels), "Students", hide_cols="I", name="sdc"))
+
+
 def main():
+    if "--only-2026-12-07" in sys.argv:
+        for n in "123456789":
+            fn = globals().get(f"heroes_2026_12_07_0{n}")
+            if fn and (not any(a.startswith("--only-2026-12-07-0") for a in sys.argv) or f"--only-2026-12-07-0{n}" in sys.argv):
+                fn()
+        return
     if "--only-2026-12-06" in sys.argv:
         for n in "123456789":
             fn = globals().get(f"heroes_2026_12_06_0{n}")

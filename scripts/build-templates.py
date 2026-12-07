@@ -29702,6 +29702,694 @@ def rental_turnover_schedule():
     wb.save(OUT / "tidy-tabs-rental-turnover-schedule.xlsx")
 
 
+TPM_ROWS = 53
+TPM_MONTH_COLS = "CDEFG"
+
+
+def three_paycheck_months():
+    wb = Workbook()
+    pd = wb.active
+    pd.title = "Paydays"
+    mo = wb.create_sheet("Months")
+    first, last = 6, 5 + TPM_ROWS
+    PB = f"Paydays!$B${first}:$B${last}"
+
+    # Paydays: settings, first payday in the year, the list
+    _settings_rows(pd, [
+        (1, "Any payday you know", date(2026, 12, 18), US_DATE, "Yellow. A real payday from a pay stub or calendar, any year."),
+        (2, "Year", 2027, "0", "Yellow. The year to list."),
+        (3, "Days between paydays", 14, "0", "Yellow. 14 = every 2 weeks, 7 = weekly."),
+    ], note_col="G")
+    pd["D1"], pd["D2"], pd["D3"] = "First payday in the year", "Settings OK?", "Day of the week (B1)"
+    for x in ("D1", "D2", "D3"):
+        pd[x].font = Font(bold=True)
+    pd["E2"] = ('=IF(NOT(ISNUMBER($B$1)),"Check: B1 must be a date",'
+                'IF(OR(NOT(ISNUMBER($B$2)),$B$2<1901,$B$2>9998),"Check: a year in B2, such as 2027",'
+                'IF(AND($B$3<>7,$B$3<>14),"Check: B3 is 14 or 7","OK")))')
+    pd["E1"] = '=IF($E$2<>"OK","",DATE($B$2,1,1)+MOD(INT($B$1)-DATE($B$2,1,1),$B$3))'
+    pd["E3"] = ('=IF(NOT(ISNUMBER($B$1)),"",CHOOSE(WEEKDAY($B$1,2),"Monday","Tuesday","Wednesday",'
+                '"Thursday","Friday","Saturday","Sunday"))')
+    pd["E1"].number_format = US_DATE
+    for x in ("E1", "E2", "E3"):
+        pd[x].fill = FORMULA_FILL
+        pd[x].alignment = Alignment(horizontal="right")
+    pd.column_dimensions["D"].width = 24
+    pd.column_dimensions["E"].width = 26
+    b3_dv = DataValidation(type="list", formula1='"14,7"', allow_blank=False, errorStyle="warning",
+                           error="Days between paydays: 14 (every 2 weeks) or 7 (weekly).")
+    b1_dv = DataValidation(type="date", operator="greaterThan", formula1="1", allow_blank=False,
+                           errorStyle="warning", error="Type a payday date, such as 12/18/2026.")
+    yr_dv = DataValidation(type="whole", operator="between", formula1="1901", formula2="9998", allow_blank=False,
+                           errorStyle="warning", error="Type a year, such as 2027.")
+    for dv in (b1_dv, yr_dv, b3_dv):
+        pd.add_data_validation(dv)
+    b1_dv.add("B1")
+    yr_dv.add("B2")
+    b3_dv.add("B3")
+    pd.conditional_formatting.add("E2", FormulaRule(formula=['$E$2<>"OK"'], fill=ALERT_FILL))
+    _head_row(pd, 5, ["No.", "Payday", "Day"], [22, 13, 11], height=22)
+    for r in range(first, last + 1):
+        n = r - first + 1
+        pd[f"A{r}"] = n
+        pd[f"A{r}"].alignment = Alignment(horizontal="center")
+        pd[f"B{r}"] = (f'=IF($E$1="","",IF($E$1+(A{r}-1)*$B$3>DATE($B$2,12,31),"",'
+                       f'$E$1+(A{r}-1)*$B$3))')
+        pd[f"B{r}"].number_format = US_DATE
+        pd[f"C{r}"] = (f'=IF(B{r}="","",CHOOSE(WEEKDAY(B{r},2),"Mon","Tue","Wed","Thu","Fri","Sat","Sun"))')
+        _fill_cells(pd, "BC", [r], FORMULA_FILL, align_right=False)
+        pd[f"B{r}"].alignment = pd[f"C{r}"].alignment = Alignment(horizontal="center")
+    pd.freeze_panes = "A6"
+
+    # Months: count per month and the dates
+    mo["A1"] = "Paydays per month for the year in Paydays B2. Gray cells are formulas."
+    mo["A2"] = "Every 2 weeks: most months have 2 and two or three have 3. Weekly: most have 4 and some have 5."
+    for x in ("A1", "A2"):
+        mo[x].font = Font(italic=True)
+    _head_row(mo, 4, ["Month", "Paydays", "1st", "2nd", "3rd", "4th", "5th", "Extra payday month"],
+              [14, 9, 11, 11, 11, 11, 11, 15], height=32)
+    for r in range(5, 17):
+        m = r - 4
+        mo[f"A{r}"] = f'=IF(Paydays!$E$2<>"OK","",DATE(Paydays!$B$2,{m},1))'
+        mo[f"A{r}"].number_format = "mmmm yyyy"
+        mo[f"B{r}"] = f'=IF(A{r}="","",COUNTIFS({PB},">="&A{r},{PB},"<="&EOMONTH(A{r},0)))'
+        for k, col in enumerate(TPM_MONTH_COLS, start=1):
+            mo[f"{col}{r}"] = (f'=IF(A{r}="","",IF(B{r}<{k},"",'
+                               f'INDEX({PB},COUNTIF({PB},"<"&A{r})+{k})))')
+            mo[f"{col}{r}"].number_format = US_DATE
+        mo[f"H{r}"] = f'=IF(A{r}="","",IF(B{r}>=IF(Paydays!$B$3=7,5,3),B{r}&" paydays",""))'
+        _fill_cells(mo, "ABCDEFGH", [r], FORMULA_FILL, align_right=False)
+        for col in "BCDEFGH":
+            mo[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    mo.conditional_formatting.add("A5:H16", FormulaRule(formula=['$H5<>""'], fill=DONE_FILL))
+    mo.column_dimensions["I"].width = 3
+    mo.column_dimensions["J"].width = 36
+    mo.column_dimensions["K"].width = 14
+    mo["J4"], mo["K4"] = "Summary", "Value"
+    for c in ("J4", "K4"):
+        mo[c].fill, mo[c].font = HEADER_FILL, HEADER_FONT
+        mo[c].alignment = Alignment(vertical="center", wrap_text=True)
+    _summary_block(mo, "J", "K", [
+        (5, "Paydays in the year", f"=COUNT({PB})", "0"),
+        (6, "First payday", "=IF(K5=0,\"\",MIN(" + PB + "))", US_DATE),
+        (7, "Last payday", "=IF(K5=0,\"\",MAX(" + PB + "))", US_DATE),
+        (8, "Months with an extra payday", '=SUMPRODUCT((H5:H16<>"")*1)', "0"),
+        (9, "Paydays counted in the months", "=SUM(B5:B16)", "0"),
+        (10, "Check: every payday is in a month",
+         '=IF(Paydays!$E$2<>"OK","Check the settings on Paydays",IF(K9=K5,"OK","Check"))', "@"),
+    ])
+    mo.conditional_formatting.add("K10", FormulaRule(formula=['$K$10<>"OK"'], fill=ALERT_FILL))
+    mo.conditional_formatting.add("K10", FormulaRule(formula=['$K$10="OK"'], fill=DONE_FILL))
+    mo.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Months With Three Paychecks (Paid Every 2 Weeks or Weekly)",
+        "",
+        "1. Paydays tab, yellow cells: B1 any payday you know (from a pay stub, any year), B2 the year to list, B3 the days between paydays (14 or 7).",
+        "2. First payday in the year, Paydays E1: =IF($E$2<>\"OK\",\"\",DATE($B$2,1,1)+MOD(INT($B$1)-DATE($B$2,1,1),$B$3)). MOD gives the days from January 1 to the next payday, so it works whether B1 is before or after New Year.",
+        "3. The list, Paydays B6 to B58: =IF($E$1=\"\",\"\",IF($E$1+(A6-1)*$B$3>DATE($B$2,12,31),\"\",$E$1+(A6-1)*$B$3)). Each row adds 14 (or 7) days and stops at December 31. 53 rows cover a weekly year with 53 paydays.",
+        f"4. Months tab, B5: =IF(A5=\"\",\"\",COUNTIFS({PB},\">=\"&A5,{PB},\"<=\"&EOMONTH(A5,0))). A5 is the first day of the month; EOMONTH(A5,0) is its last day. C:G list that month's dates.",
+        "5. Column H marks a month with 3 paydays (every 2 weeks) or 5 (weekly). K5 counts the paydays in the year and K10 checks that the month counts add up to it.",
+        "6. In the sample, a 12/18/2026 payday every 2 weeks gives 27 paydays in 2027 (first 01/01/2027, last 12/31/2027), with 3 in January, July and December. A list of 26 rows would stop at 12/17/2027 and miss 12/31/2027.",
+        "7. Do not round the number of pay periods up from B1 (B1+14*ROUNDUP((DATE(B2,1,1)-B1)/14,0)). In LibreOffice Calc that returned 12/25/2026, a 2026 date, for a known payday of 01/08/2027. MOD returns 01/08/2027.",
+        "8. Weekly: type 7 in B3. A Friday payday gives 53 paydays in 2027.",
+        "9. This sheet only lists dates. Your employer sets the pay schedule and decides what happens when a payday falls on a holiday.",
+        "",
+        "Sample data is fictional. Change B1 to a payday of your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    mo.page_setup.orientation = "landscape"
+    pd.print_title_rows = "5:5"
+    mo.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-three-paycheck-months.xlsx")
+
+
+BDC_LAST = 64
+BDC_EVERY = [1, 2, 3, 6, 12, 24]
+BDC_SAMPLE = [
+    # (bill, amount, first due date, every N months) - fictional household
+    ("Rent", 1650, date(2026, 1, 1), 1),
+    ("Phone", 85, date(2025, 6, 12), 1),
+    ("Car insurance", 690, date(2026, 3, 15), 6),
+    ("Water and sewer", 96, date(2026, 2, 10), 3),
+    ("Pest control", 120, date(2026, 1, 5), 3),
+    ("Warehouse club", 65, date(2026, 9, 1), 12),
+    ("Streaming yearly plan", 139, date(2026, 2, 20), 12),
+    ("Dog license", 25, date(2026, 6, 1), 12),
+    ("Domain names", 40, date(2026, 11, 12), 12),
+    ("Car registration", 180, date(2026, 4, 30), 24),
+    ("Gym", 40, date(2027, 3, 1), 1),
+    ("Chimney sweep", 210, date(2025, 10, 20), 24),
+]
+
+
+def bill_due_calendar():
+    from openpyxl.utils import get_column_letter
+    wb = Workbook()
+    bl = wb.active
+    bl.title = "Bills"
+    last = BDC_LAST
+    tot = last + 2
+    zero_blank = '"$"#,##0.00;-"$"#,##0.00;;@'
+
+    _settings_rows(bl, [(1, "Year", 2027, "0", "Yellow. The 12 months of this year are shown in E:P.")], note_col="C")
+    bl["A2"] = (f"One row per bill (yellow A:D, rows 5 to {last}). First due date = any date the bill was or will be "
+                "due; Every = months between due dates. Fictional sample.")
+    bl["A2"].font = Font(italic=True)
+    yr_dv = DataValidation(type="whole", operator="between", formula1="1901", formula2="9998", allow_blank=False,
+                           errorStyle="warning", error="Type a year, such as 2027.")
+    bl.add_data_validation(yr_dv)
+    yr_dv.add("B1")
+    months = [get_column_letter(5 + j) for j in range(12)]
+    _head_row(bl, 4, ["Bill", "Amount", "First due date", "Every (months)"] + [""] * 12 +
+              ["Year total", "Check"], [27, 11, 12, 9] + [10] * 12 + [11, 24], height=32)
+    for j, col in enumerate(months):
+        bl[f"{col}4"] = f'=IF(ISNUMBER($B$1),DATE($B$1,{j + 1},1),"")'
+        bl[f"{col}4"].number_format = "mmm yyyy"
+        bl[f"{col}4"].alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    for r in range(5, last + 1):
+        for col in "ABCD":
+            bl[f"{col}{r}"].fill = INPUT_FILL
+        bl[f"B{r}"].number_format = USD
+        bl[f"C{r}"].number_format = US_DATE
+        bl[f"D{r}"].alignment = Alignment(horizontal="center")
+        for col in months:
+            m = f"((YEAR({col}$4)-YEAR($C{r}))*12+MONTH({col}$4)-MONTH($C{r}))"
+            bl[f"{col}{r}"] = (f'=IF(OR(NOT(ISNUMBER({col}$4)),NOT(ISNUMBER($B{r})),NOT(ISNUMBER($C{r})),'
+                               f'NOT(ISNUMBER($D{r}))),0,IF(OR($D{r}<1,$D{r}<>INT($D{r})),0,'
+                               f'IF(AND({m}>=0,MOD({m},$D{r})=0),$B{r},0)))')
+            bl[f"{col}{r}"].number_format = zero_blank
+        bl[f"Q{r}"] = f"=SUM(E{r}:P{r})"
+        bl[f"Q{r}"].number_format = zero_blank
+        bl[f"R{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}=""),"",IF(NOT(ISNUMBER(B{r})),"Check amount",'
+                       f'IF(NOT(ISNUMBER(C{r})),"Check first due date",'
+                       f'IF(OR(NOT(ISNUMBER(D{r})),D{r}<1,D{r}<>INT(D{r})),"Check Every: whole months",'
+                       f'IF(Q{r}=0,"Not due in "&$B$1,"")))))')
+        _fill_cells(bl, months + ["Q", "R"], [r], FORMULA_FILL, align_right=False)
+        for col in months + ["Q"]:
+            bl[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, row in enumerate(BDC_SAMPLE):
+        for col, v in zip("ABCD", row):
+            bl[f"{col}{5 + i}"] = v
+    ev_dv = DataValidation(type="list", formula1='"' + ",".join(str(x) for x in BDC_EVERY) + '"', allow_blank=True,
+                           errorStyle="warning", error="Every: months between due dates (1, 2, 3, 6, 12 or 24).")
+    am_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="-1000000", allow_blank=True,
+                           errorStyle="warning", error="Amount: a number, such as 96 or 139.99.")
+    dt_dv = DataValidation(type="date", operator="greaterThan", formula1="1", allow_blank=True,
+                           errorStyle="warning", error="Type a due date, such as 03/15/2026.")
+    for dv in (ev_dv, am_dv, dt_dv):
+        bl.add_data_validation(dv)
+    ev_dv.add(f"D5:D{last}")
+    am_dv.add(f"B5:B{last}")
+    dt_dv.add(f"C5:C{last}")
+    bl.conditional_formatting.add(f"R5:R{last}", FormulaRule(formula=['LEFT($R5,5)="Check"'], fill=ALERT_FILL))
+
+    bl[f"A{tot}"] = "Month total"
+    bl[f"A{tot}"].font = Font(bold=True)
+    for col in months + ["Q"]:
+        bl[f"{col}{tot}"] = f"=SUM({col}5:{col}{last})"
+        bl[f"{col}{tot}"].number_format = USD
+        bl[f"{col}{tot}"].font = Font(bold=True)
+        bl[f"{col}{tot}"].fill = FORMULA_FILL
+    grid = f"E{tot}:P{tot}"
+    bl.conditional_formatting.add(grid, FormulaRule(formula=[f"AND(E{tot}=MAX($E${tot}:$P${tot}),E{tot}>0)"], fill=ALERT_FILL))
+    s0 = tot + 2
+    bl[f"A{s0}"], bl[f"B{s0}"] = "Summary", "Value"
+    for c in (f"A{s0}", f"B{s0}"):
+        bl[c].fill, bl[c].font = HEADER_FILL, HEADER_FONT
+    _summary_block(bl, "A", "B", [
+        (s0 + 1, "Year total", f"=SUM({grid})", USD),
+        (s0 + 2, "Average month", f"=B{s0 + 1}/12", USD),
+        (s0 + 3, "Biggest month", f"=MAX({grid})", USD),
+        (s0 + 4, "Biggest month is", f'=IF(B{s0 + 3}=0,"",INDEX(E4:P4,MATCH(B{s0 + 3},{grid},0)))', "mmm yyyy"),
+        (s0 + 5, "Smallest month", f"=MIN({grid})", USD),
+        (s0 + 6, "Smallest month is", f'=IF(B{s0 + 1}=0,"",INDEX(E4:P4,MATCH(B{s0 + 5},{grid},0)))', "mmm yyyy"),
+        (s0 + 7, "Rows showing Check", f'=COUNTIF(R5:R{last},"Check*")', "0"),
+        (s0 + 8, "Check: grid total = row totals",
+         f'=IF(NOT(ISNUMBER($B$1)),"Check the year (B1)",IF(ROUND(B{s0 + 1}-SUM(Q5:Q{last}),2)=0,"OK","Check"))', "@"),
+    ])
+    bl.conditional_formatting.add(f"B{s0 + 7}", FormulaRule(formula=[f"$B${s0 + 7}>0"], fill=ALERT_FILL))
+    bl.conditional_formatting.add(f"B{s0 + 8}", FormulaRule(formula=[f'$B${s0 + 8}<>"OK"'], fill=ALERT_FILL))
+    bl.freeze_panes = "E5"
+
+    m5 = "(YEAR(E$4)-YEAR($C5))*12+MONTH(E$4)-MONTH($C5)"
+    notes_sheet(wb, [
+        "Tidy Tabs: Bill Due Calendar (Which Months Your Quarterly, Yearly and Every-2-Years Bills Are Due)",
+        "",
+        f"1. Bills tab, B1 (yellow): the year. E4:P4 become January to December of that year.",
+        f"2. Rows 5 to {last} (yellow): bill, amount, first due date (any date the bill was or will be due, even years back) and Every (months between due dates: 1, 2, 3, 6, 12 or 24).",
+        f"3. Months since the first due date, counted across years: {m5}. A bill is due in a month when that number is 0 or more and divides evenly by Every.",
+        f"4. The grid cell, E5: =IF(OR(NOT(ISNUMBER(E$4)),NOT(ISNUMBER($B5)),NOT(ISNUMBER($C5)),NOT(ISNUMBER($D5))),0,IF(OR($D5<1,$D5<>INT($D5)),0,IF(AND(({m5})>=0,MOD(({m5}),$D5)=0),$B5,0))). It shows the amount in the months the bill is due and is empty (0) in the others.",
+        f"5. Row {tot} adds each month. Summary A{s0}:B{s0 + 8}: year total, average month, biggest and smallest month and which months they are, rows showing Check.",
+        "6. In the sample the 12 bills come to $23,943.00 in 2027, an average of $1,995.25 a month, but September is $2,530.00 and December is $1,775.00. The average hides the peak month.",
+        "7. Why months across years: MOD(MONTH(E$4)-MONTH($C5),$D5) looks at the month number only. In the sample it puts the every-2-years car registration (next due 04/2028) in April 2027 and the gym (starts 03/01/2027) in January and February: $260.00 that is not due in 2027.",
+        "8. The day of the first due date does not matter, only its month. Column R shows Not due in (year) for a bill with no due month this year, and Check for a missing or text amount, date or Every.",
+        "9. This sheet only shows due months and totals. It does not say what to pay, save or set aside. Each biller's due day and terms decide.",
+        "",
+        "Sample data is fictional (12 household bills). Delete the yellow rows to start your own list.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb, landscape=True)
+    bl.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-bill-due-calendar.xlsx")
+
+
+AYD_LAST = 404
+AYD_SAMPLE = [
+    # (date as shown on the statement, description, amount) - fictional freelancer's statement lines
+    ("12/26", "Coffee shop", 42.10),
+    ("12/28", "Office supplies", 18.75),
+    ("12/31", "Software renewal", 64.00),
+    (" 1/3", "Parking", 23.40),
+    ("01/08", "Printer ink", 120.00),
+    ("01/15", "Cloud storage", 9.99),
+    ("01/25", "Postage", 31.25),
+    (date(2027, 12, 30), "Train ticket", 55.80),
+    ("02/29", "Typo line", 10.00),
+    ("12/27", "Domain renewal", 15.00),
+]
+
+
+def add_year_to_month_day_dates():
+    wb = Workbook()
+    ln = wb.active
+    ln.title = "Lines"
+    mo = wb.create_sheet("Months")
+    last = AYD_LAST
+    LC, LF, LG = (f"Lines!${c}$5:${c}${last}" for c in "CFG")
+
+    _settings_rows(ln, [(1, "Statement end date", date(2027, 1, 25), US_DATE,
+                         "Yellow. The last day of the statement or period. Each line gets this year, or the year before.")])
+    ln["A2"] = f"Paste the lines in A5:C{last} (yellow): the date as shown (MM/DD, with or without zeros), description, amount."
+    ln["A3"] = "Fictional sample. A cell that already became a full date keeps its month and day and gets the year again."
+    for x in ("A2", "A3"):
+        ln[x].font = Font(italic=True)
+    end_dv = DataValidation(type="date", operator="greaterThan", formula1="1", allow_blank=False,
+                            errorStyle="warning", error="Type the statement end date, such as 01/25/2027.")
+    ln.add_data_validation(end_dv)
+    end_dv.add("B1")
+    _head_row(ln, 4, ["Date as shown", "Description", "Amount", "Month", "Day", "Date with year", "Check"],
+              [20, 20, 11, 7, 6, 13, 28], height=32)
+    for r in range(5, last + 1):
+        for col in "ABC":
+            ln[f"{col}{r}"].fill = INPUT_FILL
+        ln[f"C{r}"].number_format = USD
+        ln[f"A{r}"].alignment = Alignment(horizontal="right")
+        ln[f"D{r}"] = (f'=IF(TRIM(A{r})="","",IF(ISNUMBER(A{r}),MONTH(A{r}),'
+                       f'IFERROR(VALUE(LEFT(TRIM(A{r}),FIND("/",TRIM(A{r}))-1)),"")))')
+        ln[f"E{r}"] = (f'=IF(TRIM(A{r})="","",IF(ISNUMBER(A{r}),DAY(A{r}),'
+                       f'IFERROR(VALUE(MID(TRIM(A{r}),FIND("/",TRIM(A{r}))+1,2)),"")))')
+        yr = f"YEAR($B$1)-(DATE(YEAR($B$1),D{r},E{r})>$B$1)"
+        ln[f"F{r}"] = (f'=IF(OR(NOT(ISNUMBER(D{r})),NOT(ISNUMBER(E{r})),NOT(ISNUMBER($B$1))),"",'
+                       f'IF(OR(D{r}<1,D{r}>12,E{r}<1,E{r}>31,D{r}<>INT(D{r}),E{r}<>INT(E{r})),"",'
+                       f'IF(DAY(DATE({yr},D{r},E{r}))<>E{r},"",DATE({yr},D{r},E{r}))))')
+        ln[f"F{r}"].number_format = US_DATE
+        ln[f"G{r}"] = (f'=IF(AND(TRIM(A{r})="",C{r}=""),"",IF(NOT(ISNUMBER($B$1)),"Check end date (B1)",'
+                       f'IF(TRIM(A{r})="","Check: no date",IF(NOT(ISNUMBER(F{r})),"Check: not a real month/day",'
+                       f'IF(NOT(ISNUMBER(C{r})),"Check amount","")))))')
+        _fill_cells(ln, "DEFG", [r], FORMULA_FILL, align_right=False)
+        for col in "DEF":
+            ln[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    for i, (a, b, c) in enumerate(AYD_SAMPLE):
+        r = 5 + i
+        ln[f"A{r}"], ln[f"B{r}"], ln[f"C{r}"] = a, b, c
+        if isinstance(a, date):
+            ln[f"A{r}"].number_format = US_DATE
+        else:
+            ln[f"A{r}"].number_format = "@"
+    ln.conditional_formatting.add(f"G5:G{last}", FormulaRule(formula=['$G5<>""'], fill=ALERT_FILL))
+    ln.freeze_panes = "A5"
+
+    # Months: 13 months ending with the end date's month
+    mo["A1"] = "Totals by month for the 13 months that end with the month of Lines B1. Gray cells are formulas."
+    mo["A1"].font = Font(italic=True)
+    _head_row(mo, 4, ["Month", "Lines", "Total"], [16, 8, 13], height=22)
+    for k in range(13):
+        r = 5 + k
+        mo[f"A{r}"] = f'=IF(NOT(ISNUMBER(Lines!$B$1)),"",DATE(YEAR(Lines!$B$1),MONTH(Lines!$B$1)-{12 - k},1))'
+        mo[f"A{r}"].number_format = "mmmm yyyy"
+        mo[f"B{r}"] = f'=IF(A{r}="","",COUNTIFS({LF},">="&A{r},{LF},"<="&EOMONTH(A{r},0)))'
+        mo[f"C{r}"] = f'=IF(A{r}="","",SUMIFS({LC},{LF},">="&A{r},{LF},"<="&EOMONTH(A{r},0)))'
+        mo[f"C{r}"].number_format = USD
+        _fill_cells(mo, "ABC", [r], FORMULA_FILL, align_right=False)
+        mo[f"B{r}"].alignment = Alignment(horizontal="center")
+        mo[f"C{r}"].alignment = Alignment(horizontal="right")
+    mo.column_dimensions["D"].width = 3
+    mo.column_dimensions["E"].width = 40
+    mo.column_dimensions["F"].width = 14
+    mo["E4"], mo["F4"] = "Summary", "Value"
+    for c in ("E4", "F4"):
+        mo[c].fill, mo[c].font = HEADER_FILL, HEADER_FONT
+    _summary_block(mo, "E", "F", [
+        (5, "Total in these 13 months", "=SUM(C5:C17)", USD),
+        (6, "All amounts on the Lines tab", f"=SUM({LC})", USD),
+        (7, "Amount on lines with no date (see Check)", "=F6-F5", USD),
+        (8, "Lines showing Check", f'=SUMPRODUCT(({LG}<>"")*1)', "0"),
+        (9, "Check: every amount is in a month", '=IF(ROUND(F7,2)=0,"OK","Check: "&TEXT(F7,"$#,##0.00")&" not in a month")', "@"),
+    ])
+    mo.conditional_formatting.add("F8", FormulaRule(formula=["$F$8>0"], fill=ALERT_FILL))
+    mo.conditional_formatting.add("F9", FormulaRule(formula=['$F$9<>"OK"'], fill=ALERT_FILL))
+    mo.conditional_formatting.add("F9", FormulaRule(formula=['$F$9="OK"'], fill=DONE_FILL))
+    mo.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Add the Right Year to Month and Day Dates",
+        "",
+        "1. Lines tab, B1 (yellow): the statement or period end date. Paste the lines in A5 onward: the date as the statement shows it (12/28, 1/3, 01/08), description and amount.",
+        "2. Month, D5: =IF(TRIM(A5)=\"\",\"\",IF(ISNUMBER(A5),MONTH(A5),IFERROR(VALUE(LEFT(TRIM(A5),FIND(\"/\",TRIM(A5))-1)),\"\"))). The part before the slash. TRIM removes spaces, so \" 1/3\" works.",
+        "3. Day, E5: =IF(TRIM(A5)=\"\",\"\",IF(ISNUMBER(A5),DAY(A5),IFERROR(VALUE(MID(TRIM(A5),FIND(\"/\",TRIM(A5))+1,2)),\"\"))). Up to two digits after the slash, so \"12/28 COFFEE\" still gives 28.",
+        "4. If a cell already became a full date when it was pasted (with whatever year), ISNUMBER(A5) is TRUE and only its month and day are used.",
+        "5. Date with year, F5, in short: =DATE(YEAR($B$1)-(DATE(YEAR($B$1),D5,E5)>$B$1),D5,E5). It uses the end date's year and steps back one year when that date would land after the end date. The full cell also leaves F blank for a month or day that does not exist.",
+        "6. In the sample the statement ends 01/25/2027: 12/26 to 12/31 become 2026, so December 2026 totals $195.65 and January 2027 totals $184.64 (Months tab).",
+        "7. Why not DATE(YEAR($B$1),D5,E5): every line gets 2027, so the December lines land in December 2027, after the statement ends, and December 2026 shows $0.00.",
+        "8. Check (G): \"02/29\" in the sample has no date in 2026 or 2027, so F stays blank and G says Check: not a real month/day. Its $10.00 shows in Months F7. A plain DATE(2027,2,29) would quietly give 03/01/2027.",
+        "9. The statement decides which year a line belongs to. This sheet only does the date arithmetic and works for a period of up to 12 months.",
+        "",
+        "Sample data is fictional (10 statement lines). Delete the yellow rows on Lines to start your own list.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    ln.print_title_rows = "4:4"
+    mo.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-add-year-to-month-day-dates.xlsx")
+
+
+HDD_LAST = 404
+HDD_FILL_LAST = 54
+HDD_TEMPS = [
+    (79, 60), (81, 62), (76, 58), (63, 53), (62, 51), (62, 46), (68, 56), (62, 47), (70, 56), (69, 48), (78, 57),
+    (77, 59), (60, 43), (62, 52), (59, 48), (67, 45), (65, 40), (56, 41), (66, 44), (59, 46), (61, 41), (67, 46),
+    (56, 44), (61, 48), (64, 39), (68, 36), (58, 45), (52, 40), (50, 42), (62, 41), (64, 36), (60, 40), (57, 37),
+    (62, 44), (55, 39), (47, 39), (57, 43), (59, 32), (51, 37), (44, 34), (46, 29), (44, 37), (44, 29), (49, 38),
+    (42, 31), (50, 37), (55, 36), (45, 29), (45, 35), (56, 25), (41, 25), (42, 28), (48, 25), (37, 26), (43, 28),
+    (53, 29), (44, 28), (47, 19), (50, 29), (49, 29), (40, 23), (34, 25), (33, 17), (35, 18), (37, 16), (31, 17),
+    (32, 19),
+]  # fictional daily highs and lows, 10/01/2026 to 12/06/2026
+HDD_FILLS = [
+    # (date, gallons delivered, filled to full) - fictional
+    (date(2026, 9, 30), 150.0, "Yes"),
+    (date(2026, 11, 2), 63.4, "Yes"),
+    (date(2026, 11, 16), 50.0, "No"),
+    (date(2026, 11, 30), 85.8, "Yes"),
+]
+
+
+def heating_degree_days_refill():
+    wb = Workbook()
+    dy = wb.active
+    dy.title = "Daily"
+    fl = wb.create_sheet("Fills")
+    es = wb.create_sheet("Estimate")
+    last, flast = HDD_LAST, HDD_FILL_LAST
+    DA, DD = (f"Daily!${c}$5:${c}${last}" for c in "AD")
+    FA, FB, FC, FG = (f"Fills!${c}$5:${c}${flast}" for c in "ABCG")
+    fa, fb, fc = (f"${c}$5:${c}${flast}" for c in "ABC")
+
+    # Daily: temperatures and degree days
+    _settings_rows(dy, [(1, "Base temperature (°F)", 65, "0",
+                         "Yellow. Degree days are counted below this daily average temperature.")])
+    dy["A2"] = f"One row per day (yellow A:C, rows 5 to {last}), in date order, no day skipped. Fictional sample."
+    dy["A2"].font = Font(italic=True)
+    _head_row(dy, 4, ["Date", "High °F", "Low °F", "Degree days", "Check"], [22, 9, 9, 10, 26], height=32)
+    for r in range(5, last + 1):
+        for col in "ABC":
+            dy[f"{col}{r}"].fill = INPUT_FILL
+        dy[f"A{r}"].number_format = US_DATE
+        dy[f"D{r}"] = (f'=IF(OR(NOT(ISNUMBER(A{r})),NOT(ISNUMBER(B{r})),NOT(ISNUMBER(C{r}))),"",'
+                       f'MAX(0,$B$1-(B{r}+C{r})/2))')
+        dy[f"D{r}"].number_format = "0.0"
+        dy[f"E{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}=""),"",IF(NOT(ISNUMBER(A{r})),"Check date",'
+                       f'IF(OR(NOT(ISNUMBER(B{r})),NOT(ISNUMBER(C{r}))),"Check: high and low",'
+                       f'IF(B{r}<C{r},"Check: high is below low",'
+                       f'IF(COUNTIF($A$5:$A${last},A{r})>1,"Check: date listed twice","")))))')
+        _fill_cells(dy, "DE", [r], FORMULA_FILL, align_right=False)
+        for col in "BCD":
+            dy[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    start = date(2026, 10, 1)
+    for i, (hi, lo) in enumerate(HDD_TEMPS):
+        r = 5 + i
+        dy[f"A{r}"], dy[f"B{r}"], dy[f"C{r}"] = start + timedelta(days=i), hi, lo
+    t_dv = DataValidation(type="decimal", operator="between", formula1="-80", formula2="130", allow_blank=True,
+                          errorStyle="warning", error="Temperature in °F, such as 41.")
+    d_dv = DataValidation(type="date", operator="greaterThan", formula1="1", allow_blank=True,
+                          errorStyle="warning", error="Type a date, such as 12/06/2026.")
+    dy.add_data_validation(t_dv)
+    dy.add_data_validation(d_dv)
+    t_dv.add(f"B5:C{last}")
+    d_dv.add(f"A5:A{last}")
+    dy.conditional_formatting.add(f"E5:E{last}", FormulaRule(formula=['$E5<>""'], fill=ALERT_FILL))
+    dy.freeze_panes = "A5"
+
+    # Fills: deliveries and degree days per gallon
+    fl["A1"] = f"One row per delivery (yellow A:C, rows 5 to {flast}). Filled to full: Yes when the tank was filled to full."
+    fl["A2"] = "Fictional sample. Degree days per gallon is measured only between two fills to full; gallons in between count."
+    for x in ("A1", "A2"):
+        fl[x].font = Font(italic=True)
+    _head_row(fl, 4, ["Delivery date", "Gallons delivered", "Filled to full", "Previous fill to full",
+                      "Degree days since", "Gallons since", "Degree days per gallon", "Days missing temperatures",
+                      "Check"], [14, 11, 9, 13, 10, 10, 11, 13, 30], height=60)
+    for r in range(5, flast + 1):
+        for col in "ABC":
+            fl[f"{col}{r}"].fill = INPUT_FILL
+        fl[f"A{r}"].number_format = fl[f"D{r}"].number_format = US_DATE
+        fl[f"B{r}"].number_format = fl[f"F{r}"].number_format = "0.0"
+        fl[f"C{r}"].alignment = Alignment(horizontal="center")
+        fl[f"D{r}"] = (f'=IF(OR(NOT(ISNUMBER(A{r})),C{r}<>"Yes"),"",'
+                       f'IF(COUNTIFS({fa},"<"&A{r},{fc},"Yes")=0,"",'
+                       f'_xlfn.MAXIFS({fa},{fc},"Yes",{fa},"<"&A{r})))')
+        fl[f"E{r}"] = f'=IF(D{r}="","",SUMIFS({DD},{DA},">"&D{r},{DA},"<="&A{r}))'
+        fl[f"E{r}"].number_format = "0.0"
+        fl[f"F{r}"] = f'=IF(D{r}="","",SUMIFS({fb},{fa},">"&D{r},{fa},"<="&A{r}))'
+        fl[f"G{r}"] = f'=IF(OR(D{r}="",NOT(ISNUMBER(F{r}))),"",IF(F{r}<=0,"",E{r}/F{r}))'
+        fl[f"G{r}"].number_format = "0.00"
+        fl[f"H{r}"] = f'=IF(D{r}="","",(A{r}-D{r})-COUNTIFS({DA},">"&D{r},{DA},"<="&A{r},{DD},">=0"))'
+        fl[f"I{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}=""),"",IF(NOT(ISNUMBER(A{r})),"Check date",'
+                       f'IF(NOT(ISNUMBER(B{r})),"Check gallons",IF(AND(C{r}<>"Yes",C{r}<>"No"),"Check: Yes or No",'
+                       f'IF(AND(ISNUMBER(H{r}),H{r}>0),"Check: "&H{r}&IF(H{r}=1," day"," days")&" without temperatures",'
+                       f'IF(AND(C{r}="Yes",D{r}=""),"First fill to full: the start",""))))))')
+        _fill_cells(fl, "DEFGHI", [r], FORMULA_FILL, align_right=False)
+        for col in "BDEFGH":
+            fl[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    for i, (d, g, f) in enumerate(HDD_FILLS):
+        r = 5 + i
+        fl[f"A{r}"], fl[f"B{r}"], fl[f"C{r}"] = d, g, f
+    yn_dv = DataValidation(type="list", formula1='"Yes,No"', allow_blank=True, errorStyle="warning",
+                           error="Filled to full: Yes or No.")
+    g_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                          errorStyle="warning", error="Gallons: a number, such as 85.8.")
+    fd_dv = DataValidation(type="date", operator="greaterThan", formula1="1", allow_blank=True,
+                           errorStyle="warning", error="Type the delivery date, such as 11/30/2026.")
+    for dv in (yn_dv, g_dv, fd_dv):
+        fl.add_data_validation(dv)
+    yn_dv.add(f"C5:C{flast}")
+    g_dv.add(f"B5:B{flast}")
+    fd_dv.add(f"A5:A{flast}")
+    fl.conditional_formatting.add(f"I5:I{flast}", FormulaRule(formula=['LEFT($I5,5)="Check"'], fill=ALERT_FILL))
+    fl.freeze_panes = "A5"
+
+    # Estimate
+    _settings_rows(es, [
+        (1, "Gallons in the tank after the last fill to full", 240, "0.0", "Yellow. Your tank's usable gallons when full."),
+        (2, "Reorder level (gallons)", 70, "0.0", "Yellow. The gauge level when you want to call."),
+        (3, "Recent days to average", 14, "0", "Yellow. Degree days per day are averaged over this many recent days."),
+    ])
+    es.column_dimensions["A"].width = 50
+    es.column_dimensions["B"].width = 14
+    es.column_dimensions["C"].width = 60
+    es["A5"], es["B5"] = "Estimate", "Value"
+    for c in ("A5", "B5"):
+        es[c].fill, es[c].font = HEADER_FILL, HEADER_FONT
+    _summary_block(es, "A", "B", [
+        (6, "Degree days per gallon (average of full-to-full fills)", f'=IFERROR(AVERAGE({FG}),"")', "0.00"),
+        (7, "Last fill to full", f'=IF(COUNTIFS({FC},"Yes",{FA},">0")=0,"",_xlfn.MAXIFS({FA},{FC},"Yes"))', US_DATE),
+        (8, "Last day with temperatures", f'=IF(COUNT({DD})=0,"",_xlfn.MAXIFS({DA},{DD},">=0"))', US_DATE),
+        (9, "Degree days since the last fill to full", f'=IF(B7="","",SUMIFS({DD},{DA},">"&B7))', "0.0"),
+        (10, "Gallons delivered since (partial fills)", f'=IF(B7="","",SUMIFS({FB},{FA},">"&B7))', "0.0"),
+        (11, "Gallons used since (degree days / per gallon)", '=IFERROR(B9/B6,"")', "0.0"),
+        (12, "Gallons left (estimate)", '=IFERROR(B1+B10-B11,"")', "0.0"),
+        (13, "Recent degree days per day", f'=IFERROR(AVERAGEIFS({DD},{DA},">"&(B8-B3),{DA},"<="&B8),"")', "0.00"),
+        (14, "Recent gallons per day", '=IFERROR(B13/B6,"")', "0.00"),
+        (15, "Days to the reorder level (after the last day)", '=IFERROR(IF(B14<=0,"",MAX(0,(B12-B2)/B14)),"")', "0.0"),
+        (16, "Estimated date to reorder", '=IFERROR(B8+INT(B15),"")', US_DATE),
+        (17, "Days without temperatures since the last fill",
+         f'=IF(OR(B7="",B8=""),"",MAX(0,B8-B7)-COUNTIFS({DA},">"&B7,{DA},"<="&B8,{DD},">=0"))', "0"),
+    ])
+    es["C15"] = "Assumes the next days are as cold as the recent ones. Your gauge and your supplier decide."
+    es["C17"] = "Should be 0. A missing day counts as no degree days and makes the estimate low."
+    for x in ("C15", "C17"):
+        es[x].font = Font(italic=True)
+    es.conditional_formatting.add("B17", FormulaRule(formula=["AND(ISNUMBER($B$17),$B$17>0)"], fill=ALERT_FILL))
+    es.conditional_formatting.add("B12", FormulaRule(formula=["AND(ISNUMBER($B$12),$B$12<=$B$2)"], fill=ALERT_FILL))
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Heating Oil or Propane Refill Estimate from Heating Degree Days",
+        "",
+        "1. Daily tab (yellow): one row per day with the high and low in °F. B1 is the base temperature (65 °F is the usual US base for heating degree days).",
+        "2. Degree days, D5: =IF(OR(NOT(ISNUMBER(A5)),NOT(ISNUMBER(B5)),NOT(ISNUMBER(C5))),\"\",MAX(0,$B$1-(B5+C5)/2)). A day averaging 40 °F has 25 degree days; a warm day has 0, never a negative.",
+        "3. Fills tab (yellow): each delivery's date, gallons and Filled to full (Yes or No). A partial delivery is No.",
+        f"4. Previous fill to full, D5: =IF(OR(NOT(ISNUMBER(A5)),C5<>\"Yes\"),\"\",IF(COUNTIFS({fa},\"<\"&A5,{fc},\"Yes\")=0,\"\",MAXIFS({fa},{fc},\"Yes\",{fa},\"<\"&A5))). The file stores it as _xlfn.MAXIFS, the way .xlsx files save newer functions. Per Microsoft's help page, MAXIFS needs Excel 2019 or Microsoft 365.",
+        f"5. Degree days since, E5: =IF(D5=\"\",\"\",SUMIFS({DD},{DA},\">\"&D5,{DA},\"<=\"&A5)). After the previous fill, up to and including this one, so a delivery day is counted once. Gallons since (F) adds every delivery in the same window, partial ones included. Degree days per gallon, G5: =E5/F5.",
+        "6. In the sample: 329.5 degree days / 63.4 gallons = 5.20 (11/02/2026) and 706.0 / 135.8 = 5.20 (11/30/2026, the 50-gallon partial delivery on 11/16 included).",
+        "7. Estimate tab: B6 averages those ratios. Gallons used since the last fill to full = degree days since / B6. In the sample, 233.0 degree days since 11/30/2026 means about 44.8 gallons used, 195.2 left in a 240-gallon fill, about 6.40 gallons a day lately, and about 19.5 days to 70 gallons (12/25/2026).",
+        "8. Common mistakes: counting only from the partial delivery (401.0 / 85.8 = 4.67, so the tank looks like it empties about 10% faster); counting delivery days in both windows (\">=\" on both ends: 724.0 instead of 706.0); and using one monthly average temperature (October: 278.0 degree days instead of 296.5 from daily rows, because warm days count as 0 only day by day).",
+        "9. Hot water from the same tank is inside the ratio. Propane works the same way in gallons.",
+        "10. This is an estimate from your own deliveries and temperatures. It is not safety, ordering or supplier advice: your gauge and your supplier decide.",
+        "",
+        "Sample data is fictional (daily temperatures 10/01/2026 to 12/06/2026, 4 deliveries). Delete the yellow rows to start your own log.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    fl.page_setup.orientation = "landscape"
+    dy.print_title_rows = "4:4"
+    fl.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-heating-degree-days-refill.xlsx")
+
+
+SBD_LAST = 304
+SBD_FAM_LAST = 44
+SBD_RATES = [(1, 0), (2, 0.10), (3, 0.15)]
+SBD_SAMPLE = [
+    # (family ID, last name, child, monthly fee) - fictional studio families, in sign-up order
+    ("F01", "Alvarez", "Sofia", 85), ("F01", "Alvarez", "Mateo", 125), ("F02", "Brooks", "Ava", 145),
+    ("F03", "Chen", "Lily", 95), ("F03", "Chen", "Max", 95), ("F03", "Chen", "Ruby", 65),
+    ("F04", "Davis", "Noah", 110), ("F05", "Evans", "Emma", 75), ("F05", "Evans", "Liam", 145),
+    ("F06", "Foster", "Grace", 125), ("F06", "Kim", "Jayden", 85), ("F07", "Garcia", "Isla", 65),
+    ("F07", "Garcia", "Leo", 95), ("F07", "Garcia", "Mia", 125), ("F07", "Garcia", "Eli", 75),
+    ("F08", "Hughes", "Zoe", 110), ("F01", "Alvarez", "Lucia", 65), ("F04", "Davis", "Owen", 145),
+]
+
+
+def sibling_discount():
+    wb = Workbook()
+    st = wb.active
+    st.title = "Students"
+    fm = wb.create_sheet("Families")
+    dc = wb.create_sheet("Discounts")
+    last, flast = SBD_LAST, SBD_FAM_LAST
+    RATES = "Discounts!$B$5:$B$14"
+    SA, SD, SG, SH = (f"Students!${c}$5:${c}${last}" for c in "ADGH")
+
+    # Discounts
+    dc["A1"] = "The studio's own discount table (yellow). Child 1 is the highest fee in the family."
+    dc["A2"] = "The last row with a percent applies to every later child. Add rows below to change that."
+    for x in ("A1", "A2"):
+        dc[x].font = Font(italic=True)
+    _head_row(dc, 4, ["Child number", "Discount"], [14, 12], height=22)
+    for r in range(5, 15):
+        dc[f"A{r}"] = r - 4
+        dc[f"A{r}"].alignment = Alignment(horizontal="center")
+        dc[f"B{r}"].fill = INPUT_FILL
+        dc[f"B{r}"].number_format = "0%"
+    for i, (n, p) in enumerate(SBD_RATES):
+        dc[f"B{5 + i}"] = p
+    p_dv = DataValidation(type="decimal", operator="between", formula1="0", formula2="1", allow_blank=True,
+                          errorStyle="warning", error="Discount: a percent from 0% to 100%, such as 10%.")
+    dc.add_data_validation(p_dv)
+    p_dv.add("B5:B14")
+    dc.column_dimensions["A"].width = 60
+
+    # Students
+    st["A1"] = f"One row per child (yellow A:D, rows 5 to {last}), any order. Family ID ties siblings together."
+    st["A2"] = "Fictional sample. Child no. ranks the children in each family by fee, highest first; equal fees go by row."
+    st["A3"] = "A child in two classes: enter the child once with the total monthly fee."
+    for x in ("A1", "A2", "A3"):
+        st[x].font = Font(italic=True)
+    _head_row(st, 4, ["Family ID", "Last name", "Child", "Monthly fee", "Child no. in family", "Discount",
+                      "Discount $", "Net fee", "Check"], [10, 12, 11, 11, 10, 9, 11, 11, 30], height=32)
+    for r in range(5, last + 1):
+        for col in "ABCD":
+            st[f"{col}{r}"].fill = INPUT_FILL
+        st[f"D{r}"].number_format = st[f"G{r}"].number_format = st[f"H{r}"].number_format = USD
+        st[f"E{r}"] = (f'=IF(OR(TRIM(A{r})="",NOT(ISNUMBER(D{r}))),"",'
+                       f'COUNTIFS($A$5:$A${last},A{r},$D$5:$D${last},">"&D{r})+COUNTIFS($A$5:A{r},A{r},$D$5:D{r},D{r}))')
+        st[f"F{r}"] = f'=IF(E{r}="","",INDEX({RATES},MIN(E{r},COUNT({RATES}))))'
+        st[f"F{r}"].number_format = "0%"
+        st[f"G{r}"] = f'=IF(E{r}="","",ROUND(D{r}*F{r},2))'
+        st[f"H{r}"] = f'=IF(E{r}="","",D{r}-G{r})'
+        st[f"I{r}"] = (f'=IF(AND(A{r}="",C{r}="",D{r}=""),"",IF(TRIM(A{r})="","Check: no Family ID",'
+                       f'IF(A{r}<>TRIM(A{r}),"Check: extra space in Family ID",'
+                       f'IF(NOT(ISNUMBER(D{r})),"Check fee: type a number",'
+                       f'IF(COUNTIF(Families!$A$5:$A${flast},A{r})=0,"Family ID not on Families","")))))')
+        _fill_cells(st, "EFGHI", [r], FORMULA_FILL, align_right=False)
+        for col in "AEF":
+            st[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    for i, row in enumerate(SBD_SAMPLE):
+        for col, v in zip("ABCD", row):
+            st[f"{col}{5 + i}"] = v
+    fee_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                            errorStyle="warning", error="Monthly fee: a number, such as 95.")
+    st.add_data_validation(fee_dv)
+    fee_dv.add(f"D5:D{last}")
+    st.conditional_formatting.add(f"I5:I{last}", FormulaRule(formula=['$I5<>""'], fill=ALERT_FILL))
+    st.freeze_panes = "A5"
+
+    # Families
+    fm["A1"] = f"One row per family (yellow A, rows 5 to {flast}). Gray columns add up the Students tab."
+    fm["A1"].font = Font(italic=True)
+    _head_row(fm, 4, ["Family ID", "Children", "Fees", "Discount", "Net"], [10, 9, 12, 12, 12], height=22)
+    for r in range(5, flast + 1):
+        fm[f"A{r}"].fill = INPUT_FILL
+        fm[f"A{r}"].alignment = Alignment(horizontal="center")
+        fm[f"B{r}"] = f'=IF(A{r}="","",COUNTIFS({SA},A{r},{SH},">=0"))'
+        fm[f"C{r}"] = f'=IF(A{r}="","",SUMIFS(Students!$D$5:$D${last},{SA},A{r}))'
+        fm[f"D{r}"] = f'=IF(A{r}="","",SUMIFS({SG},{SA},A{r}))'
+        fm[f"E{r}"] = f'=IF(A{r}="","",SUMIFS({SH},{SA},A{r}))'
+        for col in "CDE":
+            fm[f"{col}{r}"].number_format = USD
+        _fill_cells(fm, "BCDE", [r], FORMULA_FILL, align_right=False)
+        fm[f"B{r}"].alignment = Alignment(horizontal="center")
+    for i, fid in enumerate(sorted({k[0] for k in SBD_SAMPLE})):
+        fm[f"A{5 + i}"] = fid
+    fm.column_dimensions["F"].width = 3
+    fm.column_dimensions["G"].width = 40
+    fm.column_dimensions["H"].width = 14
+    fm["G4"], fm["H4"] = "Summary", "Value"
+    for c in ("G4", "H4"):
+        fm[c].fill, fm[c].font = HEADER_FILL, HEADER_FONT
+    _summary_block(fm, "G", "H", [
+        (5, "Children with a fee", f'=COUNTIFS({SH},">=0")', "0"),
+        (6, "Families", f'=COUNTIF(A5:A{flast},"?*")', "0"),
+        (7, "Total fees", f"=SUM(Students!$D$5:$D${last})", USD),
+        (8, "Total discount", f"=SUM({SG})", USD),
+        (9, "Total net", f"=SUM({SH})", USD),
+        (10, "Net in the family rows above", f"=SUM(E5:E{flast})", USD),
+        (11, "Student rows showing Check", f'=SUMPRODUCT((Students!$I$5:$I${last}<>"")*1)', "0"),
+        (12, "Check: nets = fees - discounts, every child in a family",
+         '=IF(AND(ROUND(H7-H8-H9,2)=0,ROUND(H9-H10,2)=0),"OK","Check")', "@"),
+    ])
+    fm.conditional_formatting.add("H11", FormulaRule(formula=["$H$11>0"], fill=ALERT_FILL))
+    fm.conditional_formatting.add("H12", FormulaRule(formula=['$H$12<>"OK"'], fill=ALERT_FILL))
+    fm.conditional_formatting.add("H12", FormulaRule(formula=['$H$12="OK"'], fill=DONE_FILL))
+    fm.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Sibling Discount for Class Fees (Highest Fee Pays Full)",
+        "",
+        "1. Discounts tab (yellow): the studio's own table. In the sample child 1 pays 0% off, child 2 gets 10% and child 3 and later get 15%.",
+        f"2. Students tab, rows 5 to {last} (yellow): Family ID, last name, child and monthly fee. Siblings share a Family ID, even with different last names (F06 in the sample).",
+        f"3. Child no. in family, E5: =IF(OR(TRIM(A5)=\"\",NOT(ISNUMBER(D5))),\"\",COUNTIFS($A$5:$A${last},A5,$D$5:$D${last},\">\"&D5)+COUNTIFS($A$5:A5,A5,$D$5:D5,D5)). The first COUNTIFS counts siblings with a higher fee; the second counts equal fees from the top down to this row, so twins at the same fee get 1 and 2, not 1 and 1.",
+        f"4. Discount, F5: =IF(E5=\"\",\"\",INDEX({RATES},MIN(E5,COUNT({RATES})))). With three rows in the table this is INDEX(rates,MIN(E5,3)): every child after the third gets the third row's percent. Discount $ (G) = ROUND(D5*F5,2); Net fee (H) = D5-G5.",
+        "5. In the sample 18 children in 8 families pay $1,830.00 in fees, with $95.00 of discounts and $1,735.00 net (Families H7:H9).",
+        "6. Why not number children in the order they were typed (COUNTIF($A$5:A5,A5)): the discount lands on whichever child was typed second. In the sample that gives $118.50 off, $23.50 more than the rule. Mateo Alvarez ($125.00) would get $12.50 off instead of Sofia ($85.00) getting $8.50.",
+        "7. Check (I): no Family ID, an extra space in a Family ID (\"F03 \" would start a new family), a fee that is not a number, or a Family ID missing from the Families tab.",
+        "8. Families tab: type each Family ID once (yellow). Children, fees, discount and net add up the Students tab. H12 shows OK when the totals agree.",
+        "9. The rule is the studio's. Some studios discount the oldest child or use a flat amount; change the table or the fees. This sheet does no pricing or legal review.",
+        "",
+        "Sample data is fictional (18 children in 8 families). Delete the yellow rows on Students and Families to start your own list.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    st.page_setup.orientation = "landscape"
+    st.print_title_rows = "4:4"
+    fm.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-sibling-discount.xlsx")
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     inventory()
@@ -29998,4 +30686,9 @@ if __name__ == "__main__":
     card_statement_cycle()
     utility_cost_per_day()
     rental_turnover_schedule()
+    three_paycheck_months()
+    bill_due_calendar()
+    add_year_to_month_day_dates()
+    heating_degree_days_refill()
+    sibling_discount()
     print("\n".join(sorted(p.name for p in OUT.iterdir())))

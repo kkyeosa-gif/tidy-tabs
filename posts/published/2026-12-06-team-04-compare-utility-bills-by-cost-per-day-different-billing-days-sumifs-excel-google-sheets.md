@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-compare-utility-bills-by-cost.html
 title: How to Compare Utility Bills by Cost per Day in Excel and Google Sheets
 labels: excel-formulas, small-business, formulas
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies with two single bills on Compare, end - start + 1 days, a service with no bills, a gas period, end on or before start, a text amount, a gap, overlapping bills and a typed Days on bill; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-find-turnover-time-between.html
 title: How to Find the Turnover Time Between Guests for Each Rental Property in Excel and Google Sheets
 labels: excel-formulas, small-business, formulas
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies with the next-row subtraction, MINIFS without the COUNTIFS guard, a check-out with a time, a check-out on the check-in date, a property name with a trailing space, an overlapping stay, a shuffled list and 300 random bookings compared with a Python model; every expected value matched. Not opened in Excel or Google Sheets.

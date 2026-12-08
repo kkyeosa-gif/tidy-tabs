@@ -369,3 +369,10 @@
 - How to Add the Right Year to Month and Day Dates in Excel and Google Sheets - `2026-12-07-team-03-add-the-right-year-to-month-day-dates-without-a-year-december-january-statement-lines-date-left-mid-find-excel-google-sheets`
 - How to Estimate When Your Heating Oil Tank Needs a Refill in Excel and Google Sheets - `2026-12-07-team-04-heating-oil-propane-refill-estimate-heating-degree-days-per-gallon-k-factor-gallons-left-sumifs-maxifs-excel-google-sheets`
 - How to Apply a Sibling Discount to Class Fees in Excel and Google Sheets - `2026-12-07-team-05-sibling-discount-for-class-fees-highest-fee-child-pays-full-rank-within-family-countifs-index-excel-google-sheets`
+
+## 2026-12-08 리서처 추가 5개 (검색 데이터 없음 - tasks/search-stats.md 없음, 3-gate 기준만 적용, 핵심 수식은 LibreOffice 24.2.7.2 프로브로만 확인 - Excel/Sheets 는 미확인, 상세는 tasks/team-topics-2026-12-08.md)
+- How to Bill Progress Payments With Retainage in Excel and Google Sheets - `2026-12-08-team-01-progress-billing-with-retainage-percent-complete-schedule-of-values-amount-due-this-period-excel-google-sheets`
+- How to Build UTM Campaign Links in Excel and Google Sheets - `2026-12-08-team-02-utm-campaign-link-builder-urls-that-already-have-a-question-mark-or-hash-lower-substitute-find-excel-google-sheets`
+- How to Track a Real Estate Commission Split With an Annual Cap in Excel and Google Sheets - `2026-12-08-team-03-real-estate-commission-split-with-annual-cap-anniversary-cap-year-min-max-sumifs-edate-excel-google-sheets`
+- How to Scale a Bread Recipe With Baker's Percentages in Excel and Google Sheets - `2026-12-08-team-04-bakers-percentage-dough-calculator-scale-bread-recipe-to-loaf-count-and-weight-grams-ounces-sum-round-excel-google-sheets`
+- How to Quote a Translation Job With Fuzzy Match Discounts in Excel and Google Sheets - `2026-12-08-team-05-translation-quote-fuzzy-match-discount-grid-weighted-word-count-minimum-fee-sumproduct-max-excel-google-sheets`

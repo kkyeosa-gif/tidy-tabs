@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-bill-progress-payments-with.html
 title: How to Bill Progress Payments With Retainage in Excel and Google Sheets
 labels: excel-formulas, small-business, invoicing
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies with a first pay app, a percent typed as 40 instead of 40%, a percent lower than last time, a change order line, retainage at 0% and 5%, percents and values typed as text, all lines at 100%, 40 full rows, both traps and 200 random sets checked against a Python model; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

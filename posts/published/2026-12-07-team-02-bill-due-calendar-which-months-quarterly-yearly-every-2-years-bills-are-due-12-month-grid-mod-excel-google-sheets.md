@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-see-which-months-your-quarterly.html
 title: How to See Which Months Your Quarterly and Yearly Bills Are Due in Excel and Google Sheets
 labels: excel-formulas, small-business, expenses
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template with the year set to 2027, 2026 and 2028, plus scratch copies with the month-only MOD formula, a text amount, a missing first due date, Every 0 and 2.5, due dates on the 31st, a bill first due in 2028, a text year and 40 random bill sets checked against a Python model; every value matched, 0 error values. Not opened in Excel or Google Sheets.

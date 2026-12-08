@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-add-right-year-to-month-and-day.html
 title: How to Add the Right Year to Month and Day Dates in Excel and Google Sheets
 labels: excel-formulas, small-business, dates, data-cleanup
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies with the plain DATE(YEAR(end),month,day) formula, "12/28 COFFEE", "13/02", "12-28", a text amount, a blank date, a date cell with a time, an end date of 12/31/2026 or typed as text, and all 366 month/day pairs against 72 end dates; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

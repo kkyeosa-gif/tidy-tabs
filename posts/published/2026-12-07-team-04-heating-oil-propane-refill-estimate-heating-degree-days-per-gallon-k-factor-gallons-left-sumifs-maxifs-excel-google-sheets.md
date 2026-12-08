@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-estimate-when-your-heating-oil.html
 title: How to Estimate When Your Heating Oil Tank Needs a Refill in Excel and Google Sheets
 labels: excel-formulas, formulas, expenses
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies with a missing temperature day, high below low, a partial delivery after the last full fill, text gallons, a bad Yes/No entry, only one fill to full, no fills, the three traps below and 30 random logs; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

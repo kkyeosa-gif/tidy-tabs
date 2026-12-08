@@ -1526,7 +1526,52 @@ def heroes_2026_12_07_05():
          render(compact_copy(src, "Students", 22, "sdc", labels=labels), "Students", hide_cols="I", name="sdc"))
 
 
+T_1208 = "templates/"
+D_1208 = "images/2026-12-08-team-0%d-%s/"
+
+
+def heroes_2026_12_08_01():
+    src = T_1208 + "tidy-tabs-progress-billing-retainage.xlsx"
+    labels = {"D1": "Yellow: from your contract", "D2": "Yellow: for your records", "D3": "Yellow: paid on earlier pay apps"}
+    save(D_1208 % (1, "progress-billing-with-retainage-percent-complete-schedule-of-values-amount-due-this-period-excel-google-sheets") + "progress-billing-retainage-template.png",
+         render(compact_copy(src, "Pay app", 17, "pbr", labels=labels), "Pay app", hide_cols="IJ", name="pbr"))
+
+
+def heroes_2026_12_08_02():
+    src = T_1208 + "tidy-tabs-utm-link-builder.xlsx"
+    labels = {"A1": "One row per link (fictional sample)", "A2": "Tagged link: ?utm_ before the #, or &utm_ after an existing ?"}
+    save(D_1208 % (2, "utm-campaign-link-builder-urls-that-already-have-a-question-mark-or-hash-lower-substitute-find-excel-google-sheets") + "utm-link-builder-template.png",
+         render(compact_copy(src, "Links", 11, "utm", labels=labels), "Links", hide_cols="GHIJKLMO", widths={"A": 52}, name="utm"))
+
+
+def heroes_2026_12_08_03():
+    src = T_1208 + "tidy-tabs-commission-cap-tracker.xlsx"
+    labels = {"D1": "Yellow: brokerage share", "D2": "Yellow: annual cap", "D3": "Yellow: anniversary date", "D4": "Yellow: flat fee per deal"}
+    save(D_1208 % (3, "real-estate-commission-split-with-annual-cap-anniversary-cap-year-min-max-sumifs-edate-excel-google-sheets") + "commission-split-annual-cap-template.png",
+         render(compact_copy(src, "Deals", 16, "rcc", labels=labels), "Deals", hide_cols="FL", name="rcc"))
+
+
+def heroes_2026_12_08_04():
+    src = T_1208 + "tidy-tabs-bakers-percentage-dough.xlsx"
+    labels = {"D1": "Yellow: how many you are making", "D2": "Yellow: weight of one piece", "D3": "Yellow: dough lost in the bowl", "D4": "Loaves x ounces x 28.35 x (1 + loss)"}
+    save(D_1208 % (4, "bakers-percentage-dough-calculator-scale-bread-recipe-to-loaf-count-and-weight-grams-ounces-sum-round-excel-google-sheets") + "bakers-percentage-dough-calculator-template.png",
+         render(compact_copy(src, "Dough", 16, "bpd", labels=labels), "Dough", hide_cols="G", name="bpd"))
+
+
+def heroes_2026_12_08_05():
+    src = T_1208 + "tidy-tabs-translation-fuzzy-match-quote.xlsx"
+    labels = {"D1": "Yellow: full rate per word", "D2": "Yellow: 0 if no minimum", "D3": "Yellow: Each file or Whole job"}
+    save(D_1208 % (5, "translation-quote-fuzzy-match-discount-grid-weighted-word-count-minimum-fee-sumproduct-max-excel-google-sheets") + "translation-fuzzy-match-quote-template.png",
+         render(compact_copy(src, "Quote", 20, "tfq", labels=labels), "Quote", hide_cols="LM", name="tfq"))
+
+
 def main():
+    if "--only-2026-12-08" in sys.argv:
+        for n in "123456789":
+            fn = globals().get(f"heroes_2026_12_08_0{n}")
+            if fn and (not any(a.startswith("--only-2026-12-08-0") for a in sys.argv) or f"--only-2026-12-08-0{n}" in sys.argv):
+                fn()
+        return
     if "--only-2026-12-07" in sys.argv:
         for n in "123456789":
             fn = globals().get(f"heroes_2026_12_07_0{n}")

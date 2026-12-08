@@ -30390,6 +30390,623 @@ def sibling_discount():
     wb.save(OUT / "tidy-tabs-sibling-discount.xlsx")
 
 
+PBR_LAST = 45
+PBR_SAMPLE = [
+    # (item, scheduled value, % complete last pay app, % complete to date) - fictional kitchen remodel
+    ("Demolition", 3200, 1.00, 1.00),
+    ("Rough plumbing", 5800, 0.60, 1.00),
+    ("Electrical", 6400, 0.50, 0.90),
+    ("Cabinets", 14500, 0, 0.40),
+    ("Countertops", 7900, 0, 0),
+    ("Flooring", 4600, 0, 0.25),
+    ("Paint and trim", 2600, 0, 0),
+    ("Cleanup and punch list", 3500, 0, 0),
+]
+
+
+def progress_billing_retainage():
+    wb = Workbook()
+    pa = wb.active
+    pa.title = "Pay app"
+    first, last = 6, PBR_LAST
+    rng = lambda c: f"{c}{first}:{c}{last}"
+
+    _settings_rows(pa, [
+        (1, "Retainage %", 0.10, "0.0%", "Yellow. From your contract, such as 10% or 5%."),
+        (2, "Pay app no.", 2, "0", "Yellow. For your records."),
+        (3, "Previous payments received", 8892, USD, "Yellow. What the owner has paid on earlier pay apps (not what you billed)."),
+    ], note_col="D")
+    _head_row(pa, 5, ["Item", "Scheduled value", "% complete last app", "% complete to date",
+                      "Previous completed", "Completed to date", "This period", "Balance to finish", "Check"],
+              [26, 14, 11, 11, 14, 14, 13, 14, 30], height=46)
+    for r in range(first, last + 1):
+        for col in "ABCD":
+            pa[f"{col}{r}"].fill = INPUT_FILL
+        for col in "BEFGH":
+            pa[f"{col}{r}"].number_format = USD
+        pa[f"C{r}"].number_format = pa[f"D{r}"].number_format = "0%"
+        pa[f"E{r}"] = f'=IF(NOT(ISNUMBER(B{r})),"",ROUND(B{r}*N(C{r}),2))'
+        pa[f"F{r}"] = f'=IF(NOT(ISNUMBER(B{r})),"",ROUND(B{r}*N(D{r}),2))'
+        pa[f"G{r}"] = f'=IF(NOT(ISNUMBER(B{r})),"",F{r}-E{r})'
+        pa[f"H{r}"] = f'=IF(NOT(ISNUMBER(B{r})),"",B{r}-F{r})'
+        pa[f"I{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}=""),"",'
+                       f'IF(NOT(ISNUMBER(B{r})),"Check scheduled value",'
+                       f'IF(OR(AND(C{r}<>"",NOT(ISNUMBER(C{r}))),AND(D{r}<>"",NOT(ISNUMBER(D{r})))),"Check: percent must be a number",'
+                       f'IF(OR(N(C{r})>1,N(D{r})>1),"Check: over 100% (type 40%, not 40)",'
+                       f'IF(OR(N(C{r})<0,N(D{r})<0),"Check: negative percent",'
+                       f'IF(N(D{r})<N(C{r}),"Check: lower than last app",""))))))')
+        _fill_cells(pa, "EFGHI", [r], FORMULA_FILL, align_right=False)
+        for col in "CD":
+            pa[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    for i, row in enumerate(PBR_SAMPLE):
+        for col, v in zip("ABCD", row):
+            pa[f"{col}{first + i}"] = v
+    pct_dv = DataValidation(type="decimal", operator="between", formula1="0", formula2="1", allow_blank=True,
+                            errorStyle="warning", error="Percent complete: 0% to 100%, such as 40%.")
+    val_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                            errorStyle="warning", error="Scheduled value: a number, such as 14500.")
+    ret_dv = DataValidation(type="decimal", operator="between", formula1="0", formula2="1", allow_blank=False,
+                            errorStyle="warning", error="Retainage: a percent, such as 10%.")
+    for dv in (pct_dv, val_dv, ret_dv):
+        pa.add_data_validation(dv)
+    pct_dv.add(f"C{first}:D{last}")
+    val_dv.add(f"B{first}:B{last}")
+    ret_dv.add("B1")
+    pa.conditional_formatting.add(f"I{first}:I{last}", FormulaRule(formula=[f'$I{first}<>""'], fill=ALERT_FILL))
+
+    pa.column_dimensions["J"].width = 3
+    pa.column_dimensions["K"].width = 40
+    pa.column_dimensions["L"].width = 15
+    pa["K5"], pa["L5"] = "Summary", "Value"
+    for c in ("K5", "L5"):
+        pa[c].fill, pa[c].font = HEADER_FILL, HEADER_FONT
+        pa[c].alignment = Alignment(vertical="center", wrap_text=True)
+    _summary_block(pa, "K", "L", [
+        (6, "Total contract (scheduled values)", f"=SUM({rng('B')})", USD),
+        (7, "Previous completed", f"=SUM({rng('E')})", USD),
+        (8, "Completed to date", f"=SUM({rng('F')})", USD),
+        (9, "% complete (whole contract)", '=IF(L6=0,"",L8/L6)', "0.00%"),
+        (10, "This period", f"=SUM({rng('G')})", USD),
+        (11, "Balance to finish", f"=SUM({rng('H')})", USD),
+        (12, "Retainage to date", "=ROUND(L8*$B$1,2)", USD),
+        (13, "Earned less retainage", "=L8-L12", USD),
+        (14, "Less previous payments (B3)", "=$B$3", USD),
+        (15, "Amount due this pay app", "=L13-L14", USD),
+        (16, "Rows showing Check", f'=SUMPRODUCT(({rng("I")}<>"")*1)', "0"),
+        (17, "Check: lines add up",
+         '=IF(AND(ROUND(L10-(L8-L7),2)=0,ROUND(L8+L11-L6,2)=0,L16=0),"OK","Check")', "@"),
+        (19, "Previous completed less retainage", "=L7-ROUND(L7*$B$1,2)", USD),
+    ])
+    pa["L15"].font = Font(bold=True)
+    pa["K20"] = "Compare L19 with B3: they match when every earlier pay app was paid in full at the same retainage %."
+    pa["K20"].font = Font(italic=True)
+    pa["K20"].alignment = Alignment(wrap_text=True, vertical="top")
+    pa.merge_cells("K20:L21")
+    pa.conditional_formatting.add("L17", FormulaRule(formula=['$L$17<>"OK"'], fill=ALERT_FILL))
+    pa.conditional_formatting.add("L17", FormulaRule(formula=['$L$17="OK"'], fill=DONE_FILL))
+    pa.freeze_panes = "A6"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Progress Billing With Retainage (Percent Complete on a Schedule of Values)",
+        "",
+        "1. Pay app tab, yellow cells: B1 retainage % from your contract, B2 the pay app number, B3 the payments the owner has already made on earlier pay apps.",
+        f"2. One row per line of your schedule of values (rows {first} to {last}): Item, Scheduled value, % complete on the last pay app and % complete to date. Percent complete is cumulative: the share of the line done so far, not this month's share.",
+        "3. Previous completed, E6: =IF(NOT(ISNUMBER(B6)),\"\",ROUND(B6*N(C6),2)). Completed to date, F6: =IF(NOT(ISNUMBER(B6)),\"\",ROUND(B6*N(D6),2)). This period, G6: =F6-E6. Balance to finish, H6: =B6-F6.",
+        "4. Retainage to date, L12: =ROUND(L8*$B$1,2), on the whole completed-to-date total. Earned less retainage, L13: =L8-L12. Amount due, L15: =L13-L14, where L14 is the previous payments in B3.",
+        "5. In the sample (a fictional $48,500.00 kitchen remodel, 10% retainage, pay app 2): $21,710.00 completed to date (44.76%), $11,830.00 this period, $2,171.00 retainage to date and $10,647.00 due.",
+        "6. Subtract what was paid, not what was billed. Subtracting last month's gross ($9,880.00) instead of the $8,892.00 received gives $9,659.00, $988.00 short, because last month's retainage is held back twice.",
+        "7. Do not bill % complete to date times the scheduled value as this month's work: in the sample that gives $19,539.00 after retainage, so the $8,892.00 already paid is billed again.",
+        "8. Check (I): a scheduled value that is not a number, a percent typed as 40 instead of 40%, a negative percent, or a percent lower than on the last pay app (a negative This period). L17 shows OK when this period equals completed to date minus previous completed, completed plus balance equals the contract, and no row shows Check.",
+        "9. A change order: add it as a new line with its own scheduled value. First pay app: % complete last app 0 and B3 0.",
+        "10. The retainage percent, when it drops and when it is released come from your contract. This sheet shows the amount held; it is not a legal form and gives no legal or payment-law advice.",
+        "",
+        "Sample data is fictional. Delete the yellow rows and type your own schedule of values.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    pa.page_setup.orientation = "landscape"
+    pa.print_title_rows = "5:5"
+    wb.save(OUT / "tidy-tabs-progress-billing-retainage.xlsx")
+
+
+UTM_LAST = 204
+UTM_SAMPLE = [
+    # (page URL, source, medium, campaign, content, term) - fictional shop on a reserved example domain
+    ("https://shop.example.com/holiday-gifts", "Newsletter", "Email", "Holiday Sale 2026", "Top Banner", ""),
+    ("https://shop.example.com/products/candle?variant=12", "instagram", "social", "holiday sale 2026", "", ""),
+    ("https://shop.example.com/faq#shipping", "facebook", "social", "holiday-sale-2026", "", ""),
+    ("https://shop.example.com/?ref=card", "postcard", "print", " Holiday Sale 2026 ", "qr code", ""),
+    ("shop.example.com/sale", "email", "email", "new-year-2027", "", ""),
+    ("https://shop.example.com/sale", "email", "", "new-year-2027", "", ""),
+    ("https://shop.example.com/sale", "Pinterest", "paid social", "gifts & more", "", "candle gifts"),
+]
+
+
+def utm_link_builder():
+    wb = Workbook()
+    ln = wb.active
+    ln.title = "Links"
+    first, last = 5, UTM_LAST
+
+    ln["A1"] = f"One row per link (yellow A:F, rows {first} to {last}). Source, medium and campaign are required; content and term are optional."
+    ln["A2"] = "Gray columns are formulas: H:L clean the values (lowercase, trimmed, spaces to -), N is the tagged link. Fictional sample on example.com."
+    for x in ("A1", "A2"):
+        ln[x].font = Font(italic=True)
+    _head_row(ln, 4, ["Page URL", "Source", "Medium", "Campaign", "Content (optional)", "Term (optional)", "",
+                      "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "# at",
+                      "Tagged link", "Length"],
+              [44, 12, 12, 18, 13, 13, 2, 12, 12, 18, 13, 11, 6, 70, 7], height=32)
+    ln["G4"].fill = PatternFill(fill_type=None)
+    for r in range(first, last + 1):
+        for col in "ABCDEF":
+            ln[f"{col}{r}"].fill = INPUT_FILL
+        for j, src in enumerate("BCDEF"):
+            col = "HIJKL"[j]
+            ln[f"{col}{r}"] = f'=SUBSTITUTE(LOWER(TRIM({src}{r}))," ","-")'
+        ln[f"M{r}"] = (f'=IF(TRIM(A{r})="","",IF(ISNUMBER(FIND("#",TRIM(A{r}))),FIND("#",TRIM(A{r})),'
+                       f'LEN(TRIM(A{r}))+1))')
+        base = f"LEFT(TRIM(A{r}),M{r}-1)"
+        ln[f"N{r}"] = (
+            f'=IF(AND(TRIM(A{r})="",H{r}="",I{r}="",J{r}="",K{r}="",L{r}=""),"",'
+            f'IF(OR(TRIM(A{r})="",H{r}="",I{r}="",J{r}=""),"Check: fill URL, source, medium, campaign",'
+            f'IF(AND(LEFT(LOWER(TRIM(A{r})),8)<>"https://",LEFT(LOWER(TRIM(A{r})),7)<>"http://"),"Check: URL must start with https://",'
+            f'IF(ISNUMBER(FIND("utm_",LOWER(A{r}))),"Check: URL already has utm_ tags",'
+            f'IF(SUMPRODUCT(LEN(H{r}:L{r})-LEN(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(H{r}:L{r},"&",""),"?",""),"#","")))>0,'
+            f'"Check: remove & ? # from values",'
+            f'{base}&IF(ISNUMBER(FIND("?",{base})),IF(OR(RIGHT({base},1)="?",RIGHT({base},1)="&"),"","&"),"?")'
+            f'&"utm_source="&H{r}&"&utm_medium="&I{r}&"&utm_campaign="&J{r}'
+            f'&IF(K{r}="","","&utm_content="&K{r})&IF(L{r}="","","&utm_term="&L{r})'
+            f'&MID(TRIM(A{r}),M{r},LEN(TRIM(A{r}))))))))')
+        ln[f"O{r}"] = f'=IF(OR(N{r}="",LEFT(N{r},6)="Check:"),"",LEN(N{r}))'
+        _fill_cells(ln, "HIJKLMNO", [r], FORMULA_FILL, align_right=False)
+        ln[f"M{r}"].alignment = ln[f"O{r}"].alignment = Alignment(horizontal="center", vertical="top")
+        ln[f"N{r}"].alignment = Alignment(wrap_text=True, vertical="top")
+        for col in "ABCDEFHIJKL":
+            ln[f"{col}{r}"].alignment = Alignment(vertical="top")
+    for i, row in enumerate(UTM_SAMPLE):
+        for col, v in zip("ABCDEF", row):
+            if v != "":
+                ln[f"{col}{first + i}"] = v
+    ln["P1"], ln["P2"] = "Links built", "Rows showing Check"
+    ln["Q1"] = f'=SUMPRODUCT((LEFT(N{first}:N{last},4)="http")*1)'
+    ln["Q2"] = f'=SUMPRODUCT((LEFT(N{first}:N{last},6)="Check:")*1)'
+    for x in ("P1", "P2"):
+        ln[x].font = Font(bold=True)
+    for x in ("Q1", "Q2"):
+        ln[x].fill = FORMULA_FILL
+        ln[x].number_format = "0"
+    ln.column_dimensions["P"].width = 20
+    ln.column_dimensions["Q"].width = 6
+    ln.conditional_formatting.add(f"N{first}:N{last}", FormulaRule(formula=[f'LEFT($N{first},6)="Check:"'], fill=ALERT_FILL))
+    ln.conditional_formatting.add("Q2", FormulaRule(formula=["$Q$2>0"], fill=ALERT_FILL))
+    ln.freeze_panes = "B5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: UTM Campaign Link Builder (Many Links at Once)",
+        "",
+        f"1. Links tab, yellow columns A:F (rows {first} to {last}): the page URL, then source, medium and campaign (required) and content and term (optional).",
+        "2. Clean values, H5 (and I:L the same way): =SUBSTITUTE(LOWER(TRIM(B5)),\" \",\"-\"). \"Holiday Sale 2026\" and \" Holiday Sale 2026 \" both become holiday-sale-2026. TRIM also turns two spaces in a row into one, so they become one -.",
+        "3. Where the # starts, M5: =IF(TRIM(A5)=\"\",\"\",IF(ISNUMBER(FIND(\"#\",TRIM(A5))),FIND(\"#\",TRIM(A5)),LEN(TRIM(A5))+1)). The tags go before the #: the part after # (such as #shipping) stays at the end of the link.",
+        "4. Tagged link, N5: the URL up to the #, then ? (or & when the URL already has a ?; nothing when it ends in ? or &), then utm_source, utm_medium, utm_campaign, utm_content and utm_term when they are filled, then the # part. The full formula is in N5.",
+        "5. In the sample: https://shop.example.com/products/candle?variant=12 becomes ...candle?variant=12&utm_source=instagram&utm_medium=social&utm_campaign=holiday-sale-2026, and https://shop.example.com/faq#shipping becomes ...faq?utm_source=facebook&utm_medium=social&utm_campaign=holiday-sale-2026#shipping.",
+        "6. Why not join with =A5&\"?utm_source=\"&B5&...: in the sample that gives two ? in 2 of 7 links (the URLs that already have ?variant=12 and ?ref=card), puts the tags after #shipping, and keeps spaces and capitals such as \"Holiday Sale 2026\".",
+        "7. Check messages in N: a required field is empty, the URL does not start with https:// or http://, the URL already has utm_ tags, or a value has & ? or # in it (those characters change the link). Q1 counts links built, Q2 counts rows showing Check.",
+        "8. Parameter names (utm_source, utm_medium, utm_campaign, utm_content, utm_term) are from Google's help page: https://support.google.com/analytics/answer/10917952",
+        "9. The sheet only builds text. Which sources, mediums and campaign names to use is your call; keep one spelling per channel.",
+        "",
+        "Sample data is fictional (shop.example.com is a reserved example domain). Delete the yellow rows to start your own list.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    ln.page_setup.orientation = "landscape"
+    ln.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-utm-link-builder.xlsx")
+
+
+CCT_LAST = 206
+CCT_YEARS = 10
+CCT_SAMPLE = [
+    # (closing date, property, sale price, commission %) - fictional agent, fictional properties
+    (date(2026, 3, 20), "Sample 1: condo", 389000, 0.025),
+    (date(2026, 4, 28), "Sample 2: two-story", 512500, 0.025),
+    (date(2026, 6, 12), "Sample 3: townhouse", 275000, 0.03),
+    (date(2026, 7, 31), "Sample 4: lake house", 640000, 0.025),
+    (date(2026, 9, 18), "Sample 5: ranch", 358000, 0.025),
+    (date(2026, 11, 6), "Sample 6: new build", 720000, 0.025),
+    (date(2026, 12, 11), "Sample 7: duplex", 299900, 0.03),
+    (date(2027, 2, 19), "Sample 8: bungalow", 415000, 0.025),
+    (date(2027, 3, 5), "Sample 9: cape cod", 468000, 0.025),
+    (date(2027, 4, 23), "Sample 10: condo", 330000, 0.03),
+]
+
+
+def commission_cap_tracker():
+    wb = Workbook()
+    dl = wb.active
+    dl.title = "Deals"
+    sm = wb.create_sheet("Summary")
+    first, last = 7, CCT_LAST
+    DA, DE, DF, DH, DI, DJ, DL = (f"Deals!${c}${first}:${c}${last}" for c in "AEFHIJL")
+
+    _settings_rows(dl, [
+        (1, "Split to the brokerage", 0.30, "0%", "Yellow. The brokerage's share of each commission, from your agreement."),
+        (2, "Annual cap", 16000, USD, "Yellow. The most the brokerage share adds up to in one cap year."),
+        (3, "Cap year starts", date(2026, 3, 1), US_DATE, "Yellow. Your anniversary date (any year on or before the first closing). Use day 1 to 28."),
+        (4, "Fee per deal", 195, USD, "Yellow. A flat fee per closing that is still charged after the cap. 0 if none."),
+    ], note_col="D")
+    dl.column_dimensions["D"].width = 12
+    _head_row(dl, 6, ["Closing date", "Property", "Sale price", "Commission %", "Gross commission",
+                      "Cap year starts", "Paid toward cap before", "Brokerage share", "Fee", "Agent net",
+                      "Left to cap after", "Check"],
+              [23, 22, 13, 12, 13, 12, 13, 13, 9, 13, 13, 30], height=46)
+    for r in range(first, last + 1):
+        for col in "ABCD":
+            dl[f"{col}{r}"].fill = INPUT_FILL
+        dl[f"A{r}"].number_format = dl[f"F{r}"].number_format = US_DATE
+        for col in "CEGHIJK":
+            dl[f"{col}{r}"].number_format = USD
+        dl[f"D{r}"].number_format = "0.00%"
+        dl[f"E{r}"] = f'=IF(OR(NOT(ISNUMBER(C{r})),NOT(ISNUMBER(D{r}))),"",ROUND(C{r}*D{r},2))'
+        dl[f"F{r}"] = (f'=IF(OR(NOT(ISNUMBER(A{r})),NOT(ISNUMBER($B$3))),"",IF(A{r}<$B$3,"",'
+                       f'EDATE($B$3,12*INT(DATEDIF($B$3,A{r},"m")/12))))')
+        dl[f"G{r}"] = f'=IF(OR(E{r}="",F{r}=""),"",SUMIFS($H${first - 1}:H{r - 1},$F${first - 1}:F{r - 1},F{r}))'
+        dl[f"H{r}"] = f'=IF(G{r}="","",MIN(ROUND(E{r}*$B$1,2),MAX(0,$B$2-G{r})))'
+        dl[f"I{r}"] = f'=IF(H{r}="","",$B$4)'
+        dl[f"J{r}"] = f'=IF(H{r}="","",E{r}-H{r}-I{r})'
+        dl[f"K{r}"] = f'=IF(H{r}="","",$B$2-G{r}-H{r})'
+        dl[f"L{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}=""),"",IF(NOT(ISNUMBER(A{r})),"Check closing date",'
+                       f'IF(NOT(ISNUMBER($B$3)),"Check cap year start (B3)",IF(A{r}<$B$3,"Check: closing before B3",'
+                       f'IF(A{r}<MAX($A${first - 1}:A{r - 1}),"Check: out of date order",'
+                       f'IF(OR(NOT(ISNUMBER(C{r})),NOT(ISNUMBER(D{r}))),"Check sale price and commission %",'
+                       f'IF(D{r}>=0.2,"Check commission % (type 2.5%, not 2.5)","")))))))')
+        _fill_cells(dl, "EFGHIJKL", [r], FORMULA_FILL, align_right=False)
+        dl[f"A{r}"].alignment = dl[f"F{r}"].alignment = Alignment(horizontal="center")
+    for i, row in enumerate(CCT_SAMPLE):
+        for col, v in zip("ABCD", row):
+            dl[f"{col}{first + i}"] = v
+    d_dv = DataValidation(type="date", operator="greaterThan", formula1="1", allow_blank=True,
+                          errorStyle="warning", error="Type the closing date, such as 09/18/2026.")
+    p_dv = DataValidation(type="decimal", operator="between", formula1="0", formula2="1", allow_blank=False,
+                          errorStyle="warning", error="A percent, such as 30%.")
+    dl.add_data_validation(d_dv)
+    dl.add_data_validation(p_dv)
+    d_dv.add(f"A{first}:A{last}")
+    d_dv.add("B3")
+    p_dv.add("B1")
+    p_dv.add(f"D{first}:D{last}")
+    dl.conditional_formatting.add(f"L{first}:L{last}", FormulaRule(formula=[f'$L{first}<>""'], fill=ALERT_FILL))
+    dl.conditional_formatting.add(f"H{first}:H{last}",
+                                  FormulaRule(formula=[f'AND(ISNUMBER($K{first}),$K{first}<=0)'], fill=DONE_FILL))
+    dl.freeze_panes = "A7"
+
+    # Summary: one row per cap year
+    sm["A1"] = "One row per cap year, from Deals B3 up to the last closing. Gray cells are formulas."
+    sm["A2"] = "A cap year runs from the anniversary date to the day before the next one."
+    for x in ("A1", "A2"):
+        sm[x].font = Font(italic=True)
+    _head_row(sm, 4, ["Cap year starts", "Cap year ends", "Deals", "Gross commission", "Paid to brokerage",
+                      "Left to cap", "Fees", "Agent net"], [13, 13, 8, 15, 15, 14, 11, 15], height=32)
+    srow0 = 5
+    srow_last = srow0 + CCT_YEARS - 1
+    for k in range(CCT_YEARS):
+        r = srow0 + k
+        sm[f"A{r}"] = (f'=IF(OR(NOT(ISNUMBER(Deals!$B$3)),COUNT({DA})=0),"",'
+                       f'IF(EDATE(Deals!$B$3,{12 * k})>MAX({DA}),"",EDATE(Deals!$B$3,{12 * k})))')
+        sm[f"B{r}"] = f'=IF(A{r}="","",EDATE(A{r},12)-1)'
+        sm[f"C{r}"] = f'=IF(A{r}="","",COUNTIFS({DF},A{r},{DH},">=0"))'
+        sm[f"D{r}"] = f'=IF(A{r}="","",SUMIFS({DE},{DF},A{r}))'
+        sm[f"E{r}"] = f'=IF(A{r}="","",SUMIFS({DH},{DF},A{r}))'
+        sm[f"F{r}"] = f'=IF(A{r}="","",Deals!$B$2-E{r})'
+        sm[f"G{r}"] = f'=IF(A{r}="","",SUMIFS({DI},{DF},A{r}))'
+        sm[f"H{r}"] = f'=IF(A{r}="","",SUMIFS({DJ},{DF},A{r}))'
+        sm[f"A{r}"].number_format = sm[f"B{r}"].number_format = US_DATE
+        for col in "DEFGH":
+            sm[f"{col}{r}"].number_format = USD
+        _fill_cells(sm, "ABCDEFGH", [r], FORMULA_FILL, align_right=False)
+        for col in "ABC":
+            sm[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    tr = srow_last + 1
+    sm[f"A{tr}"] = "Total"
+    sm[f"A{tr}"].font = Font(bold=True)
+    for col in "CDEGH":
+        sm[f"{col}{tr}"] = f"=SUM({col}{srow0}:{col}{srow_last})"
+        sm[f"{col}{tr}"].number_format = "0" if col == "C" else USD
+        sm[f"{col}{tr}"].fill = FORMULA_FILL
+        sm[f"{col}{tr}"].font = Font(bold=True)
+    sm.column_dimensions["I"].width = 3
+    sm.column_dimensions["J"].width = 40
+    sm.column_dimensions["K"].width = 15
+    sm["J4"], sm["K4"] = "Check", "Value"
+    for c in ("J4", "K4"):
+        sm[c].fill, sm[c].font = HEADER_FILL, HEADER_FONT
+    _summary_block(sm, "J", "K", [
+        (5, "Brokerage share on Deals", f"=SUM({DH})", USD),
+        (6, "Brokerage share in the cap years above", f"=E{tr}", USD),
+        (7, "Deal rows showing Check", f'=SUMPRODUCT(({DL}<>"")*1)', "0"),
+        (8, "Check: every deal is in a cap year",
+         '=IF(AND(ROUND(K5-K6,2)=0,K7=0),"OK","Check")', "@"),
+    ])
+    sm.conditional_formatting.add("K8", FormulaRule(formula=['$K$8<>"OK"'], fill=ALERT_FILL))
+    sm.conditional_formatting.add("K8", FormulaRule(formula=['$K$8="OK"'], fill=DONE_FILL))
+    sm.conditional_formatting.add(f"A{srow0}:H{srow_last}",
+                                  FormulaRule(formula=[f'AND(ISNUMBER($F{srow0}),$F{srow0}<=0)'], fill=DONE_FILL))
+    sm.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Real Estate Commission Split With an Annual Cap (Anniversary Cap Year)",
+        "",
+        "1. Deals tab, yellow cells: B1 the brokerage's split, B2 the annual cap, B3 the date your cap year starts (your anniversary; any past one works), B4 a per-deal fee that is still charged after the cap.",
+        f"2. One row per closing, in date order (rows {first} to {last}): closing date, property, sale price and commission %. Gross commission, E7: =ROUND(C7*D7,2).",
+        "3. Cap year starts, F7: =IF(OR(NOT(ISNUMBER(A7)),NOT(ISNUMBER($B$3))),\"\",IF(A7<$B$3,\"\",EDATE($B$3,12*INT(DATEDIF($B$3,A7,\"m\")/12)))). DATEDIF counts whole months since B3; INT(.../12) whole years; EDATE moves B3 forward that many years. A closing on the anniversary day starts the new cap year.",
+        "4. Paid toward cap before, G7: =IF(OR(E7=\"\",F7=\"\"),\"\",SUMIFS($H$6:H6,$F$6:F6,F7)), the brokerage share on the rows above in the same cap year. Brokerage share, H7: =IF(G7=\"\",\"\",MIN(ROUND(E7*$B$1,2),MAX(0,$B$2-G7))). The deal that crosses the cap pays only what is left; later deals in that cap year pay $0.00.",
+        "5. In the sample (fictional agent, 30% split, $16,000.00 cap, cap year from 03/01, $195.00 fee): the 09/18/2026 closing pays $1,963.75 instead of $2,685.00 and reaches the cap; 11/06/2026, 12/11/2026 and 02/19/2027 pay $0.00 to the brokerage. Cap year 03/01/2026 to 02/28/2027: $16,000.00. The new cap year starts with the 03/05/2027 closing: $6,480.00 so far.",
+        "6. Without a cap, 30% on every deal would be $34,412.85 instead of $22,480.00. A calendar-year cap (YEAR of the closing date) restarts on 01/01/2027 and charges the 02/19/2027 closing $3,112.50 that the anniversary cap year does not.",
+        "7. Summary tab: one row per cap year with deals, gross, paid to the brokerage, left to cap, fees and agent net. K8 shows OK when every deal's share lands in a cap year and no row shows Check.",
+        "8. Check (L): a closing date that is not a date, a date before B3, a date earlier than the row above (sort by closing date), a missing sale price or commission %, or a commission typed as 2.5 instead of 2.5%. Two closings on the same day: the upper row counts first.",
+        "9. The split, the cap, what is charged after the cap and when the cap year starts come from your brokerage agreement; your brokerage agreement decides. This sheet does arithmetic only.",
+        "",
+        "Sample data is fictional (10 closings, no real addresses). Delete the yellow rows to start your own list.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    dl.page_setup.orientation = "landscape"
+    sm.page_setup.orientation = "landscape"
+    dl.print_title_rows = "6:6"
+    sm.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-commission-cap-tracker.xlsx")
+
+
+BPD_LAST = 26
+BPD_G_PER_OZ = 28.349523125
+BPD_SAMPLE = [
+    # (ingredient, baker's %, flour?, liquid?) - fictional holiday sweet bread formula
+    ("Bread flour", 100, "Yes", ""),
+    ("Whole milk", 45, "", "Yes"),
+    ("Eggs", 20, "", "Yes"),
+    ("Butter", 20, "", ""),
+    ("Sugar", 12, "", ""),
+    ("Salt", 2, "", ""),
+    ("Instant yeast", 1.5, "", ""),
+    ("Orange zest", 1, "", ""),
+    ("Dried cranberries", 15, "", ""),
+]
+
+
+def bakers_percentage_dough():
+    wb = Workbook()
+    dg = wb.active
+    dg.title = "Dough"
+    first, last = 7, BPD_LAST
+    G = BPD_G_PER_OZ
+    rng = lambda c: f"${c}${first}:${c}${last}"
+
+    _settings_rows(dg, [
+        (1, "Loaves (or pieces)", 12, "0", "Yellow. How many you are making."),
+        (2, "Dough per loaf (oz)", 24, "0.0", "Yellow. Weight of one piece of dough in ounces. Grams: type =680/28.349523125."),
+        (3, "Extra for loss", 0.02, "0%", "Yellow. Dough left in the bowl and on the bench, such as 2%."),
+    ], note_col="D")
+    dg["A4"] = "Total dough (g)"
+    dg["A4"].font = Font(bold=True)
+    dg["B4"] = f'=IF(OR(NOT(ISNUMBER(B1)),NOT(ISNUMBER(B2)),NOT(ISNUMBER(B3))),"",B1*B2*{G}*(1+B3))'
+    dg["B4"].number_format = "#,##0.00"
+    dg["B4"].fill = FORMULA_FILL
+    dg["D4"] = "Loaves x ounces x 28.349523125 grams an ounce x (1 + extra)."
+    dg["D4"].font = Font(italic=True)
+    _head_row(dg, 6, ["Ingredient", "Baker's %", "Flour? (Yes)", "Liquid? (Yes)", "Grams", "Ounces", "Check"],
+              [24, 10, 10, 10, 11, 10, 30], height=32)
+    for r in range(first, last + 1):
+        for col in "ABCD":
+            dg[f"{col}{r}"].fill = INPUT_FILL
+        dg[f"B{r}"].number_format = "0.0"
+        dg[f"E{r}"] = f'=IF(OR(NOT(ISNUMBER(B{r})),NOT(ISNUMBER($J$8))),"",ROUND($J$8*B{r}/100,0))'
+        dg[f"E{r}"].number_format = "#,##0"
+        dg[f"F{r}"] = f'=IF(E{r}="","",ROUND(E{r}/{G},2))'
+        dg[f"F{r}"].number_format = "#,##0.00"
+        dg[f"G{r}"] = (f'=IF(AND(A{r}="",B{r}=""),"",IF(NOT(ISNUMBER(B{r})),"Check: percent must be a number",'
+                       f'IF(B{r}<0,"Check: negative percent",IF(A{r}="","Check: no ingredient name",""))))')
+        _fill_cells(dg, "EFG", [r], FORMULA_FILL, align_right=False)
+        for col in "BCDEF":
+            dg[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    for i, row in enumerate(BPD_SAMPLE):
+        for col, v in zip("ABCD", row):
+            if v != "":
+                dg[f"{col}{first + i}"] = v
+    yes_dv = DataValidation(type="list", formula1='"Yes"', allow_blank=True, errorStyle="warning",
+                            error="Type Yes or leave blank.")
+    pct_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                            errorStyle="warning", error="Baker's percent as a number: 45 for 45% of the flour.")
+    dg.add_data_validation(yes_dv)
+    dg.add_data_validation(pct_dv)
+    yes_dv.add(f"C{first}:D{last}")
+    pct_dv.add(f"B{first}:B{last}")
+    dg.conditional_formatting.add(f"G{first}:G{last}", FormulaRule(formula=[f'$G{first}<>""'], fill=ALERT_FILL))
+
+    dg.column_dimensions["H"].width = 3
+    dg.column_dimensions["I"].width = 36
+    dg.column_dimensions["J"].width = 14
+    dg["I6"], dg["J6"] = "Totals", "Value"
+    for c in ("I6", "J6"):
+        dg[c].fill, dg[c].font = HEADER_FILL, HEADER_FONT
+    _summary_block(dg, "I", "J", [
+        (7, "Sum of baker's percents", f"=SUM({rng('B')})", "0.0"),
+        (8, "Flour weight (g), before rounding", '=IF(OR(NOT(ISNUMBER(B4)),J7<=0),"",B4/(J7/100))', "#,##0.00"),
+        (9, "Flour rows add up to (%)", f'=SUMIF({rng("C")},"Yes",{rng("B")})', "0.0"),
+        (10, "Liquid rows as % of flour", f'=IF(J9<=0,"",SUMIF({rng("D")},"Yes",{rng("B")})/J9)', "0.0%"),
+        (11, "Total grams (rounded lines)", f"=SUM({rng('E')})", "#,##0"),
+        (12, "Grams a loaf", '=IF(OR(NOT(ISNUMBER(B1)),B1<=0),"",J11/B1)', "#,##0.0"),
+        (13, "Ounces a loaf", f'=IF(J12="","",J12/{G})', "0.00"),
+        (14, "Rounding difference (g)", '=IF(NOT(ISNUMBER(B4)),"",J11-B4)', "0.00"),
+        (15, "Rows showing Check", f'=SUMPRODUCT(({rng("G")}<>"")*1)', "0"),
+        (16, "Check",
+         '=IF(NOT(ISNUMBER(B4)),"Check B1:B3",IF(ROUND(J9,6)<>100,"Check: flour rows add up to "&J9&", not 100",'
+         'IF(J15>0,"Check the rows marked Check","OK")))', "@"),
+    ])
+    dg["I17"] = "Liquid % counts milk and eggs as whole ingredients; they are not all water, so this is not true hydration."
+    dg["I17"].font = Font(italic=True)
+    dg["I17"].alignment = Alignment(wrap_text=True, vertical="top")
+    dg.merge_cells("I17:J19")
+    dg.conditional_formatting.add("J16", FormulaRule(formula=['$J$16<>"OK"'], fill=ALERT_FILL))
+    dg.conditional_formatting.add("J16", FormulaRule(formula=['$J$16="OK"'], fill=DONE_FILL))
+    dg.freeze_panes = "A7"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Baker's Percentage Dough Calculator (Scale to a Loaf Count, Grams and Ounces)",
+        "",
+        "1. Dough tab, yellow cells: B1 how many loaves, B2 dough per loaf in ounces, B3 extra for loss. B4 is the total dough in grams: =B1*B2*28.349523125*(1+B3).",
+        f"2. Ingredients (rows {first} to {last}): name and baker's percent, where flour is 100 and every other ingredient is a percent of the flour weight. Mark flour rows Yes in C (two flours: 80 and 20) and liquid rows Yes in D.",
+        "3. Flour weight, J8: =IF(OR(NOT(ISNUMBER(B4)),J7<=0),\"\",B4/(J7/100)). J7 is the sum of all percents, so the flour is the total dough divided by (sum / 100).",
+        "4. Grams, E7: =IF(OR(NOT(ISNUMBER(B7)),NOT(ISNUMBER($J$8))),\"\",ROUND($J$8*B7/100,0)), whole grams. Ounces, F7: =ROUND(E7/28.349523125,2).",
+        "5. In the sample (fictional holiday sweet bread, 12 loaves of 24 oz plus 2%): total dough 8,327.96 g, percents add up to 216.5, flour 3,846.63 g. Rounded lines: flour 3,847 g, milk 1,731 g, eggs 769 g, butter 769 g, sugar 462 g, salt 77 g, yeast 58 g, zest 38 g, cranberries 577 g; 8,328 g in all, 694 g a loaf.",
+        "6. Do not read the percents as shares of the total dough (total x 45% for the milk): in the sample that adds up to 18,031 g, 2.165 times too much.",
+        "7. J16 shows OK when the flour rows add up to 100. Percents typed as decimals (1 for flour, 0.45 for milk) make the flour rows add up to 1, and J16 shows Check.",
+        "8. Liquid rows as % of flour (J10) adds the rows marked Yes in D. Milk and eggs are not all water, so this is not true hydration.",
+        "9. The percents are your own formula. This sheet does weight arithmetic only; it gives no food safety, storage or selling rules.",
+        "",
+        "Sample data is fictional. Type your own formula in the yellow rows.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    dg.page_setup.orientation = "landscape"
+    dg.print_title_rows = "6:6"
+    wb.save(OUT / "tidy-tabs-bakers-percentage-dough.xlsx")
+
+
+TFQ_LAST = 59
+TFQ_BANDS = [("Repetitions", 0.25), ("100%", 0.25), ("95-99%", 0.60), ("85-94%", 0.60),
+             ("75-84%", 1.00), ("No match", 1.00)]
+TFQ_SAMPLE = [
+    # (file, word counts per band in TFQ_BANDS order) - fictional year-end job
+    ("Product catalog", [1240, 860, 310, 420, 385, 3125]),
+    ("Website FAQ", [95, 0, 40, 65, 120, 1180]),
+    ("Gift card terms", [12, 210, 0, 18, 25, 96]),
+    ("Holiday email", [0, 0, 0, 0, 0, 420]),
+]
+
+
+def translation_fuzzy_match_quote():
+    wb = Workbook()
+    qt = wb.active
+    qt.title = "Quote"
+    first, last = 10, TFQ_LAST
+    rng = lambda c: f"${c}${first}:${c}${last}"
+
+    _settings_rows(qt, [
+        (1, "Rate per word", 0.14, '"$"#,##0.000', "Yellow. Your full rate for a new word."),
+        (2, "Minimum fee", 75, USD, "Yellow. 0 if you have no minimum."),
+        (3, "Minimum applies to", "Each file", "@", "Yellow. Each file or Whole job (B3 picks which total is the quote)."),
+    ], note_col="D")
+    mdv = DataValidation(type="list", formula1='"Each file,Whole job"', allow_blank=False, errorStyle="warning",
+                         error="Each file or Whole job.")
+    qt.add_data_validation(mdv)
+    mdv.add("B3")
+    qt["A5"], qt["A6"], qt["A7"] = "Match band", "Pay % of full rate", "Discount (1 - pay %)"
+    for x in ("A5", "A6", "A7"):
+        qt[x].font = Font(bold=True)
+    for j, (band, pay) in enumerate(TFQ_BANDS):
+        col = "BCDEFG"[j]
+        qt[f"{col}5"], qt[f"{col}6"] = band, pay
+        qt[f"{col}5"].fill = qt[f"{col}6"].fill = INPUT_FILL
+        qt[f"{col}6"].number_format = qt[f"{col}7"].number_format = "0%"
+        qt[f"{col}7"] = f'=IF(ISNUMBER({col}6),1-{col}6,"")'
+        qt[f"{col}7"].fill = FORMULA_FILL
+        for rr in (5, 6, 7):
+            qt[f"{col}{rr}"].alignment = Alignment(horizontal="center", wrap_text=True)
+    qt["H5"] = "Grid OK?"
+    qt["H5"].font = Font(bold=True)
+    qt["H6"] = ('=IF(COUNT($B$6:$G$6)<6,"Check: a pay % in every band",IF(COUNTIF($B$6:$G$6,">1")>0,'
+                '"Check: pay % over 100% (type 25%, not 25)",IF(COUNTIF($B$6:$G$6,"<0")>0,"Check: negative pay %","OK")))')
+    qt["H6"].fill = FORMULA_FILL
+    qt.conditional_formatting.add("H6", FormulaRule(formula=['$H$6<>"OK"'], fill=ALERT_FILL))
+    p_dv = DataValidation(type="decimal", operator="between", formula1="0", formula2="1", allow_blank=False,
+                          errorStyle="warning", error="Pay %: the share of the full rate you charge, such as 25%.")
+    qt.add_data_validation(p_dv)
+    p_dv.add("B6:G6")
+
+    _head_row(qt, 9, ["File", "", "", "", "", "", "", "Total words", "Weighted words", "Fee at rate",
+                      "Fee with per-file minimum", "Check"], [22, 11, 10, 10, 10, 10, 10, 11, 11, 12, 13, 30], height=46)
+    for col in "BCDEFG":
+        qt[f"{col}9"] = f"={col}5"
+    for r in range(first, last + 1):
+        for col in "ABCDEFG":
+            qt[f"{col}{r}"].fill = INPUT_FILL
+        for col in "BCDEFGH":
+            qt[f"{col}{r}"].number_format = "#,##0"
+        qt[f"H{r}"] = f'=IF(COUNT(B{r}:G{r})=0,"",SUM(B{r}:G{r}))'
+        qt[f"I{r}"] = f'=IF(OR(H{r}="",H{r}=0),"",SUMPRODUCT(B{r}:G{r},$B$6:$G$6))'
+        qt[f"I{r}"].number_format = "#,##0.00"
+        qt[f"J{r}"] = f'=IF(I{r}="","",ROUND(I{r}*$B$1,2))'
+        qt[f"K{r}"] = f'=IF(J{r}="","",MAX($B$2,J{r}))'
+        qt[f"J{r}"].number_format = qt[f"K{r}"].number_format = USD
+        qt[f"L{r}"] = (f'=IF(COUNTA(A{r}:G{r})=0,"",IF(SUMPRODUCT(ISTEXT(B{r}:G{r})*1)>0,"Check: word counts must be numbers",'
+                       f'IF(COUNTIF(B{r}:G{r},"<0")>0,"Check: negative word count",'
+                       f'IF(A{r}="","Check: no file name",IF(N(H{r})=0,"Check: 0 words","")))))')
+        _fill_cells(qt, "HIJKL", [r], FORMULA_FILL, align_right=False)
+        for col in "BCDEFGHIJK":
+            qt[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, (name, counts) in enumerate(TFQ_SAMPLE):
+        r = first + i
+        qt[f"A{r}"] = name
+        for col, v in zip("BCDEFG", counts):
+            qt[f"{col}{r}"] = v
+    w_dv = DataValidation(type="whole", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                          errorStyle="warning", error="A word count from your analysis report, such as 1240.")
+    qt.add_data_validation(w_dv)
+    w_dv.add(f"B{first}:G{last}")
+    qt.conditional_formatting.add(f"L{first}:L{last}", FormulaRule(formula=[f'$L{first}<>""'], fill=ALERT_FILL))
+
+    qt.column_dimensions["M"].width = 3
+    qt.column_dimensions["N"].width = 42
+    qt.column_dimensions["O"].width = 14
+    qt["N9"], qt["O9"] = "Summary", "Value"
+    for c in ("N9", "O9"):
+        qt[c].fill, qt[c].font = HEADER_FILL, HEADER_FONT
+    _summary_block(qt, "N", "O", [
+        (10, "Files", f"=COUNT({rng('J')})", "0"),
+        (11, "Total words", f"=SUM({rng('H')})", "#,##0"),
+        (12, "Weighted words", f"=SUM({rng('I')})", "#,##0.00"),
+        (13, "Total at rate (no minimum)", f"=SUM({rng('J')})", USD),
+        (14, "Total with the minimum on each file", f"=SUM({rng('K')})", USD),
+        (15, "Total with one minimum for the whole job", '=IF(O10=0,0,MAX($B$2,O13))', USD),
+        (16, "Quote (B3)", '=IF($B$3="Whole job",O15,IF($B$3="Each file",O14,""))', USD),
+        (17, "All words at the full rate", "=ROUND(O11*$B$1,2)", USD),
+        (18, "Less than the full rate by", '=IF(O16="","",O17-O16)', USD),
+        (19, "Rows showing Check", f'=SUMPRODUCT(({rng("L")}<>"")*1)', "0"),
+        (20, "Check",
+         f'=IF($H$6<>"OK","Check the pay % grid",IF(O16="","Check B3: Each file or Whole job",'
+         f'IF(OR(SUM($B${first}:$G${last})<>O11,O19>0),"Check the rows marked Check","OK")))', "@"),
+    ])
+    qt["O16"].font = Font(bold=True)
+    qt.conditional_formatting.add("O20", FormulaRule(formula=['$O$20<>"OK"'], fill=ALERT_FILL))
+    qt.conditional_formatting.add("O20", FormulaRule(formula=['$O$20="OK"'], fill=DONE_FILL))
+    qt.freeze_panes = "B10"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Translation Quote With a Fuzzy Match Grid (Weighted Words and a Minimum Fee)",
+        "",
+        "1. Quote tab, yellow cells: B1 your full rate per word, B2 your minimum fee, B3 whether the minimum applies to each file or to the whole job.",
+        "2. Rows 5 and 6 (yellow): your match bands and the pay % for each, the share of the full rate you charge. Row 7 shows the discount (1 - pay %). If your grid lists discounts, type 1 minus the discount: 75% off is a pay % of 25%.",
+        f"3. One row per file (rows {first} to {last}): the word count in each band from your analysis report.",
+        f"4. Weighted words, I{first}: =IF(OR(H{first}=\"\",H{first}=0),\"\",SUMPRODUCT(B{first}:G{first},$B$6:$G$6)). Each band's words times its pay %, added up. Fee at rate, J{first}: =ROUND(I{first}*$B$1,2). With the minimum on each file, K{first}: =MAX($B$2,J{first}).",
+        "5. O15 uses one minimum for the whole job: =MAX($B$2,O13). O16 is the quote B3 picks.",
+        "6. In the sample (fictional, $0.14 a word, $75.00 minimum, 4 files, 8,621 words): 6,467.05 weighted words. Fees at rate $626.22, $194.15, $26.22 and $58.80. With the minimum on each file: $970.37 (the two small files go up to $75.00). With one minimum for the job: $905.39.",
+        "7. Common mistakes: all words at the full rate gives $1,206.94; typing the discount where the grid wants the pay % (75% instead of 25%) gives $486.38 with the minimum on each file.",
+        "8. Check (L): word counts that are text or negative, a row with counts but no file name, or a file with 0 words. H6 checks the grid (a pay % in every band, none over 100%). O20 shows OK when the band columns add up to the total words.",
+        "9. Your bands, pay percents, rate and minimum are your own. To use different bands, rename row 5 and change row 6. This sheet does no pricing advice.",
+        "",
+        "Sample data is fictional. Delete the yellow rows to start your own quote.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    qt.page_setup.orientation = "landscape"
+    qt.print_title_rows = "9:9"
+    wb.save(OUT / "tidy-tabs-translation-fuzzy-match-quote.xlsx")
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     inventory()
@@ -30691,4 +31308,9 @@ if __name__ == "__main__":
     add_year_to_month_day_dates()
     heating_degree_days_refill()
     sibling_discount()
+    progress_billing_retainage()
+    utm_link_builder()
+    commission_cap_tracker()
+    bakers_percentage_dough()
+    translation_fuzzy_match_quote()
     print("\n".join(sorted(p.name for p in OUT.iterdir())))

@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-apply-sibling-discount-to-class.html
 title: How to Apply a Sibling Discount to Class Fees in Excel and Google Sheets
 labels: excel-formulas, small-business, formulas
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies with row-order numbering, a trailing space in a Family ID, a fee typed as text, a missing Family ID, a Family ID not on Families, a 0%/20% table, two siblings at the same fee and 30 random sets checked against a Python model; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

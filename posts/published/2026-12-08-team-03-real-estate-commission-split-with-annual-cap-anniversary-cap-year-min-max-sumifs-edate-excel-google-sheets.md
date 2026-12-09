@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-track-real-estate-commission.html
 title: How to Track a Real Estate Commission Split With an Annual Cap in Excel and Google Sheets
 labels: excel-formulas, small-business, sales
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies with a closing on the anniversary and the day before, a deal landing exactly on the cap, two closings on one day, a 01/01 cap year, a 20% split with no fee, rows out of order, a commission typed as 3, a closing before the cap year start, a sale price typed as text, an earlier start year, the start date typed as text, 200 full rows and 200 random sets checked against a Python model; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

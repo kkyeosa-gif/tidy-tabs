@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-scale-bread-recipe-with-bakers.html
 title: How to Scale a Bread Recipe With Baker's Percentages in Excel and Google Sheets
 labels: excel-formulas, small-business, food-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies with two flours, percents typed as decimals, a blank row, 1 loaf, loaf weight in grams, 0% extra, a 40% add-in, a percent typed as text, a missing name, a negative percent, a loaf count typed as text, the percent-of-total trap and 200 random sets checked against a Python model; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

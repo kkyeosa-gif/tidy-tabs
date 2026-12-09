@@ -31007,6 +31007,757 @@ def translation_fuzzy_match_quote():
     wb.save(OUT / "tidy-tabs-translation-fuzzy-match-quote.xlsx")
 
 
+SAB_ITEMS_LAST = 104
+SAB_BIDS_LAST = 1004
+SAB_CO_LAST = 204
+SAB_ITEMS = [
+    # (item #, item, donor, opening bid, min increment, buy it now) - fictional PTA holiday gala
+    (1, "Spa gift basket", "Donor A", 50, 5, None),
+    (2, "Signed football", "Donor B", 75, 10, None),
+    (3, "Family photo session", "Donor C", 100, 10, None),
+    (4, "Restaurant gift cards", "Donor D", 40, 5, None),
+    (5, "Handmade quilt", "Donor E", 120, 10, None),
+    (6, "Weekend cabin stay", "Donor F", 200, 25, None),
+]
+SAB_BIDS = [
+    # (item #, bidder #, amount) in the order written on each paper bid sheet
+    (1, 112, 50), (1, 105, 55), (1, 131, 65), (1, 112, 70), (1, 140, 72),
+    (2, 120, 75), (2, 105, 85), (2, 120, 100),
+    (3, 118, 90),
+    (4, 131, 40), (4, 140, 45), (4, 131, 50), (4, 112, 60),
+    (5, 105, 120), (5, 126, 130), (5, 140, 140), (5, 126, 150), (5, 105, 165),
+    (6, 118, 200), (6, 131, 225), (6, 118, 250),
+]
+SAB_BIDDERS = [(105, None), (112, None), (118, 250), (120, None), (126, None), (131, None), (140, None)]
+
+
+def silent_auction_bid_tracker():
+    wb = Workbook()
+    it = wb.active
+    it.title = "Items"
+    bd = wb.create_sheet("Bids")
+    co = wb.create_sheet("Checkout")
+    ifirst, ilast = 5, SAB_ITEMS_LAST
+    bfirst, blast = 5, SAB_BIDS_LAST
+    cfirst, clast = 5, SAB_CO_LAST
+    IA, ID, IE, IF_, IG, IH = (f"Items!${c}${ifirst}:${c}${ilast}" for c in "ADEFGH")
+    BA, BB, BF, BG, BH = (f"Bids!${c}${bfirst}:${c}${blast}" for c in "ABFGH")
+    usd0 = '"$"#,##0.00;-"$"#,##0.00;""'
+
+    # Items
+    it["A1"] = "Silent auction items"
+    it["A1"].font = Font(bold=True, size=13)
+    it["A2"] = ("Yellow: one row per item with the event's own opening bid and minimum increment. "
+                "Gray cells fill in from the Bids tab.")
+    it["A2"].font = Font(italic=True)
+    _head_row(it, 4, ["Item #", "Item", "Donor (optional)", "Opening bid", "Min increment",
+                      "Buy it now (optional)", "Winning bid", "Winner (bidder #)", "Valid bids", "Check"],
+              [8, 26, 16, 11, 11, 12, 12, 13, 8, 34], height=32)
+    for r in range(ifirst, ilast + 1):
+        for col in "ABCDEF":
+            it[f"{col}{r}"].fill = INPUT_FILL
+        for col in "DEFG":
+            it[f"{col}{r}"].number_format = USD
+        it[f"G{r}"] = f'=IF(A{r}="","",SUMPRODUCT(MAX(({BA}=A{r})*{BF})))'
+        it[f"H{r}"] = f'=IF(G{r}="","",IF(G{r}=0,"No valid bid",INDEX({BB},MATCH(A{r}&"|"&G{r},{BG},0))))'
+        it[f"I{r}"] = f'=IF(A{r}="","",COUNTIFS({BA},A{r},{BF},">0"))'
+        it[f"J{r}"] = (f'=IF(A{r}="",IF(COUNTA(B{r}:F{r})>0,"Check: no item #",""),'
+                       f'IF(COUNTIF($A${ifirst}:$A${ilast},A{r})>1,"Check: item # used twice",'
+                       f'IF(OR(NOT(ISNUMBER(D{r})),NOT(ISNUMBER(E{r}))),"Check: opening bid and increment must be numbers",'
+                       f'IF(AND(F{r}<>"",NOT(ISNUMBER(F{r}))),"Check: buy it now must be a number",""))))')
+        _fill_cells(it, "GHIJ", [r], FORMULA_FILL, align_right=False)
+        for col in "ADEFGHI":
+            it[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, row in enumerate(SAB_ITEMS):
+        for col, v in zip("ABCDEF", row):
+            if v is not None:
+                it[f"{col}{ifirst + i}"] = v
+    it.conditional_formatting.add(f"J{ifirst}:J{ilast}", FormulaRule(formula=[f'$J{ifirst}<>""'], fill=ALERT_FILL))
+    it.conditional_formatting.add(f"H{ifirst}:H{ilast}", FormulaRule(formula=[f'$H{ifirst}="No valid bid"'], fill=ALERT_FILL))
+    it.freeze_panes = "C5"
+
+    # Bids
+    bd["A1"] = "Bids, typed in the order written on each paper bid sheet"
+    bd["A1"].font = Font(bold=True, size=13)
+    bd["A2"] = ("Yellow: item #, bidder # and amount. Keep each sheet's lines in the order they were written: "
+                "a bid counts only if it meets the opening bid, or the high so far plus the increment.")
+    bd["A2"].font = Font(italic=True)
+    _head_row(bd, 4, ["Item #", "Bidder #", "Amount", "High before this line", "Needed (minimum)",
+                      "Valid amount", "Key", "Status"], [8, 9, 11, 12, 12, 11, 10, 40], height=32)
+
+    def ilook(col, r):
+        return f"INDEX(Items!${col}${ifirst}:${col}${ilast},MATCH(A{r},{IA},0))"
+
+    for r in range(bfirst, blast + 1):
+        for col in "ABC":
+            bd[f"{col}{r}"].fill = INPUT_FILL
+        bd[f"C{r}"].number_format = USD
+        if r == bfirst:
+            bd[f"D{r}"] = f'=IF(A{r}="","",0)'
+        else:
+            bd[f"D{r}"] = f'=IF(A{r}="","",SUMPRODUCT(MAX(($A${bfirst}:A{r - 1}=A{r})*$F${bfirst}:F{r - 1})))'
+        bd[f"E{r}"] = (f'=IF(A{r}="","",IF(ISNA(MATCH(A{r},{IA},0)),"",'
+                       f'IF(D{r}=0,{ilook("D", r)},D{r}+{ilook("E", r)})))')
+        closed = f'AND(ISNUMBER({ilook("F", r)}),D{r}>={ilook("F", r)})'
+        bd[f"F{r}"] = (f'=IF(OR(E{r}="",B{r}="",NOT(ISNUMBER(C{r}))),0,IF({closed},0,'
+                       f'IF(C{r}>=E{r},C{r},0)))')
+        bd[f"G{r}"] = f'=IF(F{r}>0,A{r}&"|"&F{r},"")'
+        bd[f"H{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}=""),"",IF(A{r}="","Check: no item #",'
+                       f'IF(E{r}="","Check: item # not on Items tab",IF(B{r}="","Check: no bidder #",'
+                       f'IF(NOT(ISNUMBER(C{r})),"Check: amount must be a number",'
+                       f'IF({closed},"Closed: buy it now price reached",'
+                       f'IF(F{r}>0,IF(COUNTIF(Checkout!$A${cfirst}:$A${clast},B{r})=0,'
+                       f'"Check: bidder # not on Checkout tab (bid counts)","OK"),'
+                       f'"Below minimum "&TEXT(E{r},"$#,##0.00"))))))))')
+        for col in "DEF":
+            bd[f"{col}{r}"].number_format = usd0 if col == "F" else USD
+        _fill_cells(bd, "DEFGH", [r], FORMULA_FILL, align_right=False)
+        for col in "ABCDEF":
+            bd[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, row in enumerate(SAB_BIDS):
+        for col, v in zip("ABC", row):
+            bd[f"{col}{bfirst + i}"] = v
+    amt_dv = DataValidation(type="decimal", operator="greaterThan", formula1="0", allow_blank=True,
+                            errorStyle="warning", error="Type the amount as a number, such as 70 (no $ sign).")
+    bd.add_data_validation(amt_dv)
+    amt_dv.add(f"C{bfirst}:C{blast}")
+    bd.conditional_formatting.add(f"H{bfirst}:H{blast}",
+                                  FormulaRule(formula=[f'AND($H{bfirst}<>"",$H{bfirst}<>"OK")'], fill=ALERT_FILL))
+    bd.freeze_panes = "A5"
+
+    # Checkout
+    co["A1"] = "Checkout: what each bidder owes for the items they won"
+    co["A1"].font = Font(bold=True, size=13)
+    co["A2"] = "Yellow: every registered bidder # (and a name if you like), and what they paid at checkout."
+    co["A2"].font = Font(italic=True)
+    _head_row(co, 4, ["Bidder #", "Name (optional)", "Items won", "Amount owed", "Paid", "Balance", "Check"],
+              [9, 18, 9, 12, 11, 11, 28], height=32)
+    for r in range(cfirst, clast + 1):
+        for col in "ABE":
+            co[f"{col}{r}"].fill = INPUT_FILL
+        co[f"C{r}"] = f'=IF(A{r}="","",COUNTIF({IH},A{r}))'
+        co[f"D{r}"] = f'=IF(A{r}="","",SUMIF({IH},A{r},{IG}))'
+        co[f"F{r}"] = f'=IF(A{r}="","",D{r}-N(E{r}))'
+        co[f"G{r}"] = (f'=IF(A{r}="",IF(COUNTA(B{r},E{r})>0,"Check: no bidder #",""),'
+                       f'IF(COUNTIF($A${cfirst}:$A${clast},A{r})>1,"Check: bidder # listed twice",'
+                       f'IF(N(E{r})>D{r},"Check: paid more than owed","")))')
+        for col in "DEF":
+            co[f"{col}{r}"].number_format = USD
+        _fill_cells(co, "CDFG", [r], FORMULA_FILL, align_right=False)
+        for col in "ACDEF":
+            co[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, (b, paid) in enumerate(SAB_BIDDERS):
+        co[f"A{cfirst + i}"] = b
+        if paid is not None:
+            co[f"E{cfirst + i}"] = paid
+    co.conditional_formatting.add(f"G{cfirst}:G{clast}", FormulaRule(formula=[f'$G{cfirst}<>""'], fill=ALERT_FILL))
+    co.column_dimensions["H"].width = 3
+    co.column_dimensions["I"].width = 40
+    co.column_dimensions["J"].width = 13
+    co["I4"], co["J4"] = "Summary", "Value"
+    for c in ("I4", "J4"):
+        co[c].fill, co[c].font = HEADER_FILL, HEADER_FONT
+    _summary_block(co, "I", "J", [
+        (5, "Total of winning bids (Items tab)", f"=SUM({IG})", USD),
+        (6, "Items with a winner", f'=COUNTIF({IG},">0")', "0"),
+        (7, "Items with no valid bid", f'=COUNTIF({IH},"No valid bid")', "0"),
+        (8, "Total owed on this tab", f"=SUM(D{cfirst}:D{clast})", USD),
+        (9, "Items won on this tab", f"=SUM(C{cfirst}:C{clast})", "0"),
+        (10, "Paid", f"=SUM(E{cfirst}:E{clast})", USD),
+        (11, "Balance still to collect", f"=SUM(F{cfirst}:F{clast})", USD),
+        (12, "Bid lines showing Check", f'=SUMPRODUCT((LEFT({BH},5)="Check")*1)', "0"),
+        (13, "Item and bidder rows showing Check",
+         f'=SUMPRODUCT((LEFT(Items!$J${ifirst}:$J${ilast},5)="Check")*1)+SUMPRODUCT((LEFT(G{cfirst}:G{clast},5)="Check")*1)', "0"),
+        (14, "Check",
+         '=IF(J12+J13>0,"Check the rows marked Check",'
+         'IF(OR(ROUND(J8-J5,2)<>0,J9<>J6),"Check: a winner is not on this tab","OK"))', "@"),
+    ])
+    co.conditional_formatting.add("J14", FormulaRule(formula=['$J$14<>"OK"'], fill=ALERT_FILL))
+    co.conditional_formatting.add("J14", FormulaRule(formula=['$J$14="OK"'], fill=DONE_FILL))
+    co.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Silent Auction Bid Tracker (Winning Bids, Minimum Increment and Checkout Totals)",
+        "",
+        "1. Items tab, yellow cells: one row per item with its item #, the opening bid and the minimum increment (your event's own rules). Buy it now is optional: a bid at or above it ends the item.",
+        f"2. Bids tab, yellow cells: item #, bidder # and amount for every line on every paper bid sheet, in the order they were written (rows {bfirst} to {blast}).",
+        f"3. High before this line, D{bfirst + 1}: =SUMPRODUCT(MAX(($A${bfirst}:A{bfirst}=A{bfirst + 1})*$F${bfirst}:F{bfirst})), the highest valid bid on that item in the rows above. Needed (E): the opening bid when there is no valid bid yet, otherwise the high so far plus the increment.",
+        f"4. Valid amount (F): the amount when it is at least Needed, otherwise 0. Status (H) shows OK or, for example, Below minimum $75.00.",
+        f"5. Items tab: Winning bid, G{ifirst}: =IF(A{ifirst}=\"\",\"\",SUMPRODUCT(MAX(({BA}=A{ifirst})*{BF}))). Winner, H{ifirst}: the bidder # on the line with that item and amount (MATCH on the Key column), or No valid bid.",
+        f"6. Checkout tab: list every bidder #. Amount owed, D{cfirst}: =IF(A{cfirst}=\"\",\"\",SUMIF({IH},A{cfirst},{IG})), only the items they won.",
+        "7. In the sample (fictional gala, 6 items, 21 bid lines): winning bids $70.00 (bidder 112), $100.00 (120), No valid bid, $60.00 (112), $165.00 (105) and $250.00 (118); bidder 112 owes $130.00 for 2 items; $645.00 raised in all. Bidder 140's $72.00 on the basket shows Below minimum $75.00.",
+        "8. Common mistakes: adding up every bid a bidder wrote (SUMIF over the Bids tab) bills $2,237.00 in the sample; taking the top number on each sheet without the rule gives the basket to a $72.00 bid and the photo session to a $90.00 bid under its $100.00 opening bid.",
+        "9. Check cells flag unknown item #s, amounts typed as text (\"$70\"), blank bidder #s, a bidder # missing from Checkout, and repeated item or bidder #s. Checkout J14 shows OK when the owed total matches the winning bids.",
+        "10. The opening bid, increment and buy it now are your event's rules. This sheet does arithmetic only; ask your tax preparer about donation receipts.",
+        "",
+        "Sample data is fictional. Delete the yellow sample rows to start your own auction.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    for ws in (it, co):
+        ws.page_setup.orientation = "landscape"
+    it.print_title_rows = "4:4"
+    bd.print_title_rows = "4:4"
+    co.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-silent-auction-bid-tracker.xlsx")
+
+
+EOQ_LAST = 54
+EOQ_TIERS = [(1, 0), (12, 0.10), (24, 0.15), (48, 0.20)]
+EOQ_DESIGNS = [("Logo left chest", 7350, 45), ("Cap logo", 5200, 45), ("First name", 1800, 0)]
+EOQ_LINES = [
+    # (design, item / size, qty) - fictional company holiday gift order
+    ("Logo left chest", "Jacket S", 6), ("Logo left chest", "Jacket M", 8), ("Logo left chest", "Jacket L", 7),
+    ("Logo left chest", "Jacket XL", 4), ("Cap logo", "Cap", 10), ("First name", "Jacket names", 25),
+]
+
+
+def embroidery_order_quote():
+    wb = Workbook()
+    qt = wb.active
+    qt.title = "Quote"
+    rt = wb.create_sheet("Rates")
+    first, last = 5, EOQ_LAST
+    RA, RB, RC = "Rates!$A$8:$A$27", "Rates!$B$8:$B$27", "Rates!$C$8:$C$27"
+
+    # Rates
+    _settings_rows(rt, [
+        (1, "Rate per 1,000 stitches", 1.25, USD, "Yellow. Stitches are rounded up to the next 1,000."),
+        (2, "Minimum per piece", 6, USD, "Yellow. Applied after the discount. 0 if none."),
+    ], note_col="C")
+    rt.column_dimensions["A"].width = 24
+    rt.column_dimensions["B"].width = 12
+    rt.column_dimensions["C"].width = 46
+    rt.column_dimensions["D"].width = 3
+    rt.column_dimensions["E"].width = 14
+    rt.column_dimensions["F"].width = 11
+    rt["E1"], rt["F1"] = "From pieces (one design)", "Discount"
+    for c in ("E1", "F1"):
+        rt[c].fill, rt[c].font = HEADER_FILL, HEADER_FONT
+        rt[c].alignment = Alignment(wrap_text=True, vertical="center")
+    rt.row_dimensions[1].height = 30
+    for i, (q, d) in enumerate(EOQ_TIERS):
+        r = 2 + i
+        rt[f"E{r}"], rt[f"F{r}"] = q, d
+        rt[f"E{r}"].fill = rt[f"F{r}"].fill = INPUT_FILL
+        rt[f"F{r}"].number_format = "0%"
+    rt["E6"] = "Smallest first; the first row should be 1."
+    rt["E6"].font = Font(italic=True)
+    for c, t in zip("ABC", ["Design", "Stitches", "Digitizing fee (one time)"]):
+        rt[f"{c}7"] = t
+        rt[f"{c}7"].fill, rt[f"{c}7"].font = HEADER_FILL, HEADER_FONT
+    for r in range(8, 28):
+        for col in "ABC":
+            rt[f"{col}{r}"].fill = INPUT_FILL
+        rt[f"B{r}"].number_format = "#,##0"
+        rt[f"C{r}"].number_format = USD
+    for i, (d, s, fee) in enumerate(EOQ_DESIGNS):
+        rt[f"A{8 + i}"], rt[f"B{8 + i}"], rt[f"C{8 + i}"] = d, s, fee
+
+    # Quote
+    qt["A1"] = "Quote for"
+    qt["A1"].font = Font(bold=True)
+    qt["B1"] = "Sample company (fictional)"
+    qt["B1"].fill = INPUT_FILL
+    qt["A2"] = ("Yellow: one line per design and size. The discount tier comes from all pieces of the same design "
+                "on this quote; the digitizing fee is charged once, on the first line of each design.")
+    qt["A2"].font = Font(italic=True)
+    _head_row(qt, 4, ["Design", "Item / size", "Qty", "Pieces of this design", "Discount", "Per piece",
+                      "Pieces total", "Digitizing", "Line total", "Check"],
+              [18, 16, 7, 11, 9, 10, 11, 11, 11, 32], height=32)
+
+    def rlook(rng, r):
+        return f"INDEX({rng},MATCH(A{r},{RA},0))"
+
+    for r in range(first, last + 1):
+        for col in "ABC":
+            qt[f"{col}{r}"].fill = INPUT_FILL
+        known = f"ISNUMBER(MATCH(A{r},{RA},0))"
+        qt[f"D{r}"] = f'=IF(A{r}="","",SUMIF($A${first}:$A${last},A{r},$C${first}:$C${last}))'
+        qt[f"E{r}"] = (f'=IF(D{r}="","",IF(D{r}<Rates!$E$2,0,'
+                       f'INDEX(Rates!$F$2:$F$5,MATCH(D{r},Rates!$E$2:$E$5,1))))')
+        qt[f"F{r}"] = (f'=IF(OR(A{r}="",NOT({known})),"",MAX(Rates!$B$2,'
+                       f'ROUND(ROUNDUP({rlook(RB, r)}/1000,0)*Rates!$B$1*(1-E{r}),2)))')
+        qt[f"G{r}"] = f'=IF(OR(F{r}="",NOT(ISNUMBER(C{r}))),"",F{r}*C{r})'
+        qt[f"H{r}"] = f'=IF(F{r}="","",IF(COUNTIF($A${first}:A{r},A{r})=1,{rlook(RC, r)},0))'
+        qt[f"I{r}"] = f'=IF(OR(G{r}="",H{r}=""),"",G{r}+H{r})'
+        qt[f"J{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}=""),"",IF(A{r}="","Check: no design",'
+                       f'IF(NOT({known}),"Check: design not on Rates tab",'
+                       f'IF(NOT(ISNUMBER(C{r})),"Check: qty must be a whole number",'
+                       f'IF(OR(C{r}<0,C{r}<>INT(C{r})),"Check: qty must be a whole number","")))))')
+        qt[f"E{r}"].number_format = "0%"
+        for col in "FGHI":
+            qt[f"{col}{r}"].number_format = USD
+        _fill_cells(qt, "DEFGHIJ", [r], FORMULA_FILL, align_right=False)
+        for col in "CDEFGHI":
+            qt[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, row in enumerate(EOQ_LINES):
+        for col, v in zip("ABC", row):
+            qt[f"{col}{first + i}"] = v
+    d_dv = DataValidation(type="list", formula1=RA, allow_blank=True, errorStyle="warning",
+                          error="Pick a design from the Rates tab.")
+    qt.add_data_validation(d_dv)
+    d_dv.add(f"A{first}:A{last}")
+    q_dv = DataValidation(type="whole", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                          errorStyle="warning", error="Qty as a whole number of pieces.")
+    qt.add_data_validation(q_dv)
+    q_dv.add(f"C{first}:C{last}")
+    qt.conditional_formatting.add(f"J{first}:J{last}", FormulaRule(formula=[f'$J{first}<>""'], fill=ALERT_FILL))
+
+    qt.column_dimensions["K"].width = 3
+    qt.column_dimensions["L"].width = 38
+    qt.column_dimensions["M"].width = 13
+    qt["L4"], qt["M4"] = "Summary", "Value"
+    for c in ("L4", "M4"):
+        qt[c].fill, qt[c].font = HEADER_FILL, HEADER_FONT
+    _summary_block(qt, "L", "M", [
+        (5, "Pieces", f"=SUM(C{first}:C{last})", "#,##0"),
+        (6, "Embroidery", f"=SUM(G{first}:G{last})", USD),
+        (7, "Digitizing fees", f"=SUM(H{first}:H{last})", USD),
+        (8, "Order total", f"=SUM(I{first}:I{last})", USD),
+        (9, "Digitizing fees for designs used (Rates)",
+         f"=SUMPRODUCT({RC}*(COUNTIF($A${first}:$A${last},{RA})>0)*({RA}<>\"\"))", USD),
+        (10, "Rows showing Check", f'=SUMPRODUCT((J{first}:J{last}<>"")*1)', "0"),
+        (11, "Check",
+         '=IF(M10>0,"Check the rows marked Check",IF(OR(ROUND(M7-M9,2)<>0,ROUND(M8-M6-M7,2)<>0),'
+         '"Check: totals do not add up","OK"))', "@"),
+    ])
+    qt["M8"].font = Font(bold=True)
+    qt.conditional_formatting.add("M11", FormulaRule(formula=['$M$11<>"OK"'], fill=ALERT_FILL))
+    qt.conditional_formatting.add("M11", FormulaRule(formula=['$M$11="OK"'], fill=DONE_FILL))
+    qt.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Embroidery Order Quote by Stitch Count (Per 1,000 Stitches, Minimum, Digitizing Fee, Quantity Tiers)",
+        "",
+        "1. Rates tab, yellow cells: B1 your rate per 1,000 stitches, B2 your minimum per piece, E2:F5 your quantity tiers (pieces of one design, discount), and the designs table (rows 8 to 27): design, stitch count and one-time digitizing fee (0 for lettering).",
+        f"2. Quote tab, yellow cells: one line per design and size (rows {first} to {last}). Split sizes across lines; the tier still comes from the design's total.",
+        f"3. Pieces of this design, D{first}: =IF(A{first}=\"\",\"\",SUMIF($A${first}:$A${last},A{first},$C${first}:$C${last})). Discount, E{first}: =INDEX(Rates!$F$2:$F$5,MATCH(D{first},Rates!$E$2:$E$5,1)).",
+        f"4. Per piece, F{first}: =MAX(Rates!$B$2,ROUND(ROUNDUP(stitches/1000,0)*Rates!$B$1*(1-E{first}),2)). 7,350 stitches bill as 8 thousand.",
+        f"5. Digitizing, H{first}: the design's fee when COUNTIF($A${first}:A{first},A{first})=1, so only the first line of each design carries it.",
+        "6. In the sample (fictional company, $1.25 per 1,000, $6.00 minimum): logo jackets 25 pieces over 4 sizes get 15% off, $8.50 a piece; caps 10 pieces, $7.50; 25 first names come to $2.13 and the minimum makes them $6.00. Order total $527.50, including two $45.00 digitizing fees.",
+        "7. Common mistakes: taking the tier from each size line (all under 12, no discount) gives $565.00; ROUND instead of ROUNDUP on the thousands gives $488.50; adding the digitizing fee to every piece gives $2,012.50.",
+        "8. Check (J): a design that is not on the Rates tab (a typo or an extra space), or a qty that is not a whole number. M11 shows OK when the totals add up and each design used has its fee once.",
+        "9. Your rate, minimum, tiers and whether the minimum applies before or after the discount are your shop's own rules. This sheet does no pricing advice.",
+        "",
+        "Sample data is fictional. Delete the yellow sample lines to start your own quote.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    qt.page_setup.orientation = "landscape"
+    qt.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-embroidery-order-quote.xlsx")
+
+
+QFY_LAST = 54
+QFY_BUY_LAST = 24
+QFY_CUTS = [
+    # (fabric, piece width across the fabric, piece height = strip width, pieces) - fictional holiday quilt
+    ("Red print", 4.5, 4.5, 80), ("Red print", 40, 2.5, 7), ("Cream", 4.5, 4.5, 80),
+    ("Cream", 8.5, 2.5, 60), ("Green", 6.5, 6.5, 13),
+]
+QFY_FABRICS = ["Red print", "Cream", "Green"]
+
+
+def quilt_fabric_yardage():
+    wb = Workbook()
+    ct = wb.active
+    ct.title = "Cutting"
+    first, last = 5, QFY_LAST
+    bfirst, blast = 5, QFY_BUY_LAST
+    frac = "# ?/?"
+
+    _settings_rows(ct, [
+        (1, "Usable width (in)", 40, "0.0#", "Yellow. Measure your fabric selvage to selvage, minus the selvages."),
+        (2, "Extra", 0, "0%", "Yellow. Extra for mistakes or shrinkage, such as 10%. 0 for none."),
+    ], note_col="C")
+    _head_row(ct, 4, ["Fabric", "Piece width across the fabric (in)", "Piece height = strip width (in)",
+                      "Pieces needed", "Pieces per strip", "Strips", "Inches of fabric", "Check"],
+              [16, 12, 12, 9, 9, 8, 10, 34], height=46)
+    for r in range(first, last + 1):
+        for col in "ABCD":
+            ct[f"{col}{r}"].fill = INPUT_FILL
+        ct[f"B{r}"].number_format = ct[f"C{r}"].number_format = "0.0##"
+        ct[f"E{r}"] = (f'=IF(OR(A{r}="",NOT(ISNUMBER(B{r})),NOT(ISNUMBER($B$1))),"",'
+                       f'IF(OR(B{r}<=0,B{r}>$B$1),"",INT($B$1/B{r})))')
+        ct[f"F{r}"] = f'=IF(OR(E{r}="",NOT(ISNUMBER(D{r}))),"",ROUNDUP(D{r}/E{r},0))'
+        ct[f"G{r}"] = f'=IF(OR(F{r}="",NOT(ISNUMBER(C{r}))),"",F{r}*C{r})'
+        ct[f"G{r}"].number_format = "0.0#"
+        ct[f"H{r}"] = (f'=IF(COUNTA(A{r}:D{r})=0,"",IF(A{r}="","Check: no fabric name",'
+                       f'IF(OR(NOT(ISNUMBER(B{r})),NOT(ISNUMBER(C{r})),NOT(ISNUMBER(D{r}))),"Check: sizes and pieces must be numbers",'
+                       f'IF(OR(B{r}<=0,C{r}<=0,D{r}<0),"Check: sizes must be above 0",'
+                       f'IF(B{r}>$B$1,"Check: piece wider than usable width (B1)",'
+                       f'IF(COUNTIF($J${bfirst}:$J${blast},A{r})=0,"Check: fabric not in the buy list (J)",""))))))')
+        _fill_cells(ct, "EFGH", [r], FORMULA_FILL, align_right=False)
+        for col in "BCDEFG":
+            ct[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, row in enumerate(QFY_CUTS):
+        for col, v in zip("ABCD", row):
+            ct[f"{col}{first + i}"] = v
+    ct.conditional_formatting.add(f"H{first}:H{last}", FormulaRule(formula=[f'$H{first}<>""'], fill=ALERT_FILL))
+
+    ct.column_dimensions["I"].width = 3
+    for c, (t, w) in zip("JKLMN", [("Fabric (buy list)", 16), ("Inches", 9), ("Yards", 9),
+                                    ("Buy (yards, 1/8)", 11), ("Buy (decimal)", 10)]):
+        ct[f"{c}4"] = t
+        ct[f"{c}4"].fill, ct[f"{c}4"].font = HEADER_FILL, HEADER_FONT
+        ct[f"{c}4"].alignment = Alignment(wrap_text=True, vertical="center")
+        ct.column_dimensions[c].width = w
+    for r in range(bfirst, blast + 1):
+        ct[f"J{r}"].fill = INPUT_FILL
+        ct[f"K{r}"] = f'=IF(J{r}="","",SUMIF($A${first}:$A${last},J{r},$G${first}:$G${last}))'
+        ct[f"L{r}"] = f'=IF(K{r}="","",K{r}/36)'
+        ct[f"M{r}"] = f'=IF(L{r}="","",ROUNDUP(ROUND(L{r}*(1+$B$2)*8,6),0)/8)'
+        ct[f"N{r}"] = f'=IF(M{r}="","",M{r})'
+        ct[f"K{r}"].number_format = "0.0#"
+        ct[f"L{r}"].number_format = "0.000"
+        ct[f"M{r}"].number_format = frac
+        ct[f"N{r}"].number_format = "0.000"
+        _fill_cells(ct, "KLMN", [r], FORMULA_FILL)
+    for i, f in enumerate(QFY_FABRICS):
+        ct[f"J{bfirst + i}"] = f
+    tr = blast + 1
+    ct[f"J{tr}"] = "Total"
+    ct[f"J{tr}"].font = Font(bold=True)
+    ct[f"K{tr}"] = f"=SUM(K{bfirst}:K{blast})"
+    ct[f"M{tr}"] = f"=SUM(M{bfirst}:M{blast})"
+    ct[f"N{tr}"] = f"=SUM(N{bfirst}:N{blast})"
+    ct[f"K{tr}"].number_format = "0.0#"
+    ct[f"M{tr}"].number_format = frac
+    ct[f"N{tr}"].number_format = "0.000"
+    for c in "KMN":
+        ct[f"{c}{tr}"].font = Font(bold=True)
+        ct[f"{c}{tr}"].fill = FORMULA_FILL
+    _summary_block(ct, "J", "K", [
+        (tr + 2, "Inches in the cutting list", f"=SUM(G{first}:G{last})", "0.0#"),
+        (tr + 3, "Rows showing Check", f'=SUMPRODUCT((H{first}:H{last}<>"")*1)', "0"),
+        (tr + 4, "Check",
+         f'=IF(K{tr + 3}>0,"Check the rows marked Check",IF(ROUND(K{tr + 2}-K{tr},6)<>0,'
+         f'"Check: a fabric is missing from the buy list","OK"))', "@"),
+    ])
+    ct.conditional_formatting.add(f"K{tr + 4}", FormulaRule(formula=[f'$K${tr + 4}<>"OK"'], fill=ALERT_FILL))
+    ct.conditional_formatting.add(f"K{tr + 4}", FormulaRule(formula=[f'$K${tr + 4}="OK"'], fill=DONE_FILL))
+    ct.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Quilt Fabric Yardage From Your Cutting List (Strips Across the Width, Rounded Up to 1/8 Yard)",
+        "",
+        "1. Cutting tab, yellow cells: B1 the usable width of your fabric in inches (measure your bolt, selvage to selvage, minus the selvages), B2 any extra you want to add.",
+        f"2. One row per cut (rows {first} to {last}): fabric, piece width across the fabric, piece height (this is the strip you cut across the width), and how many pieces. A fabric can use several rows.",
+        f"3. Pieces per strip, E{first}: =INT($B$1/B{first}). Strips, F{first}: =ROUNDUP(D{first}/E{first},0). Inches of fabric, G{first}: =F{first}*C{first}.",
+        f"4. Buy list (J{bfirst}:J{blast}, yellow): type each fabric name once. Inches: SUMIF of G for that fabric. Yards: inches / 36. Buy, M{bfirst}: =ROUNDUP(ROUND(L{bfirst}*(1+$B$2)*8,6),0)/8, rounded up to the next 1/8 yard and shown as a fraction.",
+        "5. In the sample (fictional holiday quilt, 40 in usable): Red print 62.5 in, buy 1 3/4 yd; Cream 82.5 in, buy 2 3/8 yd; Green 19.5 in, buy 5/8 yd; 4 3/4 yd in all.",
+        "6. Common mistakes: dividing the total area of the pieces by the area of a yard says 4 1/4 yd (cream 2 1/8 instead of 2 3/8), because every strip leaves a leftover piece at the end. Using the 44 in on the bolt label instead of the usable 40 in says 2 yd of cream.",
+        "7. The sheet cuts pieces in the direction you type. To try a rectangle turned sideways, swap B and C on that row.",
+        "8. Check (H): a piece wider than the usable width, sizes that are not numbers, or a fabric missing from the buy list. The Check cell under the buy list shows OK when every inch is in the buy list.",
+        "9. Fabric math only. Directional prints and fussy cutting need more fabric than this shows. Your usable width and extra are your own measurements.",
+        "",
+        "Sample data is fictional. Delete the yellow sample rows to start your own cutting list.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    ct.page_setup.orientation = "landscape"
+    ct.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-quilt-fabric-yardage.xlsx")
+
+
+TBT_LAST = 203
+TBT_SELLERS_LAST = 54
+TBT_BOOKLETS = [
+    # (booklet, seller, first #, last #, unsold returned, collected) - fictional community choir concert
+    (1, "Maria", 1, 20, 4, 240), (2, "James", 21, 40, 0, 300), (3, "Priya", 41, 60, 7, 180),
+    (4, "Tom", 61, 80, 20, 0), (5, "Lena", 81, 100, 2, 270), (6, "Sam", 101, 125, 5, 280),
+    (7, "Maria", 126, 145, 10, 150),
+]
+TBT_SELLERS = ["Maria", "James", "Priya", "Tom", "Lena", "Sam"]
+TBT_LOOKUPS = [117, 146, 1, 60]
+
+
+def ticket_booklet_tracker():
+    wb = Workbook()
+    bk = wb.active
+    bk.title = "Booklets"
+    sl = wb.create_sheet("Sellers")
+    first, last = 4, TBT_LAST
+    sfirst, slast = 5, TBT_SELLERS_LAST
+    rng = lambda c: f"${c}${first}:${c}${last}"
+    BB, BF, BG, BH, BI, BJ = (f"Booklets!${c}${first}:${c}${last}" for c in "BFGHIJ")
+
+    _settings_rows(bk, [
+        (1, "Ticket price", 15, USD, "Yellow. Price of one ticket."),
+    ], note_col="C")
+    _head_row(bk, 3, ["Booklet", "Seller", "First #", "Last #", "Unsold returned", "Sold", "Due",
+                      "Collected", "Owes", "Check"], [9, 14, 8, 8, 10, 7, 11, 11, 11, 34], height=32)
+    for r in range(first, last + 1):
+        for col in "ABCDEH":
+            bk[f"{col}{r}"].fill = INPUT_FILL
+        bk[f"C{r}"].number_format = bk[f"D{r}"].number_format = "0000"
+        bk[f"F{r}"] = f'=IF(OR(NOT(ISNUMBER(C{r})),NOT(ISNUMBER(D{r}))),"",D{r}-C{r}+1-N(E{r}))'
+        bk[f"G{r}"] = f'=IF(F{r}="","",F{r}*$B$1)'
+        bk[f"I{r}"] = f'=IF(G{r}="","",G{r}-N(H{r}))'
+        bk[f"J{r}"] = (f'=IF(COUNTA(A{r}:E{r},H{r})=0,"",IF(B{r}="","Check: no seller",'
+                       f'IF(OR(NOT(ISNUMBER(C{r})),NOT(ISNUMBER(D{r}))),"Check: ticket numbers must be numbers",'
+                       f'IF(D{r}<C{r},"Check: Last # below First #",'
+                       f'IF(AND(E{r}<>"",NOT(ISNUMBER(E{r}))),"Check: returned must be a number",'
+                       f'IF(OR(N(E{r})<0,N(E{r})>D{r}-C{r}+1),"Check: returned more than issued",'
+                       f'IF(SUMPRODUCT(({rng("C")}<=D{r})*({rng("D")}>=C{r}))>1,"Check: overlaps another booklet",'
+                       f'IF(C{r}<MAX($C$3:C{r - 1}),"Check: First # out of order (sort by First #)",'
+                       f'IF(COUNTIF(Sellers!$A${sfirst}:$A${slast},B{r})=0,"Check: seller not on Sellers tab","")))))))))')
+        for col in "GHI":
+            bk[f"{col}{r}"].number_format = USD
+        _fill_cells(bk, "FGIJ", [r], FORMULA_FILL, align_right=False)
+        for col in "ACDEFGHI":
+            bk[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, row in enumerate(TBT_BOOKLETS):
+        for col, v in zip("ABCDEH", row):
+            bk[f"{col}{first + i}"] = v
+    n_dv = DataValidation(type="whole", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                          errorStyle="warning", error="Ticket numbers and counts as whole numbers.")
+    bk.add_data_validation(n_dv)
+    n_dv.add(f"C{first}:E{last}")
+    bk.conditional_formatting.add(f"J{first}:J{last}", FormulaRule(formula=[f'$J{first}<>""'], fill=ALERT_FILL))
+
+    bk.column_dimensions["K"].width = 3
+    bk.column_dimensions["L"].width = 30
+    bk.column_dimensions["M"].width = 14
+    bk.column_dimensions["N"].width = 10
+    for c, t in zip("LMN", ["Who had ticket #", "Seller", "Booklet"]):
+        bk[f"{c}3"] = t
+        bk[f"{c}3"].fill, bk[f"{c}3"].font = HEADER_FILL, HEADER_FONT
+    look = lambda r, col: f"INDEX({rng(col)},MATCH(L{r},{rng('C')},1))"
+    for k in range(5):
+        r = 4 + k
+        bk[f"L{r}"].fill = INPUT_FILL
+        bk[f"L{r}"].number_format = "0000"
+        base = (f'IF(L{r}="","",IF(NOT(ISNUMBER(L{r})),"Check: type a number",IF(L{r}<MIN({rng("C")}),"Not issued",'
+                f'IF(L{r}<={look(r, "D")},{{}},"Not issued"))))')
+        bk[f"M{r}"] = "=" + base.replace("{}", look(r, "B"))
+        bk[f"N{r}"] = "=" + base.replace("{}", look(r, "A")).replace('"Check: type a number"', '""').replace(
+            '"Not issued"', '""')
+        _fill_cells(bk, "MN", [r], FORMULA_FILL)
+        if k < len(TBT_LOOKUPS):
+            bk[f"L{r}"] = TBT_LOOKUPS[k]
+    bk["L9"] = "Needs First # sorted smallest first (Check says so)."
+    bk["L9"].font = Font(italic=True)
+    bk["L11"], bk["M11"] = "Summary", "Value"
+    for c in ("L11", "M11"):
+        bk[c].fill, bk[c].font = HEADER_FILL, HEADER_FONT
+    _summary_block(bk, "L", "M", [
+        (12, "Tickets sold", f"=SUM({rng('F')})", "#,##0"),
+        (13, "Unsold returned", f"=SUM({rng('E')})", "#,##0"),
+        (14, "Due", f"=SUM({rng('G')})", USD),
+        (15, "Collected", f"=SUM({rng('H')})", USD),
+        (16, "Still owed", f"=SUM({rng('I')})", USD),
+        (17, "Rows showing Check", f'=SUMPRODUCT(({rng("J")}<>"")*1)', "0"),
+        (18, "Check",
+         f'=IF(M17>0,"Check the rows marked Check",IF(Sellers!J6<>M12,"Check: a seller is missing from the Sellers tab","OK"))', "@"),
+    ])
+    bk.conditional_formatting.add("M18", FormulaRule(formula=['$M$18<>"OK"'], fill=ALERT_FILL))
+    bk.conditional_formatting.add("M18", FormulaRule(formula=['$M$18="OK"'], fill=DONE_FILL))
+    bk.freeze_panes = "A4"
+
+    sl["A1"] = "Totals by seller"
+    sl["A1"].font = Font(bold=True, size=13)
+    sl["A2"] = "Yellow: each seller's name once, spelled as on the Booklets tab."
+    sl["A2"].font = Font(italic=True)
+    _head_row(sl, 4, ["Seller", "Booklets", "Sold", "Due", "Collected", "Owes", "Check"],
+              [16, 9, 8, 11, 11, 11, 30], height=30)
+    for r in range(sfirst, slast + 1):
+        sl[f"A{r}"].fill = INPUT_FILL
+        sl[f"B{r}"] = f'=IF(A{r}="","",COUNTIF({BB},A{r}))'
+        sl[f"C{r}"] = f'=IF(A{r}="","",SUMIF({BB},A{r},{BF}))'
+        sl[f"D{r}"] = f'=IF(A{r}="","",SUMIF({BB},A{r},{BG}))'
+        sl[f"E{r}"] = f'=IF(A{r}="","",SUMIF({BB},A{r},{BH}))'
+        sl[f"F{r}"] = f'=IF(A{r}="","",SUMIF({BB},A{r},{BI}))'
+        sl[f"G{r}"] = (f'=IF(A{r}="","",IF(COUNTIF($A${sfirst}:$A${slast},A{r})>1,"Check: seller listed twice",'
+                       f'IF(B{r}=0,"Check: no booklets for this name","")))')
+        for col in "DEF":
+            sl[f"{col}{r}"].number_format = USD
+        _fill_cells(sl, "BCDEFG", [r], FORMULA_FILL, align_right=False)
+        for col in "BCDEF":
+            sl[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, s in enumerate(TBT_SELLERS):
+        sl[f"A{sfirst + i}"] = s
+    sl.conditional_formatting.add(f"G{sfirst}:G{slast}", FormulaRule(formula=[f'$G{sfirst}<>""'], fill=ALERT_FILL))
+    sl.column_dimensions["H"].width = 3
+    sl.column_dimensions["I"].width = 32
+    sl.column_dimensions["J"].width = 13
+    sl["I4"], sl["J4"] = "Summary", "Value"
+    for c in ("I4", "J4"):
+        sl[c].fill, sl[c].font = HEADER_FILL, HEADER_FONT
+    _summary_block(sl, "I", "J", [
+        (5, "Sellers", f'=COUNTA(A{sfirst}:A{slast})', "0"),
+        (6, "Tickets sold on this tab", f"=SUM(C{sfirst}:C{slast})", "#,##0"),
+        (7, "Still owed on this tab", f"=SUM(F{sfirst}:F{slast})", USD),
+        (8, "Tickets sold on Booklets tab", f"=SUM({BF})", "#,##0"),
+        (9, "Check",
+         f'=IF(SUMPRODUCT((G{sfirst}:G{slast}<>"")*1)>0,"Check the rows marked Check",'
+         f'IF(J6<>J8,"Check: a booklet seller is not on this tab","OK"))', "@"),
+    ])
+    sl.conditional_formatting.add("J9", FormulaRule(formula=['$J$9<>"OK"'], fill=ALERT_FILL))
+    sl.conditional_formatting.add("J9", FormulaRule(formula=['$J$9="OK"'], fill=DONE_FILL))
+    sl.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Ticket Booklet Tracker (Tickets Sold by Seller From Number Ranges, Money Owed, Who Had Ticket #)",
+        "",
+        "1. Booklets tab, yellow cells: B1 the ticket price; one row per booklet with the seller, the first and last ticket numbers, how many unsold tickets came back, and the money collected.",
+        f"2. Sold, F{first}: =D{first}-C{first}+1-N(E{first}). A booklet of 0001 to 0020 holds 20 tickets, not 19, so add 1. Due, G{first}: =F{first}*$B$1. Owes, I{first}: =G{first}-N(H{first}).",
+        "3. Sellers tab: type each seller once. Sold, due, collected and owes add up all of that seller's booklets with SUMIF.",
+        f"4. Who had ticket # (L4:L8, yellow): M4 =IF(L4<=INDEX(D,MATCH(L4,C,1)),INDEX(B,MATCH(L4,C,1)),\"Not issued\"), using the booklet whose First # is the largest one not above the ticket. Keep the rows sorted by First #.",
+        "5. In the sample (fictional choir concert, $15.00 a ticket, 7 booklets): 97 sold, $1,455.00 due, $1,420.00 collected, $35.00 still owed (Priya $15.00, Sam $20.00). Maria sold 26 across two booklets. Ticket 0117 was in Sam's booklet; 0146 was not issued.",
+        "6. Common mistake: Last # minus First # without the +1 says 90 sold ($105.00 short) and -1 for a booklet that came back unsold.",
+        "7. Check (J): overlapping ranges, Last # below First #, more returned than issued, ticket numbers typed as text, rows out of First # order, or a seller missing from the Sellers tab. M18 and Sellers J9 show OK when everything ties out.",
+        "8. Counting and money owed only. Raffles are not covered here; they follow state rules.",
+        "",
+        "Sample data is fictional. Delete the yellow sample rows to start your own list.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    bk.page_setup.orientation = "landscape"
+    bk.print_title_rows = "3:3"
+    sl.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-ticket-booklet-tracker.xlsx")
+
+
+DPW_LAST = 1004
+DPW_MEMBERS_LAST = 54
+DPW_WEEKS = 6
+DPW_VISITS = [
+    # (date, member) - fictional coworking space over Christmas and New Year
+    (date(2026, 12, 21), "Ben"), (date(2026, 12, 22), "Ben"), (date(2026, 12, 22), "Ben"),
+    (date(2026, 12, 22), "Dev"), (date(2026, 12, 23), "Ben"),
+    (date(2026, 12, 28), "Ana"), (date(2026, 12, 29), "Ana"), (date(2026, 12, 29), "Cara"),
+    (date(2026, 12, 30), "Ana"), (date(2026, 12, 31), "Cara"), (date(2027, 1, 1), "Ana"),
+    (date(2027, 1, 2), "Cara"), (date(2027, 1, 3), "Cara"),
+    (date(2027, 1, 5), "Dev"), (date(2027, 1, 6), "Dev"), (date(2027, 1, 7), "Dev"), (date(2027, 1, 8), "Dev"),
+]
+DPW_MEMBERS = ["Ana", "Ben", "Cara", "Dev"]
+
+
+def day_pass_weekly_cap():
+    wb = Workbook()
+    ci = wb.active
+    ci.title = "Check-ins"
+    bl = wb.create_sheet("Bill")
+    first, last = 5, DPW_LAST
+    mfirst, mlast = 5, DPW_MEMBERS_LAST
+    CB, CD, CE, CF = (f"'Check-ins'!${c}${first}:${c}${last}" for c in "BDEF")
+    wk_cols = [chr(ord("C") + j) for j in range(DPW_WEEKS)]
+    wk_last = wk_cols[-1]
+    tot_col = chr(ord(wk_last) + 1)
+    chk_col = chr(ord(tot_col) + 1)
+
+    _settings_rows(ci, [
+        (1, "Day pass price", 25, USD, "Yellow. Charged for each day a member checks in."),
+        (2, "Weekly cap", 90, USD, "Yellow. Most a member pays for one Monday-to-Sunday week."),
+    ], note_col="C")
+    _head_row(ci, 4, ["Date (or date and time)", "Member", "Day", "Week starts (Monday)",
+                      "First check-in that day", "Check"], [14, 16, 12, 13, 11, 36], height=46)
+    for r in range(first, last + 1):
+        for col in "AB":
+            ci[f"{col}{r}"].fill = INPUT_FILL
+        ci[f"A{r}"].number_format = US_DATE
+        ci[f"C{r}"] = f'=IF(NOT(ISNUMBER(A{r})),"",INT(A{r}))'
+        ci[f"D{r}"] = f'=IF(C{r}="","",C{r}-WEEKDAY(C{r},2)+1)'
+        ci[f"E{r}"] = (f'=IF(OR(C{r}="",B{r}=""),"",IF(COUNTIFS($B${first}:B{r},B{r},$C${first}:C{r},C{r})=1,1,0))')
+        ci[f"F{r}"] = (f'=IF(AND(A{r}="",B{r}=""),"",IF(NOT(ISNUMBER(A{r})),"Check: date must be a date",'
+                       f'IF(B{r}="","Check: no member",IF(COUNTIF(Bill!$A${mfirst}:$A${mlast},B{r})=0,'
+                       f'"Check: member not on Bill tab",IF(OR(D{r}<Bill!$C$4,D{r}>Bill!${wk_last}$4),'
+                       f'"Note: outside the bill weeks",IF(E{r}=0,"Same day again (not billed)",""))))))')
+        ci[f"C{r}"].number_format = ci[f"D{r}"].number_format = US_DATE
+        _fill_cells(ci, "CDEF", [r], FORMULA_FILL, align_right=False)
+        for col in "ACDE":
+            ci[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, (d, m) in enumerate(DPW_VISITS):
+        ci[f"A{first + i}"], ci[f"B{first + i}"] = d, m
+    ci.conditional_formatting.add(f"F{first}:F{last}",
+                                  FormulaRule(formula=[f'LEFT($F{first},5)="Check"'], fill=ALERT_FILL))
+    ci.freeze_panes = "A5"
+
+    bl["A1"] = "First week starts"
+    bl["A1"].font = Font(bold=True)
+    bl["B1"] = date(2026, 12, 21)
+    bl["B1"].fill = INPUT_FILL
+    bl["B1"].number_format = US_DATE
+    bl["C1"] = "Yellow. Any date in the first week to bill; the sheet uses that week's Monday."
+    bl["C1"].font = Font(italic=True)
+    bl["A2"] = "One column per Monday-to-Sunday week. A week is billed whole, even when it crosses a month or year end."
+    bl["A2"].font = Font(italic=True)
+    _head_row(bl, 4, ["Member", "Days in these weeks"] + [""] * DPW_WEEKS + ["Total", "Check"],
+              [16, 10] + [12] * DPW_WEEKS + [11, 26], height=32)
+    for j, col in enumerate(wk_cols):
+        bl[f"{col}4"] = ('=IF(ISNUMBER($B$1),$B$1-WEEKDAY($B$1,2)+1,"")' if j == 0
+                         else f'=IF({wk_cols[j - 1]}4="","",{wk_cols[j - 1]}4+7)')
+        bl[f"{col}4"].number_format = US_DATE
+    for r in range(mfirst, mlast + 1):
+        bl[f"A{r}"].fill = INPUT_FILL
+        bl[f"B{r}"] = (f'=IF($A{r}="","",COUNTIFS({CB},$A{r},{CE},1,{CD},">="&$C$4,{CD},"<="&${wk_last}$4))')
+        for col in wk_cols:
+            bl[f"{col}{r}"] = (f"=IF($A{r}=\"\",\"\",MIN(COUNTIFS({CB},$A{r},{CD},{col}$4,{CE},1)"
+                               f"*'Check-ins'!$B$1,'Check-ins'!$B$2))")
+            bl[f"{col}{r}"].number_format = USD
+        bl[f"{tot_col}{r}"] = f'=IF($A{r}="","",SUM(C{r}:{wk_last}{r}))'
+        bl[f"{tot_col}{r}"].number_format = USD
+        bl[f"{chk_col}{r}"] = (f'=IF(A{r}="","",IF(COUNTIF($A${mfirst}:$A${mlast},A{r})>1,"Check: member listed twice",""))')
+        _fill_cells(bl, ["B"] + wk_cols + [tot_col, chk_col], [r], FORMULA_FILL, align_right=False)
+        for col in ["B"] + wk_cols + [tot_col]:
+            bl[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, m in enumerate(DPW_MEMBERS):
+        bl[f"A{mfirst + i}"] = m
+    bl.conditional_formatting.add(f"{chk_col}{mfirst}:{chk_col}{mlast}",
+                                  FormulaRule(formula=[f'${chk_col}{mfirst}<>""'], fill=ALERT_FILL))
+    lc, vc = chr(ord(chk_col) + 2), chr(ord(chk_col) + 3)
+    bl.column_dimensions[chr(ord(chk_col) + 1)].width = 3
+    bl.column_dimensions[lc].width = 40
+    bl.column_dimensions[vc].width = 12
+    bl[f"{lc}4"], bl[f"{vc}4"] = "Summary", "Value"
+    for c in (f"{lc}4", f"{vc}4"):
+        bl[c].fill, bl[c].font = HEADER_FILL, HEADER_FONT
+    _summary_block(bl, lc, vc, [
+        (5, "Total billed", f"=SUM({tot_col}{mfirst}:{tot_col}{mlast})", USD),
+        (6, "Days billed (this tab)", f"=SUM(B{mfirst}:B{mlast})", "0"),
+        (7, "Check-in days in these weeks (Check-ins tab)",
+         f"=SUMPRODUCT(({CE}=1)*({CD}>=$C$4)*({CD}<=${wk_last}$4))", "0"),
+        (8, "Check-ins outside these weeks", f'=SUMPRODUCT((LEFT({CF},4)="Note")*1)', "0"),
+        (9, "Rows showing Check",
+         f'=SUMPRODUCT((LEFT({CF},5)="Check")*1)+SUMPRODUCT(({chk_col}{mfirst}:{chk_col}{mlast}<>"")*1)', "0"),
+        (10, "Check",
+         f'=IF({vc}9>0,"Check the rows marked Check",IF({vc}6<>{vc}7,"Check: days do not match the Check-ins tab","OK"))', "@"),
+    ])
+    bl[f"{vc}5"].font = Font(bold=True)
+    bl.conditional_formatting.add(f"{vc}10", FormulaRule(formula=[f'${vc}$10<>"OK"'], fill=ALERT_FILL))
+    bl.conditional_formatting.add(f"{vc}10", FormulaRule(formula=[f'${vc}$10="OK"'], fill=DONE_FILL))
+    bl.freeze_panes = "B5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Day Pass Charges Capped at a Weekly Price (Distinct Days per Member per Monday Week)",
+        "",
+        "1. Check-ins tab, yellow cells: B1 the day pass price, B2 the weekly cap; then one row per check-in or scan (date, or date and time, and member name).",
+        f"2. Day, C{first}: =INT(A{first}). Week starts, D{first}: =C{first}-WEEKDAY(C{first},2)+1, the Monday of that week (a Sunday belongs to the week that started the Monday before).",
+        f"3. First check-in that day, E{first}: =IF(COUNTIFS($B${first}:B{first},B{first},$C${first}:C{first},C{first})=1,1,0). A second scan on the same day gets 0 and is not billed.",
+        "4. Bill tab: B1 the first week to bill, members in column A (spelled as on Check-ins). Each week cell: =MIN(COUNTIFS(member, week start, first check-in = 1) x day price, weekly cap).",
+        "5. In the sample (fictional, $25.00 a day, $90.00 cap, weeks of 12/21/2026, 12/28/2026 and 01/04/2027): Ana $90.00 (4 days 12/28 to 01/01), Ben $75.00 (3 days; he scanned twice on 12/22), Cara $90.00 (4 days through Sunday 01/03), Dev $115.00 ($25.00 + $90.00); $370.00 in all.",
+        "6. Common mistakes: counting scans instead of days bills Ben $90.00; cutting the week of 12/28 at the year end into a December and a January bill charges Ana and Cara $100.00 each ($390.00 in all).",
+        "7. The sheet bills a week whole, by the Monday it starts. Which invoice a week that crosses the month end goes on is your call. To start weeks on Sunday, change the 2 in WEEKDAY(C5,2) to 1 and the matching formula in Bill C4.",
+        "8. Check (F): a date typed as text, a blank member, or a name not on the Bill tab (an extra space counts). Notes mark check-ins outside the bill weeks and repeat scans. Bill shows OK when every check-in day is billed.",
+        "9. The day price and weekly cap are your space's own price list.",
+        "",
+        "Sample data is fictional. Delete the yellow sample rows to start your own bill.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    bl.page_setup.orientation = "landscape"
+    ci.print_title_rows = "4:4"
+    bl.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-day-pass-weekly-cap.xlsx")
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     inventory()
@@ -31313,4 +32064,9 @@ if __name__ == "__main__":
     commission_cap_tracker()
     bakers_percentage_dough()
     translation_fuzzy_match_quote()
+    silent_auction_bid_tracker()
+    embroidery_order_quote()
+    quilt_fabric_yardage()
+    ticket_booklet_tracker()
+    day_pass_weekly_cap()
     print("\n".join(sorted(p.name for p in OUT.iterdir())))

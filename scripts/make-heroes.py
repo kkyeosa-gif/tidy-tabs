@@ -1565,7 +1565,52 @@ def heroes_2026_12_08_05():
          render(compact_copy(src, "Quote", 20, "tfq", labels=labels), "Quote", hide_cols="LM", name="tfq"))
 
 
+T_1209 = "templates/"
+D_1209 = "images/2026-12-09-team-0%d-%s/"
+
+
+def heroes_2026_12_09_01():
+    src = T_1209 + "tidy-tabs-silent-auction-bid-tracker.xlsx"
+    labels = {"A2": "Yellow: opening bid and minimum increment. Gray fills in from the Bids tab."}
+    save(D_1209 % (1, "silent-auction-bid-tracker-winning-bid-minimum-increment-bidder-checkout-totals-sumproduct-max-sumif-excel-google-sheets") + "silent-auction-bid-tracker-template.png",
+         render(compact_copy(src, "Items", 10, "sab", labels=labels), "Items", hide_cols="CJ", name="sab"))
+
+
+def heroes_2026_12_09_02():
+    src = T_1209 + "tidy-tabs-embroidery-order-quote.xlsx"
+    labels = {"A2": "Yellow: one line per design and size", "L9": "Digitizing fees (Rates)"}
+    save(D_1209 % (2, "embroidery-order-price-per-1000-stitches-minimum-one-time-digitizing-fee-quantity-tier-by-design-roundup-sumif-excel-google-sheets") + "embroidery-order-quote-template.png",
+         render(compact_copy(src, "Quote", 11, "eoq", labels=labels), "Quote", hide_cols="JK", name="eoq"))
+
+
+def heroes_2026_12_09_03():
+    src = T_1209 + "tidy-tabs-quilt-fabric-yardage.xlsx"
+    labels = {"C1": "Yellow: selvage to selvage", "C2": "Yellow: extra, 0 for none"}
+    save(D_1209 % (3, "quilt-fabric-yardage-from-pieces-strips-across-width-of-fabric-round-up-to-eighth-yard-int-roundup-sumif-excel-google-sheets") + "quilt-fabric-yardage-template.png",
+         render(compact_copy(src, "Cutting", 9, "qfy", labels=labels), "Cutting", hide_cols="HI", name="qfy"))
+
+
+def heroes_2026_12_09_04():
+    src = T_1209 + "tidy-tabs-ticket-booklet-tracker.xlsx"
+    labels = {"C1": "Yellow: price of one ticket", "L9": "Needs First # sorted"}
+    save(D_1209 % (4, "ticket-booklet-tracker-tickets-sold-by-seller-from-number-ranges-money-owed-who-had-ticket-number-index-match-excel-google-sheets") + "ticket-booklet-tracker-template.png",
+         render(compact_copy(src, "Booklets", 18, "tbt", labels=labels), "Booklets", hide_cols="JK", widths={"A": 14}, name="tbt"))
+
+
+def heroes_2026_12_09_05():
+    src = T_1209 + "tidy-tabs-day-pass-weekly-cap.xlsx"
+    bill = {"C1": "Yellow: any date in week 1", "A2": "One column per Monday-to-Sunday week"}
+    save(D_1209 % (5, "cap-day-pass-charges-at-weekly-price-coworking-week-across-new-year-duplicate-check-ins-countifs-min-excel-google-sheets") + "day-pass-weekly-cap-template.png",
+         render(compact_copy(src, "Bill", 10, "dpc-bill", labels=bill), "Bill", hide_cols="GHJK", widths={"B": 16}, name="dpc-bill"))
+
+
 def main():
+    if "--only-2026-12-09" in sys.argv:
+        for n in "123456789":
+            fn = globals().get(f"heroes_2026_12_09_0{n}")
+            if fn and (not any(a.startswith("--only-2026-12-09-0") for a in sys.argv) or f"--only-2026-12-09-0{n}" in sys.argv):
+                fn()
+        return
     if "--only-2026-12-08" in sys.argv:
         for n in "123456789":
             fn = globals().get(f"heroes_2026_12_08_0{n}")

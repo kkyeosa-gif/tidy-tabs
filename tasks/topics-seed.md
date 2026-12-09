@@ -376,3 +376,10 @@
 - How to Track a Real Estate Commission Split With an Annual Cap in Excel and Google Sheets - `2026-12-08-team-03-real-estate-commission-split-with-annual-cap-anniversary-cap-year-min-max-sumifs-edate-excel-google-sheets`
 - How to Scale a Bread Recipe With Baker's Percentages in Excel and Google Sheets - `2026-12-08-team-04-bakers-percentage-dough-calculator-scale-bread-recipe-to-loaf-count-and-weight-grams-ounces-sum-round-excel-google-sheets`
 - How to Quote a Translation Job With Fuzzy Match Discounts in Excel and Google Sheets - `2026-12-08-team-05-translation-quote-fuzzy-match-discount-grid-weighted-word-count-minimum-fee-sumproduct-max-excel-google-sheets`
+
+## 2026-12-09 리서처 추가 5개 (검색 데이터 없음 - tasks/search-stats.md 없음, 3-gate 기준만 적용, 핵심 수식은 LibreOffice 24.2.7.2 프로브로만 확인 - Excel/Sheets 는 미확인, 상세는 tasks/team-topics-2026-12-09.md)
+- How to Track Silent Auction Bids and Winners in Excel and Google Sheets - `2026-12-09-team-01-silent-auction-bid-tracker-winning-bid-minimum-increment-bidder-checkout-totals-sumproduct-max-sumif-excel-google-sheets`
+- How to Price an Embroidery Order by Stitch Count in Excel and Google Sheets - `2026-12-09-team-02-embroidery-order-price-per-1000-stitches-minimum-one-time-digitizing-fee-quantity-tier-by-design-roundup-sumif-excel-google-sheets`
+- How to Figure Quilt Fabric Yardage From Your Cut Pieces in Excel and Google Sheets - `2026-12-09-team-03-quilt-fabric-yardage-from-pieces-strips-across-width-of-fabric-round-up-to-eighth-yard-int-roundup-sumif-excel-google-sheets`
+- How to Track Ticket Sales by Seller From Numbered Booklets in Excel and Google Sheets - `2026-12-09-team-04-ticket-booklet-tracker-tickets-sold-by-seller-from-number-ranges-money-owed-who-had-ticket-number-index-match-excel-google-sheets`
+- How to Cap Day-Pass Charges at a Weekly Price in Excel and Google Sheets - `2026-12-09-team-05-cap-day-pass-charges-at-weekly-price-coworking-week-across-new-year-duplicate-check-ins-countifs-min-excel-google-sheets`

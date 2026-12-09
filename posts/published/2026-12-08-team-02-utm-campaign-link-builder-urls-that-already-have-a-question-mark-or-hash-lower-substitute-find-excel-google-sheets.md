@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-build-utm-campaign-links-in.html
 title: How to Build UTM Campaign Links in Excel and Google Sheets
 labels: excel-formulas, text-functions, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies with URLs that already have a ? or a #, URLs ending in ? or &, padded URLs and values, capitals, double spaces, http and HTTPS, a URL with no scheme, a URL that already has utm_ tags, & ? # inside a value, blank required fields, 200 full rows, the plain-join trap and 200 random sets checked against a Python model and Python urllib.parse; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

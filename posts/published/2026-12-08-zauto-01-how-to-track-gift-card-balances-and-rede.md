@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-track-gift-card-balances-and.html
 title: How to Track Gift Card Balances and Redemptions in Excel and Google Sheets
 labels: gift-cards, small-business-finance, customer-tracking
 tested_in: Steps from Microsoft/Google help pages; not hands-on tested.

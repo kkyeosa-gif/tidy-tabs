@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-quote-translation-job-with-fuzzy.html
 title: How to Quote a Translation Job With Fuzzy Match Discounts in Excel and Google Sheets
 labels: excel-formulas, small-business, pricing
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies with discounts typed in the pay % row, a pay % typed as 25 instead of 25%, a blank pay %, only new words, only repetitions, a blank row between files, a $0.00 minimum, repetitions at 0%, a file with 0 words, a count typed as text, a negative count, counts without a file name, both minimum modes, 50 full rows and 200 random sets checked against a Python model; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

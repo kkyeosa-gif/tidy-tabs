@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-cap-day-pass-charges-at-weekly.html
 title: How to Cap Day-Pass Charges at a Weekly Price in Excel and Google Sheets
 labels: excel-formulas, small-business, invoicing
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies with a first-week date that is not a Monday, two scans on one Sunday with clock times, a member name with a trailing space, a check-in outside the bill weeks, a date typed as text, a blank member, a member listed twice, 3, 4 and 7 days in one week, the two traps (counting scans, splitting the 12/28/2026 week at New Year) and 200 random sets checked against a Python model; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

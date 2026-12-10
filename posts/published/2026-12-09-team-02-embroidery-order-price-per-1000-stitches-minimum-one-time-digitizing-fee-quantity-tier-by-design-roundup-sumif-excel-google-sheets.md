@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-price-embroidery-order-by-stitch.html
 title: How to Price an Embroidery Order by Stitch Count in Excel and Google Sheets
 labels: excel-formulas, small-business, pricing
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies with the tier taken from each size line, ROUND instead of ROUNDUP, the fee on every piece, exactly 11, 12 and 48 pieces, a 7,000-stitch design, one design on two lines, a qty of 0, a design name with a trailing space, qty typed as text and as 2.5, a $0 minimum, and 200 random sets checked against a Python model; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

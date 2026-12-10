@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-track-silent-auction-bids-and.html
 title: How to Track Silent Auction Bids and Winners in Excel and Google Sheets
 labels: excel-formulas, small-business, nonprofit, events
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies with an item with no bids, an equal bid, a bidder missing from Checkout, an amount typed as text, an unknown item #, a blank bidder #, a buy it now price, repeated item and bidder #s, 1,000 bid lines and 200 random sets checked against a Python replay of the bid rules; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

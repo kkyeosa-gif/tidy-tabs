@@ -31758,6 +31758,967 @@ def day_pass_weekly_cap():
     wb.save(OUT / "tidy-tabs-day-pass-weekly-cap.xlsx")
 
 
+
+MGC_LAST = 504
+MGC_DONORS_LAST = 304
+MGC_GIFTS = [
+    (date(2026, 11, 29), "Maya Ortiz", 250),
+    (date(2026, 12, 1), "Grace Lee", 500),
+    (date(2026, 12, 3), "Raj Patel", 1500),
+    (date(2026, 12, 5), "Brooks Hardware", 2000),
+    (date(2026, 12, 8), "Tam Nguyen", 125.50),
+    (date(2026, 12, 12), "Grace Lee", 750),
+    (date(2026, 12, 15), "Raj Patel", 300),
+    (date(2026, 12, 18), "Dana Kim", 600),
+    (date(2026, 12, 22), "Rosa Alvarez", 400),
+    (date(2026, 12, 27), "Dana Kim", 200),
+    (date(2026, 12, 30), "Sean Brennan", 150),
+    (date(2026, 12, 31), "Lena Park", 75),
+    (date(2027, 1, 2), "Maya Ortiz", 100),
+]
+MGC_DONORS = ["Brooks Hardware", "Dana Kim", "Grace Lee", "Lena Park", "Maya Ortiz",
+              "Raj Patel", "Rosa Alvarez", "Sean Brennan", "Tam Nguyen"]
+
+
+def matching_gift_challenge():
+    wb = Workbook()
+    gf = wb.active
+    gf.title = "Gifts"
+    dn = wb.create_sheet("Donors")
+    first, last = 5, MGC_LAST
+    dfirst, dlast = 5, MGC_DONORS_LAST
+    GB, GC, GD, GF = (f"Gifts!${c}${first}:${c}${last}" for c in "BCDF")
+    DA = f"Donors!$A${dfirst}:$A${dlast}"
+
+    # Settings (rows 1-3): pool, ratio, cap in B; first and last day in D
+    for r, label, v, fmt in [(1, "Match pool", 4000, USD), (2, "Match ratio", 1, "0.0#"),
+                             (3, "Per-donor cap", 1000, USD)]:
+        gf[f"A{r}"], gf[f"B{r}"] = label, v
+        gf[f"A{r}"].font = Font(bold=True)
+        gf[f"B{r}"].fill, gf[f"B{r}"].number_format = INPUT_FILL, fmt
+        gf[f"B{r}"].alignment = Alignment(horizontal="right")
+    for r, label, v in [(1, "First day", date(2026, 12, 1)), (2, "Last day", date(2026, 12, 31))]:
+        gf[f"C{r}"], gf[f"D{r}"] = label, v
+        gf[f"C{r}"].font = Font(bold=True)
+        gf[f"D{r}"].fill, gf[f"D{r}"].number_format = INPUT_FILL, US_DATE
+        gf[f"D{r}"].alignment = Alignment(horizontal="right")
+    for r, note in [(1, "Yellow: the sponsor's terms. Pool = most the sponsor will give in all."),
+                    (2, "Ratio 1 = $1 for each $1 (1:1), 2 = 2:1, 0.5 = 50 cents per $1. Both days count."),
+                    (3, "Most matched for one donor. No cap? Type the pool amount in B3.")]:
+        gf[f"E{r}"] = note
+        gf[f"E{r}"].font = Font(italic=True)
+
+    _head_row(gf, 4, ["Date", "Donor", "Gift", "Eligible", "Matched for this donor before",
+                      "Match", "Pool left", "Note", "Check"],
+              [14, 20, 12, 12, 14, 12, 12, 26, 34], height=46)
+    for r in range(first, last + 1):
+        p = r - 1
+        blank = f'AND(A{r}="",B{r}="",C{r}="")'
+        for col in "ABC":
+            gf[f"{col}{r}"].fill = INPUT_FILL
+        gf[f"A{r}"].number_format = US_DATE
+        gf[f"D{r}"] = (f'=IF({blank},"",IF(AND(ISNUMBER(A{r}),ISNUMBER(C{r}),B{r}<>""),'
+                       f'IF(AND(C{r}>0,INT(A{r})>=$D$1,INT(A{r})<=$D$2),C{r},0),0))')
+        gf[f"E{r}"] = f'=IF(D{r}="","",SUMIFS($F$4:F{p},$B$4:B{p},B{r}))'
+        gf[f"F{r}"] = (f'=IF(D{r}="","",ROUND(MIN(D{r}*$B$2,MAX(0,$B$3-E{r}),'
+                       f'MAX(0,$B$1-SUM($F$4:F{p}))),2))')
+        gf[f"G{r}"] = f'=IF(F{r}="","",ROUND($B$1-SUM($F$5:F{r}),2))'
+        gf[f"H{r}"] = (f'=IF(OR(D{r}="",I{r}<>""),"",IF(C{r}<=0,"Not matched: zero or refund",'
+                       f'IF(OR(INT(A{r})<$D$1,INT(A{r})>$D$2),"Outside dates",'
+                       f'IF(ROUND($B$1-SUM($F$4:F{p}),2)<=0,"Pool empty",'
+                       f'IF(ROUND($B$3-E{r},2)<=0,"Donor cap reached",'
+                       f'IF(F{r}<ROUND(D{r}*$B$2,2),IF(F{r}=ROUND($B$1-SUM($F$4:F{p}),2),'
+                       f'"Partial: pool ran out","Partial: donor cap reached"),"Matched"))))))')
+        gf[f"I{r}"] = (f'=IF({blank},"",IF(NOT(ISNUMBER(A{r})),"Check: date must be a date",'
+                       f'IF(B{r}="","Check: no donor",IF(NOT(ISNUMBER(C{r})),"Check: gift must be a number",'
+                       f'IF(INT(A{r})<INT(N(A{p})),"Check: date before the row above (sort by date)",'
+                       f'IF(COUNTIF({DA},B{r})=0,"Check: donor not on Donors tab",""))))))')
+        for col in "CDEFG":
+            gf[f"{col}{r}"].number_format = USD
+        _fill_cells(gf, "DEFGHI", [r], FORMULA_FILL, align_right=False)
+        for col in "ACDEFG":
+            gf[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, (d, who, amt) in enumerate(MGC_GIFTS):
+        gf[f"A{first + i}"], gf[f"B{first + i}"], gf[f"C{first + i}"] = d, who, amt
+    gf.conditional_formatting.add(f"I{first}:I{last}",
+                                  FormulaRule(formula=[f'LEFT($I{first},5)="Check"'], fill=ALERT_FILL))
+    gf.conditional_formatting.add(f"H{first}:H{last}",
+                                  FormulaRule(formula=[f'LEFT($H{first},7)="Partial"'], fill=DONE_FILL))
+
+    d_dv = DataValidation(type="date", operator="greaterThan", formula1="1", allow_blank=True,
+                          errorStyle="warning", error="Type a date, such as 12/15/2026.")
+    a_dv = DataValidation(type="decimal", operator="between", formula1="-1000000000", formula2="1000000000",
+                          allow_blank=True, errorStyle="warning", error="Type the gift as a number, such as 500 (no $ sign).")
+    n_dv = DataValidation(type="list", formula1=DA, allow_blank=True, errorStyle="warning",
+                          error="This donor is not on the Donors tab yet. Add the name there too.")
+    s_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=False,
+                          errorStyle="warning", error="Type a number of 0 or more.")
+    for dv in (d_dv, a_dv, n_dv, s_dv):
+        gf.add_data_validation(dv)
+    d_dv.add(f"A{first}:A{last}")
+    d_dv.add("D1:D2")
+    a_dv.add(f"C{first}:C{last}")
+    n_dv.add(f"B{first}:B{last}")
+    s_dv.add("B1:B3")
+
+    # Summary K:L
+    gf.column_dimensions["J"].width = 3
+    gf.column_dimensions["K"].width = 38
+    gf.column_dimensions["L"].width = 13
+    gf["K4"], gf["L4"] = "Summary", "Value"
+    for c in ("K4", "L4"):
+        gf[c].fill, gf[c].font = HEADER_FILL, HEADER_FONT
+    _summary_block(gf, "K", "L", [
+        (5, "Match pool", "=B1", USD),
+        (6, "Gifts in the challenge dates", f"=SUM(D{first}:D{last})", USD),
+        (7, "Total matched", f"=SUM(F{first}:F{last})", USD),
+        (8, "Pool left", "=ROUND(B1-L7,2)", USD),
+        (9, "Date the pool ran out",
+         f'=IF(L8>0,"Not yet",INDEX(A{first}:A{last},MATCH(0,G{first}:G{last},0)))', US_DATE),
+        (10, "Gifts matched (count)", f'=COUNTIF(F{first}:F{last},">0")', "0"),
+        (11, "Gifts in the dates after the pool ran out",
+         f'=SUMPRODUCT((H{first}:H{last}="Pool empty")*1,D{first}:D{last})', USD),
+        (12, "Gifts plus match (challenge dates)", "=L6+L7", USD),
+        (13, "Rows showing Check",
+         f'=SUMPRODUCT((LEFT(I{first}:I{last},5)="Check")*1)'
+         f'+SUMPRODUCT((LEFT(Donors!$G${dfirst}:$G${dlast},5)="Check")*1)', "0"),
+        (14, "Check",
+         '=IF(OR(NOT(ISNUMBER(B1)),NOT(ISNUMBER(B2)),NOT(ISNUMBER(B3)),NOT(ISNUMBER(D1)),'
+         'NOT(ISNUMBER(D2))),"Check: settings in B1:B3 and D1:D2",IF(D2<D1,"Check: last day before first day",'
+         'IF(L13>0,"Check the rows marked Check",'
+         f'IF(ROUND(SUM(Donors!$D${dfirst}:$D${dlast})-L7,2)<>0,"Check: Donors tab does not add up",'
+         'IF(L7>B1,"Check: matched more than the pool","OK")))))', "@"),
+    ])
+    gf["L7"].font = Font(bold=True)
+    gf["L9"].font = Font(bold=True)
+    gf.conditional_formatting.add("L14", FormulaRule(formula=['$L$14<>"OK"'], fill=ALERT_FILL))
+    gf.conditional_formatting.add("L14", FormulaRule(formula=['$L$14="OK"'], fill=DONE_FILL))
+    gf.freeze_panes = "A5"
+
+    # Donors
+    dn["A1"] = "Donors (one row per donor, spelled exactly as on the Gifts tab)"
+    dn["A1"].font = Font(bold=True, size=13)
+    dn["A2"] = "Yellow: donor names. Gray cells add up the Gifts tab. Gift plus match is for thank-you notes, not receipts."
+    dn["A2"].font = Font(italic=True)
+    _head_row(dn, 4, ["Donor", "All gifts (any date)", "Gifts in the challenge dates", "Matched",
+                      "Gift plus match", "Match cap left", "Check"],
+              [22, 13, 14, 12, 13, 12, 30], height=46)
+    for r in range(dfirst, dlast + 1):
+        dn[f"A{r}"].fill = INPUT_FILL
+        dn[f"B{r}"] = f'=IF($A{r}="","",SUMIF({GB},$A{r},{GC}))'
+        dn[f"C{r}"] = f'=IF($A{r}="","",SUMIF({GB},$A{r},{GD}))'
+        dn[f"D{r}"] = f'=IF($A{r}="","",SUMIF({GB},$A{r},{GF}))'
+        dn[f"E{r}"] = f'=IF($A{r}="","",C{r}+D{r})'
+        dn[f"F{r}"] = f'=IF($A{r}="","",MAX(0,ROUND(Gifts!$B$3-D{r},2)))'
+        dn[f"G{r}"] = (f'=IF(A{r}="","",IF(COUNTIF($A${dfirst}:$A${dlast},A{r})>1,"Check: donor listed twice",'
+                       f'IF(COUNTIF({GB},A{r})=0,"No gifts yet","")))')
+        for col in "BCDEF":
+            dn[f"{col}{r}"].number_format = USD
+        _fill_cells(dn, "BCDEFG", [r], FORMULA_FILL, align_right=False)
+        for col in "BCDEF":
+            dn[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, who in enumerate(MGC_DONORS):
+        dn[f"A{dfirst + i}"] = who
+    dn.conditional_formatting.add(f"G{dfirst}:G{dlast}",
+                                  FormulaRule(formula=[f'LEFT($G{dfirst},5)="Check"'], fill=ALERT_FILL))
+    dn.freeze_panes = "B5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Matching Gift Challenge Tracker (Match Each Gift Until the Pool Runs Out, With a Per-Donor Cap)",
+        "",
+        "1. Gifts tab, yellow cells: B1 the match pool, B2 the match ratio (1 = 1:1, 2 = 2:1), B3 the most matched for one donor, D1 and D2 the first and last day of the challenge (both days count).",
+        f"2. One row per gift in the order it arrived (date, donor, gift). The sheet matches in row order, so sort by date first; Check flags a date earlier than the row above.",
+        f"3. Eligible, D{first}: the gift if it is a number above 0 and its date is inside D1:D2, else 0.",
+        f"4. Matched for this donor before, E{first}: =SUMIFS($F$4:F4,$B$4:B4,B{first}). The range starts at the header row and grows as you go down.",
+        f"5. Match, F{first}: =ROUND(MIN(D{first}*$B$2,MAX(0,$B$3-E{first}),MAX(0,$B$1-SUM($F$4:F4))),2), the smallest of the gift times the ratio, what is left of the donor's cap, and what is left of the pool.",
+        "6. In the sample (fictional, $4,000.00 pool, 1:1, $1,000.00 cap, 12/01/2026 to 12/31/2026): the pool runs out on 12/22/2026, when Rosa Alvarez's $400.00 gift gets $274.50. Grace Lee's second gift gets $500.00 (her cap), Raj Patel's second gift gets $0.00. Total matched $4,000.00.",
+        "7. Common mistake: capping each donor's total at $1,000.00 and adding it up, without the pool or the order of gifts, promises $4,550.50, which is $550.50 more than the sponsor's pool.",
+        "8. Refunds: a gift typed as a negative number or 0 is not matched, and the sheet does not take back the match on the original gift. If the sponsor wants that, change or delete the original row.",
+        "9. Donors tab: list each donor once, spelled exactly as on Gifts (an extra space makes a new name). Gift plus match is for thank-you notes, not receipts.",
+        "10. Summary L14 shows OK when the settings are filled in, no row shows Check and the Donors tab adds up to the total matched.",
+        "11. The pool, ratio, cap and dates are the sponsor's agreement; this sheet only does the arithmetic. It does not make tax receipts or say what is deductible.",
+        "",
+        "Sample data is fictional (names, business and amounts). Delete the yellow sample rows to start your own challenge.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    gf.page_setup.orientation = "landscape"
+    gf.print_title_rows = "4:4"
+    dn.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-matching-gift-challenge.xlsx")
+
+
+WWP_FIRST = 5
+WWP_LAST = 29
+WWP_WEEKS = 12
+WWP_OFF_FIRST = 5
+WWP_OFF_LAST = 44
+WWP_PROJECTS = [
+    # (project, start, due, hours) - fictional freelancer over the holiday weeks
+    ("Bakery website copy", date(2026, 12, 7), date(2026, 12, 11), 20),
+    ("Annual report layout", date(2026, 12, 9), date(2026, 12, 22), 24),
+    ("Grant application edits", date(2026, 12, 14), date(2027, 1, 8), 30),
+    ("Newsletter, January issue", date(2026, 12, 21), date(2027, 1, 6), 15),
+    ("Logo refresh", date(2026, 12, 16), date(2026, 12, 23), 12),
+    ("Spring catalog copy", date(2027, 1, 11), date(2027, 2, 5), 60),
+    ("Q1 social posts", date(2027, 1, 4), date(2027, 2, 26), 36),
+]
+WWP_DAYS_OFF = [
+    (date(2026, 12, 24), "Christmas Eve"), (date(2026, 12, 25), "Christmas Day"),
+    (date(2026, 12, 28), "Vacation"), (date(2026, 12, 29), "Vacation"),
+    (date(2026, 12, 30), "Vacation"), (date(2026, 12, 31), "Vacation"),
+    (date(2027, 1, 1), "New Year's Day"), (date(2027, 1, 18), "Martin Luther King Jr. Day"),
+]
+
+
+def weekly_workload_planner():
+    from openpyxl.workbook.defined_name import DefinedName
+    wb = Workbook()
+    pl = wb.active
+    pl.title = "Planner"
+    do = wb.create_sheet("Days off")
+    first, last = WWP_FIRST, WWP_LAST
+    ofirst, olast = WWP_OFF_FIRST, WWP_OFF_LAST
+    wb.defined_names["DaysOff"] = DefinedName("DaysOff", attr_text=f"'Days off'!$A${ofirst}:$A${olast}")
+    wk = [chr(ord("G") + j) for j in range(WWP_WEEKS)]
+    wl = wk[-1]
+    tot = chr(ord(wl) + 1)
+    chk = chr(ord(tot) + 1)
+    rb, ra, rl, rs = last + 2, last + 3, last + 4, last + 5
+
+    _settings_rows(pl, [
+        (1, "Hours per workday", 6, "0.0#", "Yellow. The hours you can put into projects on a workday, not your whole day."),
+        (2, "First week (any date)", date(2026, 12, 7), US_DATE,
+         "Yellow. The sheet starts on that week's Monday and shows 12 weeks."),
+    ], note_col="C")
+    _head_row(pl, 4, ["Project / client", "Start", "Due", "Hours estimated", "Workdays",
+                      "Hours per workday"] + [""] * WWP_WEEKS + ["In these weeks", "Check"],
+              [26, 11, 11, 11, 10, 10] + [11] * WWP_WEEKS + [10, 46], height=46)
+    for j, col in enumerate(wk):
+        pl[f"{col}4"] = ('=IF(ISNUMBER($B$2),$B$2-WEEKDAY($B$2,2)+1,"")' if j == 0
+                         else f'=IF(ISNUMBER({wk[j - 1]}4),{wk[j - 1]}4+7,"")')
+        pl[f"{col}4"].number_format = US_DATE
+        pl[f"{col}4"].alignment = Alignment(horizontal="right", vertical="center")
+    inside = (f"MAX(0,NETWORKDAYS(MAX(B{{r}},$G$4),MIN(C{{r}},${wl}$4+4),DaysOff))")
+    for r in range(first, last + 1):
+        for col in "ABCD":
+            pl[f"{col}{r}"].fill = INPUT_FILL
+        pl[f"B{r}"].number_format = pl[f"C{r}"].number_format = US_DATE
+        pl[f"D{r}"].number_format = "0.0#"
+        pl[f"E{r}"] = f'=IF(AND(ISNUMBER(B{r}),ISNUMBER(C{r})),NETWORKDAYS(B{r},C{r},DaysOff),"")'
+        pl[f"F{r}"] = f'=IF(AND(ISNUMBER(D{r}),N(E{r})>0),D{r}/E{r},"")'
+        pl[f"E{r}"].number_format = "0"
+        pl[f"F{r}"].number_format = "0.00"
+        for col in wk:
+            pl[f"{col}{r}"] = (f'=IF(OR(NOT(ISNUMBER($F{r})),NOT(ISNUMBER({col}$4))),"",'
+                               f'ROUND($F{r}*MAX(0,NETWORKDAYS(MAX($B{r},{col}$4),MIN($C{r},{col}$4+4),DaysOff)),2))')
+            pl[f"{col}{r}"].number_format = '0.00;-0.00;""'
+        pl[f"{tot}{r}"] = f'=IF(ISNUMBER(F{r}),SUM(G{r}:{wl}{r}),"")'
+        pl[f"{tot}{r}"].number_format = "0.00"
+        ins = inside.format(r=r)
+        pl[f"{chk}{r}"] = (
+            f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}=""),"",IF(A{r}="","Check: no project name",'
+            f'IF(OR(NOT(ISNUMBER(B{r})),NOT(ISNUMBER(C{r}))),"Check: start and due must be dates",'
+            f'IF(NOT(ISNUMBER(D{r})),"Check: hours must be a number",IF(D{r}<0,"Check: hours below 0",'
+            f'IF(C{r}<B{r},"Check: due before start",'
+            f'IF(E{r}=0,"Check: no workdays from start to due (weekend or days off)",'
+            f'IF(F{r}>$B$1,"Check: needs "&TEXT(F{r},"0.00")&" h a day, more than B1",'
+            f'IF(NOT(ISNUMBER($G$4)),"",IF({ins}<E{r},"Note: "&TEXT(F{r}*(E{r}-{ins}),"0.00")&" h outside these 12 weeks",'
+            f'IF(ROUND({tot}{r}-D{r},2)<>0,"Note: weeks add to "&TEXT({tot}{r},"0.00")&" h (0.01 rounding)",'
+            f'"")))))))))))')
+        _fill_cells(pl, ["E", "F"] + wk + [tot], [r], FORMULA_FILL)
+        _fill_cells(pl, [chk], [r], FORMULA_FILL, align_right=False)
+    for i, (a, b, c, d) in enumerate(WWP_PROJECTS):
+        r = first + i
+        pl[f"A{r}"], pl[f"B{r}"], pl[f"C{r}"], pl[f"D{r}"] = a, b, c, d
+    pl.conditional_formatting.add(f"G{first}:{wl}{last}",
+                                  FormulaRule(formula=[f'AND(ISNUMBER(G{first}),G{first}>0)'],
+                                              fill=PatternFill("solid", fgColor="D9EAD3")))
+    pl.conditional_formatting.add(f"{chk}{first}:{chk}{last}",
+                                  FormulaRule(formula=[f'LEFT(${chk}{first},5)="Check"'], fill=ALERT_FILL))
+
+    for r, label in [(rb, "Booked hours"), (ra, "Available hours"), (rl, "Hours left"), (rs, "Status")]:
+        pl[f"A{r}"] = label
+        pl[f"A{r}"].font = Font(bold=True)
+    pl[f"B{ra}"] = "Workdays in the week (Days off skipped) x B1"
+    pl[f"B{ra}"].font = Font(italic=True)
+    for col in wk:
+        pl[f"{col}{rb}"] = f'=IF(ISNUMBER({col}$4),ROUND(SUM({col}{first}:{col}{last}),2),"")'
+        pl[f"{col}{ra}"] = f'=IF(ISNUMBER({col}$4),NETWORKDAYS({col}$4,{col}$4+4,DaysOff)*$B$1,"")'
+        pl[f"{col}{rl}"] = f'=IF(ISNUMBER({col}$4),ROUND({col}{ra}-{col}{rb},2),"")'
+        pl[f"{col}{rs}"] = (f'=IF(NOT(ISNUMBER({col}$4)),"",IF({col}{rb}>{col}{ra},'
+                            f'"Over by "&TEXT({col}{rb}-{col}{ra},"0.00")&" h",IF({col}{ra}=0,"Off","OK")))')
+        for rr in (rb, ra, rl):
+            pl[f"{col}{rr}"].number_format = "0.00"
+        pl[f"{col}{rs}"].alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    pl[f"{tot}{rb}"] = f"=SUM(G{rb}:{wl}{rb})"
+    pl[f"{tot}{ra}"] = f"=SUM(G{ra}:{wl}{ra})"
+    pl[f"{tot}{rl}"] = f"=ROUND({tot}{ra}-{tot}{rb},2)"
+    for rr in (rb, ra, rl):
+        pl[f"{tot}{rr}"].number_format = "0.00"
+    _fill_cells(pl, wk + [tot], [rb, ra, rl], FORMULA_FILL)
+    _fill_cells(pl, wk, [rs], FORMULA_FILL, align_right=False)
+    pl.row_dimensions[rs].height = 30
+    for rr in (rb, rs):
+        for col in wk:
+            pl[f"{col}{rr}"].font = Font(bold=True)
+    pl.conditional_formatting.add(f"G{rs}:{wl}{rs}", FormulaRule(formula=[f'LEFT(G{rs},4)="Over"'], fill=ALERT_FILL))
+    pl.conditional_formatting.add(f"G{rs}:{wl}{rs}", FormulaRule(formula=[f'G{rs}="OK"'], fill=DONE_FILL))
+    pl.conditional_formatting.add(f"G{rl}:{wl}{rl}",
+                                  FormulaRule(formula=[f'AND(ISNUMBER(G{rl}),G{rl}<0)'], fill=ALERT_FILL))
+
+    s0 = rs + 2
+    pl[f"A{s0}"], pl[f"E{s0}"] = "Summary", "Value"
+    for c in (f"A{s0}", f"B{s0}", f"C{s0}", f"D{s0}", f"E{s0}"):
+        pl[c].fill, pl[c].font = HEADER_FILL, HEADER_FONT
+    OD = f"'Days off'!$D${ofirst}:$D${olast}"
+    _summary_block(pl, "A", "E", [
+        (s0 + 1, "Hours in the project list", f"=SUM(D{first}:D{last})", "0.00"),
+        (s0 + 2, "Hours booked in these 12 weeks", f"={tot}{rb}", "0.00"),
+        (s0 + 3, "Weeks overbooked", f"=SUMPRODUCT((G{rb}:{wl}{rb}>G{ra}:{wl}{ra})*1)", "0"),
+        (s0 + 4, "Hours over in those weeks", f'=-SUMIF(G{rl}:{wl}{rl},"<0")', "0.00"),
+        (s0 + 5, "Rows showing Check (both tabs)",
+         f'=SUMPRODUCT((LEFT({chk}{first}:{chk}{last},5)="Check")*1)+SUMPRODUCT((LEFT({OD},5)="Check")*1)', "0"),
+        (s0 + 6, "Check", f'=IF(E{s0 + 5}>0,"Check the rows marked Check","OK")', "@"),
+    ])
+    pl.conditional_formatting.add(f"E{s0 + 6}", FormulaRule(formula=[f'$E${s0 + 6}<>"OK"'], fill=ALERT_FILL))
+    pl.conditional_formatting.add(f"E{s0 + 6}", FormulaRule(formula=[f'$E${s0 + 6}="OK"'], fill=DONE_FILL))
+    pl.freeze_panes = "B5"
+
+    dv_d = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                          showErrorMessage=True, errorStyle="warning", errorTitle="Date",
+                          error="Type a date like 12/21/2026.")
+    dv_h = DataValidation(type="decimal", operator="between", formula1="0", formula2="10000", allow_blank=True,
+                          showErrorMessage=True, errorTitle="Hours", error="Type hours as a number, 0 or more.")
+    dv_b1 = DataValidation(type="decimal", operator="between", formula1="0.25", formula2="24", allow_blank=False,
+                           showErrorMessage=True, errorTitle="Hours per workday", error="Type a number from 0.25 to 24.")
+    for dv in (dv_d, dv_h, dv_b1):
+        pl.add_data_validation(dv)
+    dv_d.add(f"B{first}:C{last}")
+    dv_d.add("B2")
+    dv_h.add(f"D{first}:D{last}")
+    dv_b1.add("B1")
+
+    do["A1"] = "Holidays, vacation and any weekday you will not work. Weekends are skipped already."
+    do["A1"].font = Font(italic=True)
+    do["A2"] = "Each date counts once, even if it is listed twice."
+    do["A2"].font = Font(italic=True)
+    _head_row(do, 4, ["Day off", "What (optional)", "Weekday", "Check"], [13, 28, 10, 34], height=32)
+    for r in range(ofirst, olast + 1):
+        do[f"A{r}"].fill = do[f"B{r}"].fill = INPUT_FILL
+        do[f"A{r}"].number_format = US_DATE
+        do[f"A{r}"].alignment = Alignment(horizontal="right")
+        do[f"C{r}"] = f'=IF(ISNUMBER(A{r}),TEXT(A{r},"ddd"),"")'
+        do[f"D{r}"] = (f'=IF(A{r}="","",IF(NOT(ISNUMBER(A{r})),"Check: day off must be a date",'
+                       f'IF(COUNTIF($A${ofirst}:A{r},A{r})>1,"Note: listed twice (counts once)",'
+                       f'IF(WEEKDAY(A{r},2)>5,"Note: weekend (skipped anyway)",""))))')
+        _fill_cells(do, "CD", [r], FORMULA_FILL, align_right=False)
+    for i, (d, what) in enumerate(WWP_DAYS_OFF):
+        do[f"A{ofirst + i}"], do[f"B{ofirst + i}"] = d, what
+    do.conditional_formatting.add(f"D{ofirst}:D{olast}",
+                                  FormulaRule(formula=[f'LEFT($D{ofirst},5)="Check"'], fill=ALERT_FILL))
+    dv_o = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                          showErrorMessage=True, errorStyle="warning", errorTitle="Date",
+                          error="Type a date like 12/24/2026.")
+    do.add_data_validation(dv_o)
+    dv_o.add(f"A{ofirst}:A{olast}")
+    do.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Weekly Workload Planner (Spread Project Hours Over Workdays, Spot Overbooked Weeks)",
+        "",
+        "1. Planner tab, yellow cells: B1 the hours you can work on projects per workday, B2 any date in the first week to show. Then one row per project: name, start, due and estimated hours.",
+        "2. Days off tab: holidays, vacation and other weekdays you will not work, one date per row. The name DaysOff points at A5:A44 (40 rows). Weekends are skipped by NETWORKDAYS already.",
+        f"3. Workdays, E{first}: =NETWORKDAYS(B{first},C{first},DaysOff). Hours per workday, F{first}: =D{first}/E{first}. Start and due both count.",
+        f"4. Week cells, G{first}: =ROUND($F{first}*MAX(0,NETWORKDAYS(MAX($B{first},G$4),MIN($C{first},G$4+4),DaysOff)),2). The project's daily share times its workdays inside that Monday-to-Friday week.",
+        f"5. Rows {rb} to {rs}: Booked adds the week column; Available = NETWORKDAYS(week Monday, Friday, DaysOff) x B1; Status says OK, Over by x h, or Off (no workdays that week).",
+        "6. In the sample (fictional freelancer, 6 h a day, off 12/24 to 01/01 and 01/18/2027): the week of 12/21/2026 has 3 workdays, 18 h available and 25.22 h booked, over by 7.22 h. Every other week is OK.",
+        "7. Common mistake: spreading hours over calendar days (hours / (due - start + 1)) shows that week at 22.19 h against 30 (looks fine) and puts 14.26 h of work into the vacation week of 12/28.",
+        "8. Check (T): no name, dates typed as text, due before start, no workdays at all between start and due, or a project that needs more than B1 hours a day. Notes show hours that fall outside the 12 weeks and a total that differs from the estimate only by the 0.01 h rounding of each week.",
+        "9. A different workweek (for example Monday to Thursday) needs NETWORKDAYS.INTL with a weekend pattern; this template uses plain NETWORKDAYS (Saturday and Sunday off).",
+        "10. This is planning arithmetic only: the hour estimates and the hours you can work are your own.",
+        "",
+        "Sample data is fictional. Delete the yellow sample rows to start your own plan.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    pl.page_setup.orientation = "landscape"
+    pl.print_title_rows = "4:4"
+    do.print_title_rows = "4:4"
+    do.page_setup.fitToHeight = 1
+    wb.save(OUT / "tidy-tabs-weekly-workload-planner.xlsx")
+
+
+GSB_LAST = 504
+GSB_MONTHS = 13
+# (order date, recipient, months prepaid, chosen start month or None); fictional
+GSB_ORDERS = [
+    (date(2026, 10, 5), "Ava Brooks", 3, None),
+    (date(2026, 11, 28), "Ben Ortiz", 3, None),
+    (date(2026, 12, 3), "Chloe Park", 6, None),
+    (date(2026, 12, 14), "Diego Ruiz", 12, None),
+    (date(2026, 12, 15), "Emma Shaw", 3, None),
+    (date(2026, 12, 16), "Finn Walsh", 3, None),
+    (date(2026, 12, 20), "Grace Lin", 6, date(2027, 1, 1)),
+    (date(2026, 12, 22), "Henry Cole", 12, None),
+    (date(2026, 12, 23), "Isla Moreno", 3, date(2027, 2, 14)),
+]
+
+
+def gift_subscription_box_schedule():
+    wb = Workbook()
+    sb = wb.active
+    sb.title = "Subscriptions"
+    pk = wb.create_sheet("Packing")
+    first, last = 5, GSB_LAST
+    asof = "DATE(YEAR($B$2),MONTH($B$2),1)"
+    rng = {c: f"${c}${first}:${c}${last}" for c in "ACEFGHJK"}
+
+    _settings_rows(sb, [
+        (1, "Cutoff day", 15, "0",
+         "Yellow. Orders on or before this day of the month get that month's box; later orders start next month."),
+        (2, "As-of month", date(2026, 12, 1), US_DATE,
+         "Yellow. The month you are packing (any day in it works). Sent, left, status and this month's box use it."),
+    ], note_col="C")
+    _head_row(sb, 4, ["Order date", "Recipient", "Months prepaid", "Chosen start month (optional)",
+                      "First box", "Last box", "Boxes sent through as-of month", "Boxes left",
+                      "Status", "This month's box", "Check"],
+              [13, 16, 10, 14, 11, 11, 12, 9, 17, 10, 40], height=46)
+    for r in range(first, last + 1):
+        for col in "ABCD":
+            sb[f"{col}{r}"].fill = INPUT_FILL
+        sb[f"A{r}"].number_format = sb[f"D{r}"].number_format = US_DATE
+        rule = f"EOMONTH(A{r},IF(DAY(A{r})<=$B$1,-1,0))+1"
+        sb[f"E{r}"] = (f'=IF(NOT(ISNUMBER(A{r})),"",IF(ISNUMBER(D{r}),DATE(YEAR(D{r}),MONTH(D{r}),1),{rule}))')
+        sb[f"F{r}"] = (f'=IF(OR(E{r}="",NOT(ISNUMBER(C{r}))),"",IF(OR(C{r}<1,C{r}<>INT(C{r})),"",'
+                       f'EDATE(E{r},C{r}-1)))')
+        sb[f"G{r}"] = (f'=IF(F{r}="","",MAX(0,MIN(C{r},(YEAR($B$2)-YEAR(E{r}))*12+MONTH($B$2)-MONTH(E{r})+1)))')
+        sb[f"H{r}"] = f'=IF(G{r}="","",C{r}-G{r})'
+        sb[f"I{r}"] = (f'=IF(F{r}="","",IF(G{r}=0,"Not started",IF(F{r}={asof},"Last box this month",'
+                       f'IF(G{r}<C{r},"Active","Ended"))))')
+        sb[f"J{r}"] = (f'=IF(F{r}="","",IF(AND(G{r}>=1,(YEAR($B$2)-YEAR(E{r}))*12+MONTH($B$2)-MONTH(E{r})+1<=C{r}),'
+                       f'G{r}&" of "&C{r},""))')
+        sb[f"K{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}=""),"",'
+                       f'IF(NOT(ISNUMBER(A{r})),"Check: order date must be a date",'
+                       f'IF(B{r}="","Check: no recipient",'
+                       f'IF(NOT(ISNUMBER(C{r})),"Check: months must be a whole number, 1 or more",'
+                       f'IF(OR(C{r}<1,C{r}<>INT(C{r})),"Check: months must be a whole number, 1 or more",'
+                       f'IF(D{r}="","",IF(NOT(ISNUMBER(D{r})),"Check: start month must be a date",'
+                       f'IF(E{r}<DATE(YEAR(A{r}),MONTH(A{r}),1),"Check: start month is before the order month",'
+                       f'IF(E{r}<{rule},"Note: starts earlier than the cutoff day rule","")))))))))')
+        sb[f"E{r}"].number_format = sb[f"F{r}"].number_format = "mmm yyyy"
+        sb[f"G{r}"].number_format = sb[f"H{r}"].number_format = "0"
+        _fill_cells(sb, "EFGHIJK", [r], FORMULA_FILL, align_right=False)
+        for col in "ACDEFGHJ":
+            sb[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, (od, who, m, st) in enumerate(GSB_ORDERS):
+        r = first + i
+        sb[f"A{r}"], sb[f"B{r}"], sb[f"C{r}"] = od, who, m
+        if st is not None:
+            sb[f"D{r}"] = st
+    dv_d = DataValidation(type="date", operator="greaterThan", formula1="1", allow_blank=True, errorStyle="warning",
+                          error="Type a date such as 12/16/2026.", showErrorMessage=True)
+    dv_m = DataValidation(type="whole", operator="between", formula1="1", formula2="60", allow_blank=True,
+                          errorStyle="warning", error="Months prepaid: a whole number such as 3, 6 or 12.",
+                          showErrorMessage=True)
+    dv_c = DataValidation(type="whole", operator="between", formula1="1", formula2="31", allow_blank=False,
+                          error="Cutoff day: a whole number from 1 to 31.", showErrorMessage=True)
+    for dv in (dv_d, dv_m, dv_c):
+        sb.add_data_validation(dv)
+    dv_d.add(f"A{first}:A{last}")
+    dv_d.add(f"D{first}:D{last}")
+    dv_d.add("B2")
+    dv_m.add(f"C{first}:C{last}")
+    dv_c.add("B1")
+    sb.conditional_formatting.add(f"K{first}:K{last}",
+                                  FormulaRule(formula=[f'LEFT($K{first},5)="Check"'], fill=ALERT_FILL))
+    sb.conditional_formatting.add(f"I{first}:I{last}",
+                                  FormulaRule(formula=[f'$I{first}="Last box this month"'], fill=DONE_FILL))
+
+    sb.column_dimensions["L"].width = 3
+    sb.column_dimensions["M"].width = 40
+    sb.column_dimensions["N"].width = 12
+    sb["M4"], sb["N4"] = "Summary (as-of month)", "Value"
+    for c in ("M4", "N4"):
+        sb[c].fill, sb[c].font = HEADER_FILL, HEADER_FONT
+    _summary_block(sb, "M", "N", [
+        (5, "Subscriptions with a schedule", f"=COUNT({rng['F']})", "0"),
+        (6, "Boxes prepaid", f'=SUMIF({rng["F"]},">0",{rng["C"]})', "0"),
+        (7, "Boxes sent through the as-of month", f"=SUM({rng['G']})", "0"),
+        (8, "Boxes left after the as-of month", f"=SUM({rng['H']})", "0"),
+        (9, "Boxes to pack in the as-of month", f'=COUNTIFS({rng["E"]},"<="&{asof},{rng["F"]},">="&{asof})', "0"),
+        (10, "First boxes in the as-of month", f'=COUNTIFS({rng["E"]},{asof},{rng["F"]},">0")', "0"),
+        (11, "Last boxes (renewal reminders)", f"=COUNTIF({rng['F']},{asof})", "0"),
+        (12, "Rows showing Check", f'=SUMPRODUCT((LEFT({rng["K"]},5)="Check")*1)', "0"),
+        (13, "Check",
+         f'=IF(N12>0,"Check the rows marked Check",IF(OR(N7+N8<>N6,N9<>SUMPRODUCT(({rng["J"]}<>"")*1)),'
+         f'"Check: counts do not add up","OK"))', "@"),
+    ])
+    sb["N9"].font = Font(bold=True)
+    sb.conditional_formatting.add("N13", FormulaRule(formula=['$N$13<>"OK"'], fill=ALERT_FILL))
+    sb.conditional_formatting.add("N13", FormulaRule(formula=['$N$13="OK"'], fill=DONE_FILL))
+    sb.freeze_panes = "C5"
+
+    mcols = [chr(ord("B") + j) for j in range(GSB_MONTHS)]
+    tcol = chr(ord(mcols[-1]) + 1)
+    E, F = (f"Subscriptions!${c}${first}:${c}${last}" for c in "EF")
+    pk["A1"] = "First month to show"
+    pk["A1"].font = Font(bold=True)
+    pk["B1"] = date(2026, 12, 1)
+    pk["B1"].fill = INPUT_FILL
+    pk["B1"].number_format = US_DATE
+    pk["C1"] = "Yellow. Any day in the first month; the sheet uses the 1st. 13 months across."
+    pk["C1"].font = Font(italic=True)
+    pk["A2"] = "Counts come from First box and Last box on the Subscriptions tab (rows with a Check on months or order date are left out)."
+    pk["A2"].font = Font(italic=True)
+    _head_row(pk, 4, ["Month"] + [""] * GSB_MONTHS + ["Total"], [34] + [10] * GSB_MONTHS + [12], height=30)
+    for j, col in enumerate(mcols):
+        pk[f"{col}4"] = ('=IF(ISNUMBER($B$1),DATE(YEAR($B$1),MONTH($B$1),1),"")' if j == 0
+                         else f'=IF({mcols[j - 1]}4="","",EDATE({mcols[j - 1]}4,1))')
+        pk[f"{col}4"].number_format = "mmm yyyy"
+        pk[f"{col}4"].alignment = Alignment(horizontal="right", vertical="center")
+    rows = [
+        (5, "Boxes to pack", '=IF({c}$4="","",COUNTIFS({E},"<="&{c}$4,{F},">="&{c}$4))'),
+        (6, "First boxes (new this month)", '=IF({c}$4="","",COUNTIFS({E},{c}$4,{F},">0"))'),
+        (7, "Last boxes (renewal reminder)", '=IF({c}$4="","",COUNTIF({F},{c}$4))'),
+    ]
+    for r, label, tpl in rows:
+        pk[f"A{r}"] = label
+        pk[f"A{r}"].font = Font(bold=True)
+        for col in mcols:
+            pk[f"{col}{r}"] = tpl.format(c=col, E=E, F=F)
+            pk[f"{col}{r}"].number_format = "0"
+        pk[f"{tcol}{r}"] = f"=SUM(B{r}:{mcols[-1]}{r})"
+        pk[f"{tcol}{r}"].number_format = "0"
+        _fill_cells(pk, mcols + [tcol], [r], FORMULA_FILL)
+    pk[f"{tcol}5"].font = Font(bold=True)
+    pk["A9"] = "To see who gets a box in one month, set the as-of month on Subscriptions (B2) and filter column J."
+    pk["A9"].font = Font(italic=True)
+    pk.freeze_panes = "B5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Gift Subscription First and Last Box Month (Order Cutoff Day, Boxes Left, Monthly Pack Count)",
+        "",
+        "1. Subscriptions tab, yellow cells: B1 your order cutoff day (15 = orders on or before the 15th get this month's box), B2 the as-of month (the month you are packing). Then one row per gift: order date, recipient, months prepaid, and an optional chosen start month.",
+        f"2. First box, E{first}: =IF(ISNUMBER(D{first}),DATE(YEAR(D{first}),MONTH(D{first}),1),EOMONTH(A{first},IF(DAY(A{first})<=$B$1,-1,0))+1). EOMONTH(date,-1)+1 is the 1st of the order month; EOMONTH(date,0)+1 is the 1st of next month. A chosen start month typed mid-month still becomes the 1st.",
+        f"3. Last box, F{first}: =EDATE(E{first},C{first}-1). A 3-month gift that starts in January ends in March, so it is months minus 1.",
+        f"4. Boxes sent through the as-of month, G{first}: =MAX(0,MIN(C{first},(YEAR($B$2)-YEAR(E{first}))*12+MONTH($B$2)-MONTH(E{first})+1)). Boxes left, H{first}: =C{first}-G{first}. Status: Not started, Active, Last box this month, Ended. This month's box (J) shows 2 of 3 and so on, for the packing list.",
+        "5. Packing tab: B1 the first month to show. Boxes to pack in a month: =COUNTIFS(First box,\"<=\"&month,Last box,\">=\"&month). Row 7 counts last boxes, your renewal reminder list.",
+        "6. In the sample (fictional recipients, cutoff day 15, as-of month December 2026): the 12/15/2026 order starts in Dec 2026 (on the cutoff day), the 12/16/2026 order starts in Jan 2027 and ends in Mar 2027. Boxes to pack Dec 2026 to Dec 2027: 5, 7, 8, 6, 5, 4, 3, 2, 2, 2, 2, 2, 1 (49 boxes in these 13 months).",
+        "7. Common mistake: =EDATE(E5,C5) without the -1 sends one box nobody paid for on every subscription (January shows 8 instead of 7).",
+        "8. Check (K): order date typed as text, no recipient, months not a whole number of 1 or more, a start month typed as text, a chosen start month before the order month. A Note marks a chosen start earlier than your cutoff rule (allowed, your call). The summary shows OK when nothing is marked Check.",
+        "9. The cutoff day and the subscription terms are your shop's own. The sheet only does the month arithmetic.",
+        "",
+        "Sample data is fictional. Delete the yellow sample rows to start your own list (rows 5 to 504).",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    sb.page_setup.orientation = "landscape"
+    pk.page_setup.orientation = "landscape"
+    sb.print_title_rows = "4:4"
+    pk.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-gift-subscription-box-schedule.xlsx")
+
+
+SRO_LINES_LAST = 305     # size lines on Order split: rows 6-305
+SRO_STYLES_LAST = 25     # style list on Order split: rows 6-25 (20 styles)
+SRO_SALES_LAST = 1004    # Sales tab: rows 5-1004
+SRO_STYLES = [
+    ("Fleece pullover", 48),
+    ("Flannel shirt", 50),
+    ("Wrap dress", 36),
+    ("Rain jacket", 30),
+    ("Cotton tee", 60),
+    ("Knit beanie", 40),
+]
+# (style, size, units sold in March, units sold in April); fictional
+SRO_SIZES = [
+    ("Fleece pullover", "XS", 2, 3), ("Fleece pullover", "S", 5, 6), ("Fleece pullover", "M", 7, 8),
+    ("Fleece pullover", "L", 6, 7), ("Fleece pullover", "XL", 2, 4), ("Fleece pullover", "XXL", 1, 2),
+    ("Flannel shirt", "S", 4, 6), ("Flannel shirt", "M", 5, 5), ("Flannel shirt", "L", 6, 4),
+    ("Wrap dress", 4, 1, 3), ("Wrap dress", 6, 4, 5), ("Wrap dress", 8, 6, 7),
+    ("Wrap dress", 10, 5, 6), ("Wrap dress", 12, 2, 3),
+    ("Rain jacket", "XS", 0, 0), ("Rain jacket", "S", 2, 4), ("Rain jacket", "M", 4, 5),
+    ("Rain jacket", "L", 3, 4), ("Rain jacket", "XL", 1, 2),
+    ("Cotton tee", "S", 1, 3), ("Cotton tee", "M", 3, 5), ("Cotton tee", "L", 5, 7), ("Cotton tee", "XL", 2, 4),
+    ("Knit beanie", "One size", 15, 12),
+]
+
+
+def size_run_order_split():
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Order split"
+    sl = wb.create_sheet("Sales")
+    f, l = 6, SRO_LINES_LAST
+    sf, sl_last = 6, SRO_STYLES_LAST
+    qf, ql = 5, SRO_SALES_LAST
+    A, C, E, F, I, J, K = (f"${c}${f}:${c}${l}" for c in "ACEFIJK")
+    M, N, S = (f"${c}${sf}:${c}${sl_last}" for c in "MNS")
+    SB, SC, SD, SE = (f"Sales!${c}${qf}:${c}${ql}" for c in "BCDE")
+
+    ws["A1"] = "Size run order split: last season's sales by size turned into whole units that add up to the order"
+    ws["A1"].font = Font(bold=True, size=13)
+    ws["A2"] = ("Yellow: type. Gray: formulas. Styles and units to order go in M:N; one row per style and size in A:B; "
+                "last season's sales go on the Sales tab. Order column I is the split to use.")
+    ws["A2"].font = Font(italic=True)
+    ws["A3"] = "Leftover units go one each to the sizes with the largest remainders; a tie goes to the size listed first."
+    ws["A3"].font = Font(italic=True)
+    _head_row(ws, 5, ["Style", "Size", "Sold last season", "Exact share", "Whole part", "Remainder",
+                      "Leftover units (style)", "Remainder rank", "Order", "ROUND alone (do not use)", "Note",
+                      "", "Style", "Units to order", "Sizes listed", "Sold last season", "Order total",
+                      "ROUND alone total", "Check"],
+              [17, 9, 9, 9, 8, 11, 10, 11, 8, 11, 30, 2, 26, 9, 8, 9, 9, 10, 32], height=46)
+    ws["L5"].fill = PatternFill(fill_type=None)
+    order = f"INDEX({N},MATCH(A{{r}},{M},0))"
+    for r in range(f, l + 1):
+        o = order.format(r=r)
+        ws[f"A{r}"].fill = ws[f"B{r}"].fill = INPUT_FILL
+        ws[f"C{r}"] = f'=IF(OR(A{r}="",B{r}=""),"",SUMIFS({SD},{SB},A{r},{SC},B{r}))'
+        ws[f"D{r}"] = (f'=IF(OR(A{r}="",B{r}=""),"",IF(ISNA(MATCH(A{r},{M},0)),"",'
+                       f'IF(NOT(ISNUMBER({o})),"",IF(SUMIF({A},A{r},{C})<=0,"",'
+                       f'{o}*C{r}/SUMIF({A},A{r},{C})))))')
+        ws[f"E{r}"] = f'=IF(D{r}="","",INT(ROUND(D{r},9)))'
+        ws[f"F{r}"] = f'=IF(D{r}="","",ROUND(D{r}-E{r},9))'
+        ws[f"G{r}"] = f'=IF(D{r}="","",{o}-SUMIF({A},A{r},{E}))'
+        ws[f"H{r}"] = (f'=IF(D{r}="","",COUNTIFS({A},A{r},{F},">"&F{r})'
+                       f'+COUNTIFS($A${f}:A{r},A{r},$F${f}:F{r},F{r}))')
+        ws[f"I{r}"] = f'=IF(D{r}="","",E{r}+IF(H{r}<=G{r},1,0))'
+        ws[f"J{r}"] = f'=IF(D{r}="","",ROUND(D{r},0))'
+        ws[f"K{r}"] = (f'=IF(AND(A{r}="",B{r}=""),"",IF(OR(A{r}="",B{r}=""),"Check: type both style and size",'
+                       f'IF(ISNA(MATCH(A{r},{M},0)),"Check: style not in the style list (M)",'
+                       f'IF(COUNTIFS({A},A{r},$B${f}:$B${l},B{r})>1,"Check: size listed twice",'
+                       f'IF(C{r}<0,"Check: sold below 0",IF(D{r}="","Check: see this style in column S",'
+                       f'IF(C{r}=0,"0 sold last season, gets 0","")))))))')
+        ws[f"D{r}"].number_format = ws[f"F{r}"].number_format = "0.000"
+        for col in "CEGHIJ":
+            ws[f"{col}{r}"].number_format = "0"
+        _fill_cells(ws, "CDEFGHIJ", [r], FORMULA_FILL)
+        _fill_cells(ws, "K", [r], FORMULA_FILL, align_right=False)
+        ws[f"K{r}"].alignment = Alignment(indent=1)
+        ws[f"B{r}"].alignment = Alignment(horizontal="left")
+        ws[f"I{r}"].font = Font(bold=True)
+    r = f
+    for st, sz, _m, _a in SRO_SIZES:
+        ws[f"A{r}"], ws[f"B{r}"] = st, sz
+        r += 1
+    for r in range(sf, sl_last + 1):
+        ws[f"M{r}"].fill = ws[f"N{r}"].fill = INPUT_FILL
+        ws[f"N{r}"].number_format = "0"
+        ws[f"O{r}"] = f'=IF(M{r}="","",COUNTIF({A},M{r}))'
+        ws[f"P{r}"] = f'=IF(M{r}="","",SUMIF({A},M{r},{C}))'
+        ws[f"Q{r}"] = f'=IF(M{r}="","",SUMIF({A},M{r},{I}))'
+        ws[f"R{r}"] = f'=IF(M{r}="","",SUMIF({A},M{r},{J}))'
+        ws[f"S{r}"] = (f'=IF(M{r}="","",IF(COUNTIF({M},M{r})>1,"Check: style listed twice",'
+                       f'IF(OR(NOT(ISNUMBER(N{r})),N(N{r})<0,N(N{r})<>INT(N(N{r}))),'
+                       f'"Check: units to order must be a whole number",'
+                       f'IF(O{r}=0,"Check: no sizes listed in A:B",'
+                       f'IF(P{r}<=0,"Check: no sales history, split by hand",'
+                       f'IF(Q{r}<>N{r},"Check: sizes do not add up","OK"))))))')
+        for col in "OPQR":
+            ws[f"{col}{r}"].number_format = "0"
+        _fill_cells(ws, "OPQR", [r], FORMULA_FILL)
+        _fill_cells(ws, "S", [r], FORMULA_FILL, align_right=False)
+        ws[f"S{r}"].alignment = Alignment(indent=1)
+        ws[f"N{r}"].alignment = Alignment(horizontal="right")
+        ws[f"Q{r}"].font = Font(bold=True)
+    for i, (st, n) in enumerate(SRO_STYLES):
+        ws[f"M{sf + i}"], ws[f"N{sf + i}"] = st, n
+    ws["M27"], ws["N27"] = "Summary", "Value"
+    for c in ("M27", "N27"):
+        ws[c].fill, ws[c].font = HEADER_FILL, HEADER_FONT
+    _summary_block(ws, "M", "N", [
+        (28, "Units to order (all styles)", f"=SUM({N})", "0"),
+        (29, "Units in the Order column", f"=SUM({I})", "0"),
+        (30, "ROUND alone would order", f"=SUM({J})", "0"),
+        (31, "Units on the Sales tab", f"=SUM({SD})", "0"),
+        (32, "Sales units on a size line", f"=SUM({C})", "0"),
+        (33, "Rows showing Check",
+         f'=SUMPRODUCT((LEFT({K},5)="Check")*1)+SUMPRODUCT((LEFT({S},5)="Check")*1)'
+         f'+SUMPRODUCT((LEFT({SE},5)="Check")*1)', "0"),
+        (34, "Check", '=IF(N33>0,"Check the rows marked Check",IF(N29<>N28,"Check: order total is off",'
+                      'IF(N31<>N32,"Check: some sales are not on a size line","OK")))', "@"),
+    ])
+    ws["N29"].font = Font(bold=True)
+    ws.conditional_formatting.add("N34", FormulaRule(formula=['$N$34<>"OK"'], fill=ALERT_FILL))
+    ws.conditional_formatting.add("N34", FormulaRule(formula=['$N$34="OK"'], fill=DONE_FILL))
+    ws.conditional_formatting.add(f"K{f}:K{l}", FormulaRule(formula=[f'LEFT($K{f},5)="Check"'], fill=ALERT_FILL))
+    ws.conditional_formatting.add(f"S{sf}:S{sl_last}", FormulaRule(formula=[f'LEFT($S{sf},5)="Check"'], fill=ALERT_FILL))
+    ws.conditional_formatting.add(f"S{sf}:S{sl_last}", FormulaRule(formula=[f'$S{sf}="OK"'], fill=DONE_FILL))
+    st_dv = DataValidation(type="list", formula1=f"${'M'}${sf}:$M${sl_last}", allow_blank=True, errorStyle="warning",
+                           error="This style is not in the style list (M6:M25).", errorTitle="Style")
+    ws.add_data_validation(st_dv)
+    st_dv.add(f"A{f}:A{l}")
+    n_dv = DataValidation(type="whole", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                          error="Units to order: a whole number, 0 or more.", errorTitle="Units to order")
+    ws.add_data_validation(n_dv)
+    n_dv.add(f"N{sf}:N{sl_last}")
+    ws.freeze_panes = "A6"
+
+    _head_row(sl, 4, ["Date", "Style", "Size", "Units sold", "Check"], [13, 17, 10, 10, 40], height=32)
+    sl["A1"] = "Last season's sales by style and size: one row per sale, per day or per month (an export from your shop is fine)."
+    sl["A1"].font = Font(italic=True)
+    sl["A2"] = "Style and size must be spelled exactly as on the Order split tab. Returns can be typed as negative units."
+    sl["A2"].font = Font(italic=True)
+    for r in range(qf, ql + 1):
+        for col in "ABCD":
+            sl[f"{col}{r}"].fill = INPUT_FILL
+        sl[f"A{r}"].number_format = US_DATE
+        sl[f"C{r}"].alignment = Alignment(horizontal="left")
+        sl[f"E{r}"] = (f'=IF(AND(B{r}="",C{r}="",D{r}=""),"",IF(NOT(ISNUMBER(D{r})),"Check: units must be a number",'
+                       f"IF(COUNTIFS('Order split'!$A${f}:$A${l},B{r},'Order split'!$B${f}:$B${l},C{r})=0,"
+                       f'"Check: style and size not on Order split","")))')
+        _fill_cells(sl, "E", [r], FORMULA_FILL, align_right=False)
+        sl[f"E{r}"].alignment = Alignment(indent=1)
+    r = qf
+    for st, sz, m, a in SRO_SIZES:
+        for d, q in ((date(2026, 3, 31), m), (date(2026, 4, 30), a)):
+            if q:
+                sl[f"A{r}"], sl[f"B{r}"], sl[f"C{r}"], sl[f"D{r}"] = d, st, sz, q
+                r += 1
+    u_dv = DataValidation(type="whole", operator="between", formula1="-99999", formula2="99999", allow_blank=True,
+                          errorStyle="warning", error="Units sold: a whole number (negative for returns).",
+                          errorTitle="Units sold")
+    sl.add_data_validation(u_dv)
+    u_dv.add(f"D{qf}:D{ql}")
+    sl.conditional_formatting.add(f"E{qf}:E{ql}", FormulaRule(formula=[f'LEFT($E{qf},5)="Check"'], fill=ALERT_FILL))
+    sl.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Split an Order Across Sizes by Last Season's Sales (Whole Units That Add Up, Largest Remainder)",
+        "",
+        "1. Order split tab, yellow cells: M6:M25 each style and N6:N25 how many units to order in all; A6:B305 one row per style and size, in the order you want ties settled (smallest size first is usual).",
+        "2. Sales tab: last season's sales, one row per sale or per month (date, style, size, units). Order split C6 adds them up per size with SUMIFS.",
+        "3. Exact share, D6: units to order x this size's sales / the style's sales (INDEX/MATCH finds the units to order, SUMIF the style's sales). Whole part, E6: =INT(ROUND(D6,9)). Remainder, F6: =ROUND(D6-E6,9). ROUND(...,9) is a guard: if a share is stored a hair under a whole number (14.9999999999), INT alone would drop it to 14.",
+        "4. Leftover units, G6: units to order minus the style's whole parts. Rank, H6: =COUNTIFS(style,A6,remainder,\">\"&F6)+COUNTIFS($A$6:A6,A6,$F$6:F6,F6). Order, I6: =E6+IF(H6<=G6,1,0), so the leftover units go one each to the largest remainders.",
+        "5. In the sample (fictional): Fleece pullover, 48 to order, sold XS 5, S 11, M 15, L 13, XL 6, XXL 3: order 4, 10, 14, 12, 5, 3 = 48. ROUND on each size (column J) gives 5, 10, 14, 12, 5, 3 = 49.",
+        "6. Flannel shirt, 50 to order, S, M and L sold 10 each: 17, 17, 16 = 50 (the tie goes to the sizes listed first); ROUND gives 17, 17, 17 = 51. Wrap dress, 36 to order: 4, 8, 11, 9, 4 = 36; ROUND gives 35.",
+        "7. A size that sold 0 gets 0; a minimum per size is your call, typed by hand after the split. A style with no sales history shows Check: split it by hand.",
+        "8. Ties go to the size listed first in A:B, so listing sizes in a different order can move one unit. Case packs and prepacks (units in fixed multiples) are not handled.",
+        "9. Check column S shows OK when a style's sizes add up to its units to order; N34 shows OK when every style, size line and sales line is fine.",
+        "10. Printing covers the first 100 size lines and 200 sales lines; change the print area if you fill more rows.",
+        "11. How much to order is the buyer's decision; this sheet only splits a total you choose.",
+        "",
+        "Sample data is fictional. Delete the yellow sample rows to start your own split.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    ws.page_setup.orientation = "landscape"
+    ws.print_title_rows = "5:5"
+    sl.print_title_rows = "4:4"
+    ws.print_area = "A1:S105"
+    sl.print_area = "A1:E204"
+    wb.save(OUT / "tidy-tabs-size-run-order-split.xlsx")
+
+
+SNP_LAST = 504
+SNP_TIER_FIRST, SNP_TIER_LAST = 2, 8
+SNP_W_FIRST, SNP_W_LAST = 11, 22
+SNP_TIERS = [(0, 0), (2, 45), (6, 65), (10, 90), (14, 120)]
+SNP_STORMS = [
+    # 2022-23 (fictional)
+    (date(2022, 11, 15), 1.5), (date(2022, 11, 28), 3.0), (date(2022, 12, 12), 4.5), (date(2022, 12, 16), 7.0),
+    (date(2022, 12, 23), 2.0), (date(2023, 1, 4), 5.5), (date(2023, 1, 13), 9.0), (date(2023, 1, 25), 3.5),
+    (date(2023, 2, 2), 6.0), (date(2023, 2, 9), 2.5), (date(2023, 2, 16), 15.0), (date(2023, 2, 27), 4.0),
+    (date(2023, 3, 4), 8.0), (date(2023, 3, 14), 11.0), (date(2023, 3, 21), 3.0), (date(2023, 4, 2), 2.5),
+    # 2023-24
+    (date(2023, 10, 31), 2.5), (date(2023, 12, 10), 1.0), (date(2023, 12, 19), 3.0), (date(2024, 1, 9), 6.5),
+    (date(2024, 1, 16), 4.0), (date(2024, 1, 30), 1.5), (date(2024, 2, 13), 7.5), (date(2024, 3, 10), 3.5),
+    (date(2024, 3, 23), 5.0),
+    # 2024-25
+    (date(2024, 11, 21), 2.0), (date(2024, 12, 5), 1.5), (date(2024, 12, 11), 4.0), (date(2024, 12, 20), 6.0),
+    (date(2024, 12, 29), 3.0), (date(2025, 1, 6), 10.0), (date(2025, 1, 11), 2.5), (date(2025, 1, 21), 5.0),
+    (date(2025, 2, 8), 7.0), (date(2025, 2, 16), 3.0), (date(2025, 2, 19), 1.0), (date(2025, 3, 1), 4.5),
+    (date(2025, 3, 15), 2.0),
+    # 2025-26
+    (date(2025, 11, 12), 3.0), (date(2025, 11, 30), 2.0), (date(2025, 12, 2), 6.5), (date(2025, 12, 9), 4.0),
+    (date(2025, 12, 14), 1.5), (date(2025, 12, 20), 12.0), (date(2025, 12, 26), 3.5), (date(2026, 1, 3), 2.5),
+    (date(2026, 1, 10), 8.0), (date(2026, 1, 18), 3.0), (date(2026, 1, 25), 16.0), (date(2026, 2, 1), 4.5),
+    (date(2026, 2, 7), 2.0), (date(2026, 2, 15), 6.0), (date(2026, 2, 22), 3.0), (date(2026, 3, 3), 9.5),
+    (date(2026, 3, 12), 2.5), (date(2026, 3, 28), 1.0), (date(2026, 4, 6), 3.5),
+]
+
+
+def snow_plowing_seasonal_vs_per_push():
+    wb = Workbook()
+    st = wb.active
+    st.title = "Storms"
+    cp = wb.create_sheet("Compare")
+    first, last = 5, SNP_LAST
+    tf, tl = SNP_TIER_FIRST, SNP_TIER_LAST
+    wf, wl = SNP_W_FIRST, SNP_W_LAST
+    SA, SC, SD, SE, SF = (f"Storms!${c}${first}:${c}${last}" for c in "ACDEF")
+    TD, TE = f"Compare!$D${tf}:$D${tl}", f"Compare!$E${tf}:$E${tl}"
+
+    # Storms tab
+    st["A1"] = "Storm log: one row per storm (date and snowfall at the property, in inches)"
+    st["A1"].font = Font(bold=True)
+    st["A2"] = "Yellow: Date and Snowfall. Prices are on the Compare tab."
+    st["A3"] = "A winter runs July 1 to June 30, so a December storm and the January after it share one winter."
+    st["A2"].font = st["A3"].font = Font(italic=True)
+    _head_row(st, 4, ["Date", "Snowfall (inches)", "Winter", "Push? (1 = plowed)", "Per-push charge", "Check"],
+              [13, 11, 10, 10, 12, 38], height=46)
+    for r in range(first, last + 1):
+        for col in "AB":
+            st[f"{col}{r}"].fill = INPUT_FILL
+        st[f"A{r}"].number_format = US_DATE
+        st[f"B{r}"].number_format = "0.0"
+        st[f"C{r}"] = (f'=IF(NOT(ISNUMBER(A{r})),"",IF(MONTH(A{r})>=7,YEAR(A{r}),YEAR(A{r})-1)&"-"&'
+                       f'RIGHT(IF(MONTH(A{r})>=7,YEAR(A{r})+1,YEAR(A{r})),2))')
+        st[f"D{r}"] = f'=IF(OR(C{r}="",NOT(ISNUMBER(B{r}))),"",IF(B{r}>=Compare!$B$1,1,0))'
+        st[f"E{r}"] = (f'=IF(D{r}="","",IF(D{r}=1,IF(ISNA(MATCH(B{r},{TD},1)),0,'
+                       f'INDEX({TE},MATCH(B{r},{TD},1))),0))')
+        st[f"E{r}"].number_format = USD
+        st[f"F{r}"] = (f'=IF(AND(A{r}="",B{r}=""),"",IF(NOT(ISNUMBER(A{r})),"Check: date must be a date",'
+                       f'IF(B{r}="","Check: no snowfall typed",IF(NOT(ISNUMBER(B{r})),"Check: snowfall must be a number",'
+                       f'IF(B{r}<0,"Check: snowfall below 0",'
+                       f'IF(COUNTIF(Compare!$A${wf}:$A${wl},C{r})=0,"Note: winter not on the Compare tab",'
+                       f'IF(COUNTIF($A${first}:$A${last},A{r})>1,"Two rows on this date (both counted)",'
+                       f'IF(D{r}=0,"Under the trigger (no push)",""))))))))')
+        _fill_cells(st, "CDEF", [r], FORMULA_FILL, align_right=False)
+        for col in "ABCDE":
+            st[f"{col}{r}"].alignment = Alignment(horizontal="right")
+        st[f"F{r}"].alignment = Alignment(indent=1)
+    for i, (d, inches) in enumerate(SNP_STORMS):
+        st[f"A{first + i}"], st[f"B{first + i}"] = d, inches
+    a_dv = DataValidation(type="date", operator="greaterThanOrEqual", formula1="1", allow_blank=True,
+                          errorStyle="warning", error="Type a date, for example 01/15/2026.")
+    st.add_data_validation(a_dv)
+    a_dv.add(f"A{first}:A{last}")
+    b_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                          errorStyle="warning", error="Snowfall in inches, 0 or more.")
+    st.add_data_validation(b_dv)
+    b_dv.add(f"B{first}:B{last}")
+    st.conditional_formatting.add(f"F{first}:F{last}",
+                                  FormulaRule(formula=[f'LEFT($F{first},5)="Check"'], fill=ALERT_FILL))
+    st.freeze_panes = "A5"
+
+    # Compare tab: settings
+    _settings_rows(cp, [
+        (1, "Trigger depth (inches)", 2, "0.0", None),
+        (2, "Seasonal price (one winter)", 650, USD, None),
+        (3, "Pushes included (blank = unlimited)", 12, "0", None),
+        (4, "Price per extra push", 45, USD, None),
+        (5, "First winter (starting year)", 2022, "0", None),
+        (6, "Winters to compare (1 to 12)", 4, "0", None),
+    ], note_col="C")
+    cp["A9"] = ("Yellow cells are inputs. A push is a storm at or above the trigger; "
+                "the depth table prices it (first depth row must be 0).")
+    cp["A9"].font = Font(italic=True)
+    for col, t in zip("DEF", ["Depth from (inches)", "Price per push", "Check"]):
+        cp[f"{col}1"] = t
+        cp[f"{col}1"].fill, cp[f"{col}1"].font = HEADER_FILL, HEADER_FONT
+        cp[f"{col}1"].alignment = Alignment(vertical="center", wrap_text=True)
+    cp.row_dimensions[1].height = 32
+    for r in range(tf, tl + 1):
+        cp[f"D{r}"].fill = cp[f"E{r}"].fill = INPUT_FILL
+        cp[f"D{r}"].number_format = "0.0"
+        cp[f"E{r}"].number_format = USD
+        prev = (f'IF(D{r}<>0,"Check: first row must be 0",' if r == tf
+                else f'IF(OR(D{r - 1}="",D{r}<=D{r - 1}),"Check: depths must go up with no gaps",')
+        cp[f"F{r}"] = (f'=IF(AND(D{r}="",E{r}=""),"",IF(OR(NOT(ISNUMBER(D{r})),NOT(ISNUMBER(E{r}))),'
+                       f'"Check: number needed",{prev}"")))')
+        _fill_cells(cp, "F", [r], FORMULA_FILL, align_right=False)
+        cp[f"F{r}"].alignment = Alignment(indent=1)
+    for i, (d, p) in enumerate(SNP_TIERS):
+        cp[f"D{tf + i}"], cp[f"E{tf + i}"] = d, p
+    cp.conditional_formatting.add(f"F{tf}:F{tl}", FormulaRule(formula=[f'LEFT($F{tf},5)="Check"'], fill=ALERT_FILL))
+
+    dv_specs = [
+        ("decimal", "0", None, "B1", "Trigger depth in inches, 0 or more."),
+        ("decimal", "0", None, "B2", "A dollar amount, 0 or more."),
+        ("whole", "0", None, "B3", "A whole number of pushes, or leave blank for unlimited."),
+        ("decimal", "0", None, "B4", "A dollar amount, 0 or more."),
+        ("whole", "1900", "2200", "B5", "The year the first winter starts, for example 2022."),
+        ("whole", "1", "12", "B6", "1 to 12 winters."),
+        ("decimal", "0", None, f"D{tf}:E{tl}", "A number, 0 or more."),
+    ]
+    for typ, f1, f2, rng, msg in dv_specs:
+        dv = DataValidation(type=typ, operator="between" if f2 else "greaterThanOrEqual", formula1=f1, formula2=f2,
+                            allow_blank=True, errorStyle="warning", error=msg)
+        cp.add_data_validation(dv)
+        dv.add(rng)
+
+    # Compare tab: one row per winter
+    _head_row(cp, wf - 1, ["Winter (July to June)", "Storms logged", "Pushes", "Per-push total", "Seasonal total",
+                           "Cheaper", "Per push minus seasonal"], [34, 12, 10, 14, 14, 30, 15], height=46)
+    for k, r in enumerate(range(wf, wl + 1)):
+        cp[f"A{r}"] = f'=IF(OR(NOT(ISNUMBER($B$5)),$B$6<{k + 1}),"",($B$5+{k})&"-"&RIGHT($B$5+{k + 1},2))'
+        cp[f"B{r}"] = f'=IF($A{r}="","",COUNTIF({SC},$A{r}))'
+        cp[f"C{r}"] = f'=IF($A{r}="","",COUNTIFS({SC},$A{r},{SD},1))'
+        cp[f"D{r}"] = f'=IF($A{r}="","",SUMIFS({SE},{SC},$A{r}))'
+        cp[f"E{r}"] = f'=IF($A{r}="","",$B$2+IF($B$3="",0,MAX(0,C{r}-$B$3)*$B$4))'
+        cp[f"F{r}"] = f'=IF($A{r}="","",IF(D{r}<E{r},"Per push",IF(D{r}>E{r},"Seasonal","Same")))'
+        cp[f"G{r}"] = f'=IF($A{r}="","",D{r}-E{r})'
+        for col in "DEG":
+            cp[f"{col}{r}"].number_format = USD
+        _fill_cells(cp, "ABCDEFG", [r], FORMULA_FILL, align_right=False)
+        for col in "BCDEG":
+            cp[f"{col}{r}"].alignment = Alignment(horizontal="right")
+        cp[f"F{r}"].alignment = Alignment(horizontal="center")
+
+    cp.column_dimensions["H"].width = 3
+    cp.column_dimensions["I"].width = 42
+    cp.column_dimensions["J"].width = 13
+    cp[f"I{wf - 1}"], cp[f"J{wf - 1}"] = "Summary", "Value"
+    for c in (f"I{wf - 1}", f"J{wf - 1}"):
+        cp[c].fill, cp[c].font = HEADER_FILL, HEADER_FONT
+    W = lambda col: f"{col}{wf}:{col}{wl}"  # noqa: E731
+    _summary_block(cp, "I", "J", [
+        (11, "Winters compared", f'=SUMPRODUCT(({W("A")}<>"")*1)', "0"),
+        (12, "Pushes, all winters", f"=SUM({W('C')})", "0"),
+        (13, "Per-push total, all winters", f"=SUM({W('D')})", USD),
+        (14, "Seasonal total, all winters", f"=SUM({W('E')})", USD),
+        (15, "Per push minus seasonal, all winters", "=J13-J14", USD),
+        (16, "Average per winter, per push", "=IF(J11=0,0,J13/J11)", USD),
+        (17, "Average per winter, seasonal", "=IF(J11=0,0,J14/J11)", USD),
+        (18, "Winters per push was cheaper", f'=COUNTIF({W("F")},"Per push")', "0"),
+        (19, "Winters seasonal was cheaper", f'=COUNTIF({W("F")},"Seasonal")', "0"),
+        (20, "Average price per push", "=IF(J12=0,0,J13/J12)", USD),
+        (21, "Pushes the seasonal price pays for", '=IF(J20=0,"",$B$2/J20)', "0.0"),
+        (22, "Storm rows outside these winters", f'=SUMPRODUCT((LEFT({SF},4)="Note")*1)', "0"),
+        (23, "Rows showing Check",
+         f'=SUMPRODUCT((LEFT({SF},5)="Check")*1)+SUMPRODUCT((LEFT(F{tf}:F{tl},5)="Check")*1)', "0"),
+        (24, "Check",
+         '=IF(OR(NOT(ISNUMBER($B$1)),NOT(ISNUMBER($B$2)),AND($B$3<>"",NOT(ISNUMBER($B$4)))),'
+         '"Check: fill B1, B2 (and B4 when B3 is set)",IF(J23>0,"Check the rows marked Check",'
+         f'IF(SUM({W("B")})+J22<>COUNT({SA}),"Check: storm count does not match","OK")))', "@"),
+    ])
+    for c in ("J13", "J14", "J15"):
+        cp[c].font = Font(bold=True)
+    cp.conditional_formatting.add("J24", FormulaRule(formula=['$J$24<>"OK"'], fill=ALERT_FILL))
+    cp.conditional_formatting.add("J24", FormulaRule(formula=['$J$24="OK"'], fill=DONE_FILL))
+    cp.freeze_panes = f"A{wf}"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Seasonal Snow Plowing Contract vs Per-Push Pricing, Winter by Winter",
+        "",
+        "1. Storms tab, yellow cells: one row per storm, the date and the snowfall in inches at the property. Rows can be in any order.",
+        f"2. Winter, C{first}: =IF(MONTH(A{first})>=7,YEAR(A{first}),YEAR(A{first})-1)&\"-\"&RIGHT(IF(MONTH(A{first})>=7,YEAR(A{first})+1,YEAR(A{first})),2). A winter runs July 1 to June 30, so 12/23/2022 and 01/04/2023 are both 2022-23, and an October or April storm lands in the right winter.",
+        f"3. Push?, D{first}: 1 when the snowfall is at or above the trigger depth (Compare B1). A storm exactly at the trigger counts.",
+        f"4. Per-push charge, E{first}: =INDEX(Compare!$E${tf}:$E${tl},MATCH(B{first},Compare!$D${tf}:$D${tl},1)), inside IF(ISNA(...),0,...) in case a snowfall is below the first depth row. MATCH type 1 finds the last depth row at or below the snowfall, so 6.0 in gets the 6 in price. Keep the depth table sorted from 0 up.",
+        f"5. Compare tab: B1 trigger, B2 seasonal price, B3 pushes included (blank = unlimited), B4 price per extra push, B5 first winter, B6 how many winters. Per winter: Pushes =COUNTIFS(winter, 1), Per-push total =SUMIFS(charges, winter), Seasonal total =B2+MAX(0,pushes-B3)*B4.",
+        "6. In the sample (fictional storms, $650.00 seasonal with 12 pushes included and $45.00 per extra push): 2022-23 15 pushes, per push $875.00 vs seasonal $785.00; 2023-24 7 pushes, $355.00 vs $650.00; 2024-25 11 pushes, $580.00 vs $650.00; 2025-26 17 pushes, $965.00 vs $875.00. Over 4 winters: per push $2,775.00, seasonal $2,960.00.",
+        "7. Common mistakes: grouping by calendar year (YEAR of the date) splits each December from its January; counting storms under the trigger as pushes; one flat price for every push, even a 15 in storm.",
+        "8. Two rows on one date are both counted (for example, plowed in the morning and again at night). Delete one if it was one push.",
+        "9. Check (Storms F and Compare F): a date typed as text, a blank or negative snowfall, a depth table that does not start at 0 or go up. Notes mark storms in winters not listed on Compare. Compare J24 shows OK when every storm row is counted.",
+        "10. Prices, included pushes and contract terms are your own (or your plower's). The sheet only adds up the storms you log; it does not predict snowfall and is not contract advice.",
+        "",
+        "Sample data is fictional, including every snowfall amount. Delete the yellow sample rows on Storms to start your own log.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    cp.page_setup.orientation = "landscape"
+    st.print_title_rows = "4:4"
+    cp.print_title_rows = f"{wf - 1}:{wf - 1}"
+    wb.save(OUT / "tidy-tabs-snow-plowing-seasonal-vs-per-push.xlsx")
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     inventory()
@@ -32069,4 +33030,9 @@ if __name__ == "__main__":
     quilt_fabric_yardage()
     ticket_booklet_tracker()
     day_pass_weekly_cap()
+    matching_gift_challenge()
+    weekly_workload_planner()
+    gift_subscription_box_schedule()
+    size_run_order_split()
+    snow_plowing_seasonal_vs_per_push()
     print("\n".join(sorted(p.name for p in OUT.iterdir())))

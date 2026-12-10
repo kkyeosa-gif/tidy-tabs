@@ -1604,7 +1604,52 @@ def heroes_2026_12_09_05():
          render(compact_copy(src, "Bill", 10, "dpc-bill", labels=bill), "Bill", hide_cols="GHJK", widths={"B": 16}, name="dpc-bill"))
 
 
+T_1210 = "templates/"
+D_1210 = "images/2026-12-10-team-0%d-%s/"
+
+
+def heroes_2026_12_10_01():
+    src = T_1210 + "tidy-tabs-matching-gift-challenge.xlsx"
+    labels = {"E1": "Yellow: sponsor's terms", "E2": "Yellow: 1 = $1 per $1", "E3": "Yellow: most matched per donor"}
+    save(D_1210 % (1, "matching-gift-challenge-tracker-match-each-gift-per-donor-cap-until-pool-runs-out-date-window-min-sumifs-excel-google-sheets") + "matching-gift-challenge-tracker-template.png",
+         render(compact_copy(src, "Gifts", 17, "mgc", labels=labels), "Gifts", hide_cols="IJ", name="mgc"))
+
+
+def heroes_2026_12_10_02():
+    src = T_1210 + "tidy-tabs-weekly-workload-planner.xlsx"
+    labels = {"C1": "Yellow: project hours per workday", "C2": "Yellow: any date in week 1"}
+    save(D_1210 % (2, "spread-project-hours-over-workdays-weekly-workload-vs-capacity-overbooked-weeks-holidays-vacation-networkdays-min-max-excel-google-sheets") + "weekly-workload-planner-template.png",
+         render(compact_copy(src, "Planner", 40, "wwp", hide_rows=range(12, 31), labels=labels), "Planner", hide_cols="T", name="wwp"))
+
+
+def heroes_2026_12_10_03():
+    src = T_1210 + "tidy-tabs-gift-subscription-box-schedule.xlsx"
+    labels = {"C1": "Yellow: day of the month", "C2": "Yellow: month you are packing"}
+    save(D_1210 % (3, "gift-subscription-first-and-last-box-month-order-cutoff-day-boxes-left-monthly-packing-count-eomonth-edate-countifs-excel-google-sheets") + "gift-subscription-box-schedule-template.png",
+         render(compact_copy(src, "Subscriptions", 13, "gsb", labels=labels), "Subscriptions", hide_cols="KL", name="gsb"))
+
+
+def heroes_2026_12_10_04():
+    src = T_1210 + "tidy-tabs-size-run-order-split.xlsx"
+    labels = {"A1": "Size run order split", "A2": "Yellow: style, size, units to order", "A3": "Leftovers go to the largest remainders"}
+    save(D_1210 % (4, "split-order-quantity-across-sizes-by-last-season-sales-whole-units-add-up-largest-remainder-int-countifs-excel-google-sheets") + "size-run-order-split-template.png",
+         render(compact_copy(src, "Order split", 29, "sro", labels=labels), "Order split", hide_cols="KLS", name="sro"))
+
+
+def heroes_2026_12_10_05():
+    src = T_1210 + "tidy-tabs-snow-plowing-seasonal-vs-per-push.xlsx"
+    labels = {"A9": "Yellow cells are inputs"}
+    save(D_1210 % (5, "snow-plowing-seasonal-contract-vs-per-push-price-past-winters-winter-season-across-new-year-depth-tier-sumifs-index-match-excel-google-sheets") + "snow-plowing-seasonal-vs-per-push-template.png",
+         render(compact_copy(src, "Compare", 24, "spp", labels=labels), "Compare", name="spp"))
+
+
 def main():
+    if "--only-2026-12-10" in sys.argv:
+        for n in "123456789":
+            fn = globals().get(f"heroes_2026_12_10_0{n}")
+            if fn and (not any(a.startswith("--only-2026-12-10-0") for a in sys.argv) or f"--only-2026-12-10-0{n}" in sys.argv):
+                fn()
+        return
     if "--only-2026-12-09" in sys.argv:
         for n in "123456789":
             fn = globals().get(f"heroes_2026_12_09_0{n}")

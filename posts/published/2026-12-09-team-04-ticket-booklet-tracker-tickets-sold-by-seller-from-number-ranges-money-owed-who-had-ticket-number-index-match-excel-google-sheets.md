@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-track-ticket-sales-by-seller.html
 title: How to Track Ticket Sales by Seller From Numbered Booklets in Excel and Google Sheets
 labels: excel-formulas, small-business, sales-tracking
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies with the formula missing its +1, a fully returned booklet, a single-ticket booklet, overlapping ranges, Last # below First #, more returned than issued, a seller missing from the Sellers tab, a ticket number typed as text, booklets out of order, lookups of 0, 5000 and "117" as text, and 200 random sets checked against a Python model; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

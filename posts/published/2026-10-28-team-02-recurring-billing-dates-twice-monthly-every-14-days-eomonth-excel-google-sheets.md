@@ -39,7 +39,7 @@ Microsoft's page for the month-end function: [EOMONTH function](https://support.
 1. Type the same cells and formulas as in steps 1 to 8 above, exactly as written, and format the date cells with **Format > Number > Date**.
 2. For the dropdown in **C2**, choose **Data > Data validation**, add a rule, and pick **Dropdown**.
 
-Google's help pages: [EOMONTH](https://support.google.com/docs/answer/3093543) and [Add a drop-down list](https://support.google.com/docs/answer/186103). They describe the menus and function, not our test.
+Google's help pages: [EOMONTH](https://support.google.com/docs/answer/3093044) and [Add a drop-down list](https://support.google.com/docs/answer/186103). They describe the menus and function, not our test.
 
 ### The version in the template
 

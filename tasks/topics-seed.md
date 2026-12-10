@@ -383,3 +383,10 @@
 - How to Figure Quilt Fabric Yardage From Your Cut Pieces in Excel and Google Sheets - `2026-12-09-team-03-quilt-fabric-yardage-from-pieces-strips-across-width-of-fabric-round-up-to-eighth-yard-int-roundup-sumif-excel-google-sheets`
 - How to Track Ticket Sales by Seller From Numbered Booklets in Excel and Google Sheets - `2026-12-09-team-04-ticket-booklet-tracker-tickets-sold-by-seller-from-number-ranges-money-owed-who-had-ticket-number-index-match-excel-google-sheets`
 - How to Cap Day-Pass Charges at a Weekly Price in Excel and Google Sheets - `2026-12-09-team-05-cap-day-pass-charges-at-weekly-price-coworking-week-across-new-year-duplicate-check-ins-countifs-min-excel-google-sheets`
+
+## 2026-12-10 리서처 추가 5개 (검색 데이터 없음 - tasks/search-stats.md 없음, 3-gate 기준만 적용, 핵심 수식은 LibreOffice 24.2 프로브로만 확인 - Excel/Sheets 는 미확인, 상세는 tasks/briefs.md "## 2026-12-10 topics")
+- How to Track a Matching Gift Challenge Until the Match Runs Out in Excel and Google Sheets - `2026-12-10-team-01-matching-gift-challenge-tracker-match-each-gift-per-donor-cap-until-pool-runs-out-date-window-min-sumifs-excel-google-sheets`
+- How to Spread Project Hours Across Workdays and Spot Overbooked Weeks in Excel and Google Sheets - `2026-12-10-team-02-spread-project-hours-over-workdays-weekly-workload-vs-capacity-overbooked-weeks-holidays-vacation-networkdays-min-max-excel-google-sheets`
+- How to Find the First and Last Box Month for Gift Subscriptions in Excel and Google Sheets - `2026-12-10-team-03-gift-subscription-first-and-last-box-month-order-cutoff-day-boxes-left-monthly-packing-count-eomonth-edate-countifs-excel-google-sheets`
+- How to Split an Order Across Sizes by Last Season's Sales in Excel and Google Sheets - `2026-12-10-team-04-split-order-quantity-across-sizes-by-last-season-sales-whole-units-add-up-largest-remainder-int-countifs-excel-google-sheets`
+- How to Compare a Seasonal Snow Plowing Contract With Per-Push Pricing in Excel and Google Sheets - `2026-12-10-team-05-snow-plowing-seasonal-contract-vs-per-push-price-past-winters-winter-season-across-new-year-depth-tier-sumifs-index-match-excel-google-sheets`

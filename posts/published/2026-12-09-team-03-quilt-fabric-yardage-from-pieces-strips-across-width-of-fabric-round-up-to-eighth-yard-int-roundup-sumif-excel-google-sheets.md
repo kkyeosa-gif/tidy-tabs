@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-figure-quilt-fabric-yardage-from.html
 title: How to Figure Quilt Fabric Yardage From Your Cut Pieces in Excel and Google Sheets
 labels: excel-formulas, small-business, etsy-sellers
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies with the area-method shortcut, a 44 in label width, a piece exactly as wide as the usable width and one wider, 0 pieces, one fabric on five rows, 4 in pieces, a size typed as text, 10% extra, an exact 5/8 yd and an exact 1 3/8 yd case, and 200 random sets checked against a Python model; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

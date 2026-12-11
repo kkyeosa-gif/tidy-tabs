@@ -1643,7 +1643,50 @@ def heroes_2026_12_10_05():
          render(compact_copy(src, "Compare", 24, "spp", labels=labels), "Compare", name="spp"))
 
 
+T_1211 = "templates/"
+D_1211 = "images/2026-12-11-team-0%d-%s/"
+
+
+def heroes_2026_12_11_01():
+    src = T_1211 + "tidy-tabs-knitting-increase-evenly.xlsx"
+    labels = {"A1": "Increase or decrease evenly", "A2": "Yellow: piece, stitches, change (+ inc, - dec)"}
+    save(D_1211 % (1, "knitting-increase-or-decrease-evenly-across-a-row-or-round-stitch-instructions-for-every-size-int-mod-excel-google-sheets") + "knitting-increase-evenly-template.png",
+         render(compact_copy(src, "Rows", 9, "kie", hide_rows=[3], labels=labels), "Rows", hide_cols="FK", name="kie"))
+
+
+def heroes_2026_12_11_02():
+    src = T_1211 + "tidy-tabs-bar-liquor-inventory-by-weight.xlsx"
+    save(D_1211 % (2, "bar-liquor-inventory-by-weight-open-bottle-ounces-left-usage-vs-pos-pours-variance-excel-google-sheets") + "bar-liquor-inventory-by-weight-template.png",
+         render(compact_copy(src, "Count", 11, "bli", hide_rows=[1, 2, 3]), "Count", hide_cols="BCDEOPQRS", name="bli"))
+
+
+def heroes_2026_12_11_03():
+    src = T_1211 + "tidy-tabs-pledge-tracker.xlsx"
+    labels = {"C1": "Yellow: usually today", "C2": "Yellow: first day", "C3": "Yellow: last day"}
+    save(D_1211 % (3, "church-pledge-tracker-expected-to-date-by-weekly-monthly-quarterly-installments-behind-ahead-sumifs-excel-google-sheets") + "church-pledge-tracker-template.png",
+         render(compact_copy(src, "Pledges", 15, "cpt", hide_rows=[4], labels=labels), "Pledges", hide_cols="EFMN", widths={"G": 13}, name="cpt"))
+
+
+def heroes_2026_12_11_04():
+    src = T_1211 + "tidy-tabs-bid-leveling.xlsx"
+    labels = {"A3": "Yellow: Inc, Exc, a priced add, or blank"}
+    save(D_1211 % (4, "subcontractor-bid-leveling-plug-excluded-scope-items-compare-leveled-totals-lowest-bid-sumproduct-index-match-excel-google-sheets") + "subcontractor-bid-leveling-template.png",
+         render(compact_copy(src, "Bids", 48, "sbl", hide_rows=range(12, 37), labels=labels), "Bids", hide_cols="FGH", widths={"E": 18}, name="sbl"))
+
+
+def heroes_2026_12_11_05():
+    src = T_1211 + "tidy-tabs-merch-settlement.xlsx"
+    save(D_1211 % (5, "band-merch-settlement-count-in-count-out-comps-venue-cut-soft-goods-music-cash-and-card-over-short-sumif-excel-google-sheets") + "band-merch-settlement-template.png",
+         render(compact_copy(src, "Night", 25, "bms", clear=["C%d" % i for i in range(1, 8)]), "Night", hide_cols="MN", name="bms"))
+
+
 def main():
+    if "--only-2026-12-11" in sys.argv:
+        for n in "123456789":
+            fn = globals().get(f"heroes_2026_12_11_0{n}")
+            if fn and (not any(a.startswith("--only-2026-12-11-0") for a in sys.argv) or f"--only-2026-12-11-0{n}" in sys.argv):
+                fn()
+        return
     if "--only-2026-12-10" in sys.argv:
         for n in "123456789":
             fn = globals().get(f"heroes_2026_12_10_0{n}")

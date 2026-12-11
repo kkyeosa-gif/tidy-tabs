@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-compare-seasonal-snow-plowing.html
 title: How to Compare a Seasonal Snow Plowing Contract With Per-Push Pricing in Excel and Google Sheets
 labels: excel-formulas, small-business, pricing
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies with storms at every depth boundary (1.9, 2.0, 5.9, 6.0, 9.9, 10.0, 13.9, 14.0 and 24.0 in), 06/30 and 07/01 dates, two rows on one date, a blank depth, a date typed as text, a negative snowfall, a storm outside the compared winters, unlimited and zero included pushes, a depth table out of order, an empty log, the three traps (calendar year, counting dustings, one flat price) and 200 random sets checked against a Python model; every expected value matched, 0 error values. Not opened in Excel or Google Sheets.

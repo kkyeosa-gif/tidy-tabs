@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-spread-project-hours-across.html
 title: How to Spread Project Hours Across Workdays and Spot Overbooked Weeks in Excel and Google Sheets
 labels: excel-formulas, freelancers, scheduling
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus 18 edge-case copies (start on a Saturday, due on a day off or a Sunday, one-day and one-week jobs, due before start, a job entirely inside days off, a day off listed twice, on a weekend or typed as text, dates and hours typed as text, a blank name, jobs outside the 12 weeks, a Thursday first week, a blank first week, a week booked to exactly its hours), 3 trap copies (calendar days, NETWORKDAYS without days off, no MAX(0,...)) and 200 random sets checked against a Python model; 101,200 cell checks, 0 mismatches, 0 error values. Not opened in Excel or Google Sheets.

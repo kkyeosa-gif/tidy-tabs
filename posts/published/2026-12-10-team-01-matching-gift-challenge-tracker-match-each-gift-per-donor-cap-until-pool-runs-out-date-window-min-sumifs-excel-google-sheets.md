@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-track-matching-gift-challenge.html
 title: How to Track a Matching Gift Challenge Until the Match Runs Out in Excel and Google Sheets
 labels: excel-formulas, nonprofit, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus 18 scratch copies (2:1, 1.5 and 0.5 ratios, a gift typed as text, a refund, rows out of date order, a gift at 12:30 AM on 01/01/2027, a blank donor, a donor name with a trailing space, a donor listed twice, no cap, a pool used up exactly, an empty sheet), the traps (cap each donor with no pool or order) and 200 random sets checked against a Python gift-by-gift model; 80,724 checks, 0 mismatches, 0 error values. Not opened in Excel or Google Sheets.

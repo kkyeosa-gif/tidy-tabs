@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-split-order-across-sizes-by-last.html
 title: How to Split an Order Across Sizes by Last Season's Sales in Excel and Google Sheets
 labels: excel-formulas, small-business, inventory
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies with ROUND alone per size, no tie-breaker, INT without the ROUND guard, a style with no sales, an order of 0, sizes listed in a different order, 48.5 and "48" as text, a size listed twice, a trailing space, a return below 0, a size typed as text, 300 size lines, and 200 random sets checked against a Python model; 0 mismatches, 0 error values. Not opened in Excel or Google Sheets.

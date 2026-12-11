@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-find-first-and-last-box-month.html
 title: How to Find the First and Last Box Month for Gift Subscriptions in Excel and Google Sheets
 labels: excel-formulas, small-business, dates
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus scratch copies with orders on the cutoff day and the day after, orders on the 31st, cutoff days 1 and 31, a chosen start month before the order month and one typed mid-month, a 1-month gift, as-of months of 11/2026, 01/2027 and 01/2028, an order date and a start month typed as text, a blank recipient, months typed as "6", 2.5 and 0, 500 filled rows, the trap (EDATE without the -1) and 200 random sets checked against a Python model; 62,273 cell checks, 0 mismatches, 0 error values. Not opened in Excel or Google Sheets.

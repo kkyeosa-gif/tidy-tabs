@@ -32719,6 +32719,846 @@ def snow_plowing_seasonal_vs_per_push():
     wb.save(OUT / "tidy-tabs-snow-plowing-seasonal-vs-per-push.xlsx")
 
 
+KIE_FIRST, KIE_LAST = 5, 104
+KIE_ROWS = [
+    # (piece / size, Round or Flat, stitches now, change) - fictional pattern numbers
+    ("Hat, child (after the brim)", "Round", 80, 8),
+    ("Hat, adult (after the brim)", "Round", 104, 12),
+    ("Cardigan body, size M (after ribbing)", "Flat", 118, 9),
+    ("Yoke, size M (first decrease round)", "Round", 100, -12),
+    ("Sleeve, size M (cuff decrease row)", "Flat", 61, -5),
+]
+
+
+def knitting_increase_evenly():
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Rows"
+    first, last = KIE_FIRST, KIE_LAST
+
+    ws["A1"] = "Increase or decrease evenly: one row per piece and size"
+    ws["A1"].font = Font(bold=True, size=13)
+    ws["A2"] = "Yellow: piece, Round or Flat, stitches on the needle now, change (+ = M1 increases, - = k2tog)."
+    ws["A3"] = "Round: the repeat goes all the way around. Flat: the row ends with plain stitches (one more section)."
+    ws["A2"].font = ws["A3"].font = Font(italic=True)
+    _head_row(ws, 4, ["Piece / size", "Round or Flat", "Stitches now", "Change (+ inc, - dec)", "Sections",
+                      "Plain stitches", "Base (K)", "Sections with one more", "Instruction", "New count", "Check"],
+              [34, 10, 10, 11, 9, 9, 8, 11, 50, 9, 44], height=46)
+    for r in range(first, last + 1):
+        for col in "ABCD":
+            ws[f"{col}{r}"].fill = INPUT_FILL
+        op = f'IF(D{r}>0,"M1","k2tog")'
+        small = f"(ABS(D{r})-H{r})"
+        ws[f"E{r}"] = (f'=IF(OR(AND(B{r}<>"Round",B{r}<>"Flat"),NOT(ISNUMBER(C{r})),NOT(ISNUMBER(D{r}))),"",'
+                       f'IF(OR(D{r}=0,D{r}<>INT(D{r}),C{r}<>INT(C{r}),C{r}<1),"",'
+                       f'IF(B{r}="Flat",ABS(D{r})+1,ABS(D{r}))))')
+        ws[f"F{r}"] = f'=IF(E{r}="","",IF(D{r}>0,C{r},C{r}-2*ABS(D{r})))'
+        ws[f"G{r}"] = f'=IF(E{r}="","",IF(F{r}<0,"",INT(F{r}/E{r})))'
+        ws[f"H{r}"] = f'=IF(G{r}="","",MOD(F{r},E{r}))'
+        ws[f"I{r}"] = (f'=IF(AND(C{r}="",D{r}=""),"",IF(G{r}="","Check",IF(G{r}<1,"Check",'
+                       f'IF(H{r}>0,"*K"&(G{r}+1)&", "&{op}&"* "&H{r}&IF(H{r}=1," time"," times"),"")'
+                       f'&IF(AND(H{r}>0,{small}>0),", ","")'
+                       f'&IF({small}>0,"*K"&G{r}&", "&{op}&"* "&{small}&IF({small}=1," time"," times"),"")'
+                       f'&IF(B{r}="Flat",", K"&G{r},""))))')
+        ws[f"J{r}"] = f'=IF(G{r}="","",IF(G{r}<1,"",C{r}+D{r}))'
+        ws[f"K{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}=""),"",'
+                       f'IF(AND(B{r}<>"Round",B{r}<>"Flat"),"Check: pick Round or Flat",'
+                       f'IF(OR(NOT(ISNUMBER(C{r})),NOT(ISNUMBER(D{r}))),"Check: stitches and change must be numbers",'
+                       f'IF(OR(C{r}<1,C{r}<>INT(C{r}),D{r}<>INT(D{r})),"Check: whole numbers, stitches 1 or more",'
+                       f'IF(D{r}=0,"Check: change is 0",'
+                       f'IF(F{r}<0,"Check: not enough stitches for that many decreases",'
+                       f'IF(G{r}<1,"Check: more changes than plain stitches",'
+                       f'IF(H{r}*(G{r}+1)+(E{r}-H{r})*G{r}+IF(D{r}<0,2*ABS(D{r}),0)=C{r},"OK",'
+                       f'"Check: sections do not add back"))))))))')
+        _fill_cells(ws, "EFGHIJK", [r], FORMULA_FILL, align_right=False)
+        for col in "CDEFGHJ":
+            ws[f"{col}{r}"].alignment = Alignment(horizontal="right")
+        ws[f"I{r}"].alignment = ws[f"K{r}"].alignment = Alignment(indent=1)
+    for i, (piece, mode, sts, chg) in enumerate(KIE_ROWS):
+        r = first + i
+        ws[f"A{r}"], ws[f"B{r}"], ws[f"C{r}"], ws[f"D{r}"] = piece, mode, sts, chg
+    ws["I1"], ws["I2"] = "Rows OK", "Rows showing Check"
+    ws["J1"] = f'=COUNTIF(K{first}:K{last},"OK")'
+    ws["J2"] = f'=SUMPRODUCT((LEFT(K{first}:K{last},5)="Check")*1)'
+    for c in ("I1", "I2"):
+        ws[c].font = Font(bold=True)
+        ws[c].alignment = Alignment(horizontal="right")
+    for c in ("J1", "J2"):
+        ws[c].fill = FORMULA_FILL
+        ws[c].number_format = "0"
+        ws[c].alignment = Alignment(horizontal="right")
+    ws.conditional_formatting.add("J2", FormulaRule(formula=["$J$2>0"], fill=ALERT_FILL))
+    ws.conditional_formatting.add(f"K{first}:K{last}",
+                                  FormulaRule(formula=[f'LEFT($K{first},5)="Check"'], fill=ALERT_FILL))
+    ws.conditional_formatting.add(f"I{first}:I{last}",
+                                  FormulaRule(formula=[f'$I{first}="Check"'], fill=ALERT_FILL))
+    ws.conditional_formatting.add(f"K{first}:K{last}", FormulaRule(formula=[f'$K{first}="OK"'], fill=DONE_FILL))
+
+    m_dv = DataValidation(type="list", formula1='"Round,Flat"', allow_blank=True, errorStyle="warning",
+                          error="Pick Round (worked in the round) or Flat (worked back and forth).")
+    c_dv = DataValidation(type="whole", operator="greaterThanOrEqual", formula1="1", allow_blank=True,
+                          errorStyle="warning", error="Stitches on the needle: a whole number, 1 or more.")
+    d_dv = DataValidation(type="whole", operator="between", formula1="-10000", formula2="10000", allow_blank=True,
+                          errorStyle="warning", error="A whole number: + for increases, - for decreases.")
+    for dv, rng in ((m_dv, "B"), (c_dv, "C"), (d_dv, "D")):
+        ws.add_data_validation(dv)
+        dv.add(f"{rng}{first}:{rng}{last}")
+    ws.freeze_panes = f"B{first}"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Increase or Decrease Evenly Across a Row or Round (Instructions for Every Size)",
+        "",
+        "1. Rows tab, yellow cells: one row per piece and size. B Round or Flat, C stitches on the needle now, D the change: +12 for 12 increases, -12 for 12 decreases.",
+        f"2. Sections, E{first}: the stretches of plain knitting. In the round there is one section per change; flat there is one more (the row ends with plain stitches after the last change).",
+        f"3. Plain stitches, F{first}: all the stitches for increases (M1 adds a stitch between stitches), or stitches minus 2 for each k2tog (each k2tog uses 2 stitches).",
+        f"4. Base, G{first}: =INT(F{first}/E{first}). Sections with one more, H{first}: =MOD(F{first},E{first}). That many sections get one extra stitch, so the sections add back to the stitch count exactly.",
+        f"5. Instruction, I{first}: built with IF and &. The bigger sections come first; you can alternate big and small sections around the row instead, the count is the same.",
+        "6. In the sample (fictional pattern numbers): 104 stitches +12 in the round = *K9, M1* 8 times, *K8, M1* 4 times (116 stitches). 100 stitches -12 = *K7, k2tog* 4 times, *K6, k2tog* 8 times (88). Flat 118 +9 = *K12, M1* 8 times, *K11, M1* 1 time, K11 (127).",
+        "7. Common mistake: 'increase every 104 / 12 = 9 stitches' (rounded) fits only 11 increases and ends at 115 stitches with 5 left over. Rounding down to every 8 puts all 12 in the first 96 stitches and leaves a 16-stitch gap where the round joins.",
+        "8. The sheet writes M1. kfb is worked into a stitch, so knit one fewer plain stitch before each kfb (K8, kfb instead of K9, M1). Decreases are written as k2tog; ssk works the same way in the count.",
+        "9. Check (column K): Round or Flat missing, text instead of numbers, a change of 0, more decreases than the stitches allow, or more changes than plain stitches (for example k2tog all the way around: write that row by hand). Rows OK and Rows showing Check are in J1:J2.",
+        "10. The sheet does stitch arithmetic only. It does not copy or check any published pattern.",
+        "",
+        "Sample data is fictional. Type over the yellow sample rows to grade your own pattern.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    ws.page_setup.orientation = "landscape"
+    ws.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-knitting-increase-evenly.xlsx")
+
+
+BLI_LAST = 204
+BLI_BOTTLES = [
+    # (item, bottle size fl oz, full weight oz, empty weight oz, cost per bottle, pour fl oz) - fictional
+    ("Well vodka 1.75 L", 59.2, 84.0, 25.3, 22.00, 1.5),
+    ("Bourbon 750 mL", 25.4, 42.9, 18.0, 31.00, 1.5),
+    ("Silver tequila 750 mL", 25.4, 44.1, 19.4, 28.00, 1.5),
+    ("Coffee liqueur 750 mL", 25.4, 46.6, 16.2, 19.50, 1.0),
+]
+BLI_COUNT = [
+    # (item, start full, start open weight, received, end full, end open weight, drinks rung up)
+    ("Well vodka 1.75 L", 3, 61.2, 6, 4, 47.0, 190),
+    ("Bourbon 750 mL", 2, 30.5, 2, 1, 25.0, 54),
+    ("Silver tequila 750 mL", 1, 40.2, 3, 2, 22.8, 45),
+    ("Coffee liqueur 750 mL", 2, 26.0, 0, 1, 38.0, 15),
+]
+
+
+def bar_liquor_inventory_by_weight():
+    wb = Workbook()
+    bt = wb.active
+    bt.title = "Bottles"
+    ct = wb.create_sheet("Count")
+    first, last = 5, BLI_LAST
+    BA, BB, BC, BD, BE, BF, BG = (f"Bottles!${c}${first}:${c}${last}" for c in "ABCDEFG")
+
+    # Bottles tab
+    bt["A1"] = "Bottles: one row per item, with your own full and empty weights"
+    bt["A1"].font = Font(bold=True, size=13)
+    bt["A2"] = ("Yellow. Weigh one sealed full bottle and one empty bottle (same cap or pour spout you count with) "
+                "on your own scale, in ounces.")
+    bt["A3"] = "Bottle size in fluid ounces, as printed on the label. Pour = fluid ounces in one drink."
+    bt["A2"].font = bt["A3"].font = Font(italic=True)
+    _head_row(bt, 4, ["Item", "Bottle size (fl oz)", "Full weight (oz)", "Empty weight (oz)", "Cost per bottle",
+                      "Pour (fl oz)", "Check"], [28, 11, 11, 11, 12, 10, 42], height=46)
+    for r in range(first, last + 1):
+        for col in "ABCDEF":
+            bt[f"{col}{r}"].fill = INPUT_FILL
+        for col in "BCDF":
+            bt[f"{col}{r}"].number_format = "0.0#"
+        bt[f"E{r}"].number_format = USD
+        bt[f"G{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}="",E{r}="",F{r}=""),"",'
+                       f'IF(A{r}="","Check: no item name",'
+                       f'IF(COUNTIF($A${first}:$A${last},A{r})>1,"Check: item listed twice",'
+                       f'IF(OR(NOT(ISNUMBER(B{r})),NOT(ISNUMBER(C{r})),NOT(ISNUMBER(D{r}))),'
+                       f'"Check: size and weights must be numbers",'
+                       f'IF(OR(B{r}<=0,D{r}<0),"Check: size above 0, empty weight 0 or more",'
+                       f'IF(D{r}>=C{r},"Check: empty weight must be less than full",'
+                       f'IF(OR(NOT(ISNUMBER(E{r})),NOT(ISNUMBER(F{r}))),"Check: cost and pour must be numbers",'
+                       f'"")))))))')
+        _fill_cells(bt, "G", [r], FORMULA_FILL, align_right=False)
+    for i, row in enumerate(BLI_BOTTLES):
+        for col, v in zip("ABCDEF", row):
+            bt[f"{col}{first + i}"] = v
+    bt.conditional_formatting.add(f"G{first}:G{last}",
+                                  FormulaRule(formula=[f'LEFT($G{first},5)="Check"'], fill=ALERT_FILL))
+    n_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                          errorStyle="warning", error="Type a number, 0 or more (no units).")
+    bt.add_data_validation(n_dv)
+    n_dv.add(f"B{first}:F{last}")
+    bt.freeze_panes = f"B{first}"
+
+    # Count tab
+    _settings_rows(ct, [
+        (1, "Count start date", date(2026, 12, 4), US_DATE, "Yellow. The day of the starting count."),
+        (2, "Count end date", date(2026, 12, 11), US_DATE, "Yellow. The day of this count."),
+        (3, "Flag variance above", 0.05, "0%", "Yellow. Rows whose variance % is above this (either way) turn red."),
+    ], note_col="C")
+    _head_row(ct, 4, ["Item", "Start: full bottles", "Start: open bottle weight (oz)", "Received (full bottles)",
+                      "End: full bottles", "End: open bottle weight (oz)", "Drinks rung up",
+                      "Start on hand (fl oz)", "End on hand (fl oz)", "Used (fl oz)",
+                      "Expected (drinks x pour, fl oz)", "Variance (fl oz)", "Variance %", "Variance $", "Check",
+                      "Size (fl oz)", "Full weight (oz)", "Empty weight (oz)"],
+              [26, 11, 10, 9, 9, 10, 9, 10, 10, 10, 11, 10, 9, 10, 40, 8, 8, 8], height=72)
+    for r in range(first, last + 1):
+        for col in "ABCDEFG":
+            ct[f"{col}{r}"].fill = INPUT_FILL
+        m = f"MATCH(A{r},{BA},0)"
+        for col, src in (("P", BB), ("Q", BC), ("R", BD)):
+            ct[f"{col}{r}"] = (f'=IF(A{r}="","",IF(ISNA({m}),"",IF(ISNUMBER(INDEX({src},{m})),'
+                               f'INDEX({src},{m}),"")))')
+        frac = lambda w: f"MAX(0,MIN(1,(N({w}{r})-R{r})/(Q{r}-R{r})))"  # noqa: E731
+        ok = f'IF(NOT(ISNUMBER(P{r})),"",IF(N(Q{r})<=N(R{r}),"",'
+        ct[f"H{r}"] = f'={ok}N(B{r})*P{r}+ROUND({frac("C")}*P{r},2)))'
+        ct[f"I{r}"] = f'={ok}N(E{r})*P{r}+ROUND({frac("F")}*P{r},2)))'
+        ct[f"J{r}"] = f'=IF(H{r}="","",ROUND(H{r}+N(D{r})*P{r}-I{r},2))'
+        ct[f"K{r}"] = f'=IF(H{r}="","",ROUND(N(G{r})*N(INDEX({BF},{m})),2))'
+        ct[f"L{r}"] = f'=IF(H{r}="","",ROUND(J{r}-K{r},2))'
+        ct[f"M{r}"] = f'=IF(H{r}="","",IF(K{r}=0,"",L{r}/K{r}))'
+        ct[f"N{r}"] = f'=IF(H{r}="","",ROUND(L{r}/P{r}*N(INDEX({BE},{m})),2))'
+        notnum = ",".join(f'AND({c}{r}<>"",NOT(ISNUMBER({c}{r})))' for c in "BCDEFG")
+        ct[f"O{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}="",E{r}="",F{r}="",G{r}=""),"",'
+                       f'IF(A{r}="","Check: pick an item",'
+                       f'IF(ISNA({m}),"Check: item not on Bottles tab",'
+                       f'IF(H{r}="","Check: fix this item on the Bottles tab",'
+                       f'IF(OR({notnum}),"Check: counts and weights must be numbers",'
+                       f'IF(OR(N(C{r})>Q{r},N(F{r})>Q{r}),"Check: open weight above full (cap or spout on?)",'
+                       f'IF(OR(AND(C{r}<>"",N(C{r})<R{r}),AND(F{r}<>"",N(F{r})<R{r})),'
+                       f'"Check: open weight below the empty weight",'
+                       f'IF(J{r}<0,"Check: more at the end than start + received",'
+                       f'IF(COUNTIF($A${first}:$A${last},A{r})>1,"Note: item on two rows (read them together)",'
+                       f'IF(M{r}="","",IF(ABS(M{r})>$B$3,"Note: variance above the flag in B3","")))))))))))')
+        for col in "BDEG":
+            ct[f"{col}{r}"].number_format = "0"
+        for col in "CFHIJKLPQR":
+            ct[f"{col}{r}"].number_format = "0.00"
+        ct[f"M{r}"].number_format = "0.0%"
+        ct[f"N{r}"].number_format = USD
+        _fill_cells(ct, "HIJKLMNOPQR", [r], FORMULA_FILL, align_right=False)
+        for col in "BCDEFGHIJKLMNPQR":
+            ct[f"{col}{r}"].alignment = Alignment(horizontal="right")
+        ct[f"O{r}"].alignment = Alignment(indent=1)
+    for i, row in enumerate(BLI_COUNT):
+        for col, v in zip("ABCDEFG", row):
+            ct[f"{col}{first + i}"] = v
+    ct.conditional_formatting.add(f"O{first}:O{last}",
+                                  FormulaRule(formula=[f'LEFT($O{first},5)="Check"'], fill=ALERT_FILL))
+    ct.conditional_formatting.add(f"L{first}:M{last}",
+                                  FormulaRule(formula=[f'AND(ISNUMBER($M{first}),ABS(N($M{first}))>$B$3)'],
+                                              fill=ALERT_FILL))
+    i_dv = DataValidation(type="list", formula1=BA, allow_blank=True, errorStyle="warning",
+                          error="This item is not on the Bottles tab yet. Add it there first.")
+    c_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                          errorStyle="warning", error="Type a number, 0 or more (no units).")
+    d_dv = DataValidation(type="date", operator="greaterThan", formula1="1", allow_blank=False,
+                          errorStyle="warning", error="Type a date, such as 12/11/2026.")
+    p_dv = DataValidation(type="decimal", operator="between", formula1="0", formula2="1", allow_blank=False,
+                          errorStyle="warning", error="A percent, such as 5%.")
+    for dv in (i_dv, c_dv, d_dv, p_dv):
+        ct.add_data_validation(dv)
+    i_dv.add(f"A{first}:A{last}")
+    c_dv.add(f"B{first}:G{last}")
+    d_dv.add("B1:B2")
+    p_dv.add("B3")
+
+    ct.column_dimensions["S"].width = 3
+    ct.column_dimensions["T"].width = 44
+    ct.column_dimensions["U"].width = 12
+    ct["T4"], ct["U4"] = "Summary", "Value"
+    for c in ("T4", "U4"):
+        ct[c].fill, ct[c].font = HEADER_FILL, HEADER_FONT
+    rng = lambda col: f"{col}{first}:{col}{last}"  # noqa: E731
+    _summary_block(ct, "T", "U", [
+        (5, "On hand at start (fl oz)", f"=SUM({rng('H')})", "0.00"),
+        (6, "On hand at end (fl oz)", f"=SUM({rng('I')})", "0.00"),
+        (7, "Used (fl oz)", f"=ROUND(SUM({rng('J')}),2)", "0.00"),
+        (8, "Expected from drinks rung up (fl oz)", f"=ROUND(SUM({rng('K')}),2)", "0.00"),
+        (9, "Variance (fl oz, + = used more than rung up)", "=ROUND(U7-U8,2)", "0.00"),
+        (10, "Variance %", '=IF(U8=0,"",U9/U8)', "0.0%"),
+        (11, "Variance $ (at your bottle cost)", f"=SUM({rng('N')})", USD),
+        (12, "Rows above the flag",
+         f'=SUMPRODUCT(({rng("M")}<>"")*({rng("M")}>$B$3))+SUMPRODUCT(({rng("M")}<>"")*({rng("M")}<-$B$3))', "0"),
+        (13, "Rows showing Check",
+         f'=SUMPRODUCT((LEFT({rng("O")},5)="Check")*1)+SUMPRODUCT((LEFT({BG},5)="Check")*1)', "0"),
+        (14, "Check",
+         '=IF(OR(NOT(ISNUMBER(B1)),NOT(ISNUMBER(B2)),NOT(ISNUMBER(B3))),"Check: fill B1:B3",'
+         'IF(B2<B1,"Check: end date before start date",IF(U13>0,"Check the rows marked Check","OK")))', "@"),
+    ])
+    for c in ("U9", "U11"):
+        ct[c].font = Font(bold=True)
+    ct.conditional_formatting.add("U14", FormulaRule(formula=['$U$14<>"OK"'], fill=ALERT_FILL))
+    ct.conditional_formatting.add("U14", FormulaRule(formula=['$U$14="OK"'], fill=DONE_FILL))
+    ct.freeze_panes = f"B{first}"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Bar Liquor Inventory by Weight (Open Bottles, Usage vs Drinks Rung Up)",
+        "",
+        "1. Bottles tab, yellow cells: one row per item. Weigh one sealed full bottle and one empty bottle of each item on your own scale, in ounces, with the same cap or pour spout you count with. Type the bottle size in fluid ounces from the label, your cost per bottle and your pour.",
+        "2. Count tab: B1 and B2 are the start and end dates of the period, B3 the variance that should turn a row red. One row per item: full bottles and the open bottle's weight at the start, full bottles received, full bottles and the open bottle's weight at the end, and drinks rung up for the period (from your register report).",
+        f"3. Open bottle: =MAX(0,MIN(1,(weight-empty)/(full-empty))) is the share of liquid left, times the bottle size. On hand H{first} = full bottles x size + ROUND(open share x size,2). A blank open weight counts as no open bottle.",
+        f"4. Used J{first} = start on hand + received x size - end on hand. Expected K{first} = drinks rung up x pour. Variance L{first} = used - expected: a plus number means more liquor left the bottles than the drinks rung up account for.",
+        f"5. Variance $ N{first} = ROUND(variance / size x cost per bottle,2), at your own bottle cost.",
+        "6. In the sample (fictional bottles and weights, 12/04/2026 to 12/11/2026): on hand 383.14 fl oz at the start and 389.13 fl oz at the end. Well vodka used 310.33 fl oz against 285.00 rung up: +25.33 fl oz (8.9%, $9.41). All four items: +27.71 fl oz, $12.00.",
+        "7. Common mistake: dividing the open bottle's weight by the full weight counts the glass as liquor. In the sample that adds 31.03 fl oz that is not on the shelf (420.16 instead of 389.13) and turns the tequila from +1.19 fl oz into -6.68 fl oz.",
+        "8. Check (column O): an item not on the Bottles tab, text instead of numbers, an open weight above the full weight (cap or pour spout left on?) or below the empty weight, or more on hand at the end than the start plus received.",
+        "9. Two open bottles of one item: add their liquid shares by hand or use a second row with 0 full bottles and drinks rung up on one row only, then read the two rows together.",
+        "10. Cocktails with several liquors: count each liquor's pours yourself; recipes are not handled. A product with no drinks rung up shows a blank variance %.",
+        "11. This sheet counts fluid ounces at your own costs. It is not an inventory valuation for taxes or a record for any liquor law.",
+        "",
+        "Sample data is fictional, including every weight and cost. Type over the yellow sample rows to start your own count.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    ct.page_setup.orientation = "landscape"
+    bt.print_title_rows = "4:4"
+    ct.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-bar-liquor-inventory-by-weight.xlsx")
+
+
+PLG_FIRST, PLG_LAST = 6, 305
+PLG_GIFTS_LAST = 1004
+PLG_PLEDGES = [
+    # (household, annual pledge, frequency, first due date) - fictional
+    ("Alvarez", 2400, "Monthly", date(2026, 1, 1)),
+    ("Baker", 1040, "Weekly", date(2026, 1, 4)),
+    ("Chen", 1200, "Quarterly", date(2026, 1, 1)),
+    ("Davis", 600, "Annually", date(2026, 12, 15)),
+    ("Evans", 1800, "Monthly", date(2026, 1, 1)),
+    ("Foster", 3000, "Quarterly", date(2026, 1, 15)),
+    ("Garcia", 1300, "Monthly", date(2026, 1, 1)),
+]
+PLG_GIFTS = sorted(
+    [(date(2026, m, 3), "Alvarez", 200) for m in range(1, 12)]
+    + [(date(2026, 3, 29), "Baker", 260), (date(2026, 6, 28), "Baker", 260), (date(2026, 9, 27), "Baker", 260),
+       (date(2026, 11, 22), "Baker", 140)]
+    + [(date(2026, 1, 11), "Chen", 300), (date(2026, 4, 12), "Chen", 300), (date(2026, 7, 12), "Chen", 300)]
+    + [(date(2025, 12, 20), "Evans", 500)] + [(date(2026, m, 1), "Evans", 150) for m in range(1, 13)]
+    + [(date(2026, 1, 20), "Foster", 750), (date(2026, 4, 15), "Foster", 750), (date(2026, 7, 15), "Foster", 750),
+       (date(2026, 10, 15), "Foster", 750)]
+    + [(date(2026, 2, 1), "Garcia", 1300)],
+    key=lambda g: (g[0], g[1]))
+
+
+def pledge_tracker():
+    wb = Workbook()
+    pl = wb.active
+    pl.title = "Pledges"
+    gf = wb.create_sheet("Gifts")
+    first, last = PLG_FIRST, PLG_LAST
+    gfirst, glast = 5, PLG_GIFTS_LAST
+    GA, GB, GC, GD = (f"Gifts!${c}${gfirst}:${c}${glast}" for c in "ABCD")
+    PA = f"Pledges!$A${first}:$A${last}"
+
+    _settings_rows(pl, [
+        (1, "As of date", date(2026, 12, 11), US_DATE, "Yellow. Usually today; installments due on or before this date count."),
+        (2, "Pledge year starts", date(2026, 1, 1), US_DATE, "Yellow. Gifts before this date are not counted."),
+        (3, "Pledge year ends", date(2026, 12, 31), US_DATE, "Yellow. Gifts after this date are not counted."),
+    ], note_col="C")
+    pl["A4"] = "One row per household. Installments fall due on the first due date and every week, month or quarter after it."
+    pl["A4"].font = Font(italic=True)
+    _head_row(pl, 5, ["Household", "Annual pledge", "Frequency", "First due date", "Installments in the pledge year",
+                      "Months elapsed", "Installments due so far", "Expected by the as-of date", "Paid this year",
+                      "Behind", "Left for the year", "Status", "Check"],
+              [18, 12, 11, 12, 12, 9, 11, 12, 12, 11, 12, 12, 40], height=58)
+    for r in range(first, last + 1):
+        for col in "ABCD":
+            pl[f"{col}{r}"].fill = INPUT_FILL
+        pl[f"D{r}"].number_format = US_DATE
+        mte = f"((YEAR($B$3)-YEAR(D{r}))*12+MONTH($B$3)-MONTH(D{r})-IF(DAY($B$3)<DAY(D{r}),1,0))"
+        pl[f"E{r}"] = (f'=IF(OR(A{r}="",NOT(ISNUMBER(D{r}))),"",IF(OR(D{r}<$B$2,D{r}>$B$3),"",'
+                       f'IF(C{r}="Weekly",MIN(52,INT(($B$3-D{r})/7)+1),IF(C{r}="Monthly",MIN(12,{mte}+1),'
+                       f'IF(C{r}="Quarterly",MIN(4,INT({mte}/3)+1),IF(C{r}="Annually",1,""))))))')
+        pl[f"F{r}"] = (f'=IF(E{r}="","",(YEAR($B$1)-YEAR(D{r}))*12+MONTH($B$1)-MONTH(D{r})'
+                       f'-IF(DAY($B$1)<DAY(D{r}),1,0))')
+        pl[f"G{r}"] = (f'=IF(E{r}="","",IF($B$1<D{r},0,MIN(E{r},IF(C{r}="Weekly",INT(($B$1-D{r})/7)+1,'
+                       f'IF(C{r}="Monthly",F{r}+1,IF(C{r}="Quarterly",INT(F{r}/3)+1,1))))))')
+        pl[f"H{r}"] = f'=IF(OR(G{r}="",NOT(ISNUMBER(B{r}))),"",ROUND(B{r}*G{r}/E{r},2))'
+        pl[f"I{r}"] = (f'=IF(A{r}="","",SUMIFS({GC},{GB},A{r},{GA},">="&$B$2,'
+                       f'{GA},"<"&(MIN($B$1,$B$3)+1)))')
+        pl[f"J{r}"] = f'=IF(H{r}="","",MAX(0,ROUND(H{r}-I{r},2)))'
+        pl[f"K{r}"] = f'=IF(OR(A{r}="",NOT(ISNUMBER(B{r}))),"",ROUND(B{r}-I{r},2))'
+        pl[f"L{r}"] = (f'=IF(H{r}="","",IF(I{r}>=B{r},"Paid in full",IF(ROUND(I{r}-H{r},2)>0,"Ahead",'
+                       f'IF(ROUND(I{r}-H{r},2)=0,"On track","Behind"))))')
+        pl[f"M{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}=""),"",IF(A{r}="","Check: no household name",'
+                       f'IF(COUNTIF($A${first}:$A${last},A{r})>1,"Check: household listed twice",'
+                       f'IF(NOT(ISNUMBER(B{r})),"Check: pledge must be a number",'
+                       f'IF(AND(C{r}<>"Weekly",C{r}<>"Monthly",C{r}<>"Quarterly",C{r}<>"Annually"),'
+                       f'"Check: pick a frequency",'
+                       f'IF(NOT(ISNUMBER(D{r})),"Check: first due date must be a date",'
+                       f'IF(OR(D{r}<$B$2,D{r}>$B$3),"Check: first due date outside the pledge year",'
+                       f'IF(COUNTIF({GB},A{r})=0,"Note: no gifts yet",""))))))))')
+        for col in "BHIJK":
+            pl[f"{col}{r}"].number_format = USD
+        for col in "EFG":
+            pl[f"{col}{r}"].number_format = "0"
+        _fill_cells(pl, "EFGHIJKLM", [r], FORMULA_FILL, align_right=False)
+        for col in "BDEFGHIJK":
+            pl[f"{col}{r}"].alignment = Alignment(horizontal="right")
+        pl[f"L{r}"].alignment = Alignment(horizontal="center")
+    for i, (h, amt, fr, fd) in enumerate(PLG_PLEDGES):
+        r = first + i
+        pl[f"A{r}"], pl[f"B{r}"], pl[f"C{r}"], pl[f"D{r}"] = h, amt, fr, fd
+    pl.conditional_formatting.add(f"M{first}:M{last}",
+                                  FormulaRule(formula=[f'LEFT($M{first},5)="Check"'], fill=ALERT_FILL))
+    pl.conditional_formatting.add(f"L{first}:L{last}", FormulaRule(formula=[f'$L{first}="Behind"'], fill=ALERT_FILL))
+    pl.conditional_formatting.add(f"L{first}:L{last}",
+                                  FormulaRule(formula=[f'OR($L{first}="Paid in full",$L{first}="Ahead")'],
+                                              fill=DONE_FILL))
+    f_dv = DataValidation(type="list", formula1='"Weekly,Monthly,Quarterly,Annually"', allow_blank=True,
+                          errorStyle="warning", error="Pick Weekly, Monthly, Quarterly or Annually.")
+    a_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                          errorStyle="warning", error="Type the pledge for the year as a number, such as 1200.")
+    d_dv = DataValidation(type="date", operator="greaterThan", formula1="1", allow_blank=True,
+                          errorStyle="warning", error="Type a date, such as 01/04/2026.")
+    for dv in (f_dv, a_dv, d_dv):
+        pl.add_data_validation(dv)
+    f_dv.add(f"C{first}:C{last}")
+    a_dv.add(f"B{first}:B{last}")
+    d_dv.add(f"D{first}:D{last}")
+    d_dv.add("B1:B3")
+
+    pl.column_dimensions["N"].width = 3
+    pl.column_dimensions["O"].width = 46
+    pl.column_dimensions["P"].width = 13
+    pl["O5"], pl["P5"] = "Summary", "Value"
+    for c in ("O5", "P5"):
+        pl[c].fill, pl[c].font = HEADER_FILL, HEADER_FONT
+    R = lambda col: f"{col}{first}:{col}{last}"  # noqa: E731
+    _summary_block(pl, "O", "P", [
+        (6, "Households", f'=SUMPRODUCT(({R("A")}<>"")*1)', "0"),
+        (7, "Pledged for the year", f"=SUM({R('B')})", USD),
+        (8, "Expected by the as-of date", f"=SUM({R('H')})", USD),
+        (9, "Paid in the pledge year (to the as-of date)", f"=SUM({R('I')})", USD),
+        (10, "Behind, total", f"=SUM({R('J')})", USD),
+        (11, "Households behind", f'=COUNTIF({R("L")},"Behind")', "0"),
+        (12, "Left for the year", f"=SUM({R('K')})", USD),
+        (13, "Gifts not counted (outside year or after as-of)",
+         f'=SUMPRODUCT((LEFT({GD},11)="Not counted")*1,{GC})', USD),
+        (14, "Rows showing Check",
+         f'=SUMPRODUCT((LEFT({R("M")},5)="Check")*1)+SUMPRODUCT((LEFT({GD},5)="Check")*1)', "0"),
+        (15, "Check",
+         '=IF(OR(NOT(ISNUMBER(B1)),NOT(ISNUMBER(B2)),NOT(ISNUMBER(B3))),"Check: fill B1:B3",'
+         'IF(B3<B2,"Check: year ends before it starts",IF(P14>0,"Check the rows marked Check","OK")))', "@"),
+    ])
+    for c in ("P8", "P9", "P10"):
+        pl[c].font = Font(bold=True)
+    pl.conditional_formatting.add("P15", FormulaRule(formula=['$P$15<>"OK"'], fill=ALERT_FILL))
+    pl.conditional_formatting.add("P15", FormulaRule(formula=['$P$15="OK"'], fill=DONE_FILL))
+    pl.freeze_panes = f"B{first}"
+
+    # Gifts tab
+    gf["A1"] = "Gifts: one row per gift toward a pledge, any order"
+    gf["A1"].font = Font(bold=True, size=13)
+    gf["A2"] = "Yellow. Household spelled exactly as on the Pledges tab. Gifts outside the pledge year stay here but are not counted."
+    gf["A2"].font = Font(italic=True)
+    _head_row(gf, 4, ["Date", "Household", "Amount", "Check"], [13, 20, 12, 44], height=32)
+    for r in range(gfirst, glast + 1):
+        for col in "ABC":
+            gf[f"{col}{r}"].fill = INPUT_FILL
+        gf[f"A{r}"].number_format = US_DATE
+        gf[f"C{r}"].number_format = USD
+        gf[f"D{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}=""),"",IF(NOT(ISNUMBER(A{r})),"Check: date must be a date",'
+                       f'IF(B{r}="","Check: no household",IF(NOT(ISNUMBER(C{r})),"Check: amount must be a number",'
+                       f'IF(COUNTIF({PA},B{r})=0,"Check: household not on Pledges",'
+                       f'IF(OR(INT(A{r})<Pledges!$B$2,INT(A{r})>Pledges!$B$3),"Not counted: outside the pledge year",'
+                       f'IF(INT(A{r})>Pledges!$B$1,"Not counted: after the as-of date","")))))))')
+        _fill_cells(gf, "D", [r], FORMULA_FILL, align_right=False)
+        for col in "AC":
+            gf[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, (d, h, amt) in enumerate(PLG_GIFTS):
+        r = gfirst + i
+        gf[f"A{r}"], gf[f"B{r}"], gf[f"C{r}"] = d, h, amt
+    gf.conditional_formatting.add(f"D{gfirst}:D{glast}",
+                                  FormulaRule(formula=[f'LEFT($D{gfirst},5)="Check"'], fill=ALERT_FILL))
+    h_dv = DataValidation(type="list", formula1=PA, allow_blank=True, errorStyle="warning",
+                          error="This household is not on the Pledges tab. Add it there or check the spelling.")
+    gd_dv = DataValidation(type="date", operator="greaterThan", formula1="1", allow_blank=True,
+                           errorStyle="warning", error="Type a date, such as 12/06/2026.")
+    ga_dv = DataValidation(type="decimal", operator="between", formula1="-1000000000", formula2="1000000000",
+                           allow_blank=True, errorStyle="warning", error="Type the amount as a number (no $ sign).")
+    for dv, col in ((h_dv, "B"), (gd_dv, "A"), (ga_dv, "C")):
+        gf.add_data_validation(dv)
+        dv.add(f"{col}{gfirst}:{col}{glast}")
+    gf.freeze_panes = f"A{gfirst}"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Church Pledge Tracker (Expected to Date, Behind or Ahead)",
+        "",
+        "1. Pledges tab, yellow cells: B1 the as-of date (usually today), B2 and B3 the first and last day of the pledge year. One row per household: annual pledge, frequency (Weekly, Monthly, Quarterly or Annually) and the first due date.",
+        "2. Gifts tab: one row per gift (date, household, amount), in any order. Gifts from last year or next year can stay in the list; only gifts dated inside the pledge year, up to the as-of date, count.",
+        f"3. Installments in the pledge year, E{first}: 52, 12, 4 or 1, or fewer when the first due date is later in the year (a pledge that starts in July has 6 monthly installments). The pledge is spread over these.",
+        f"4. Installments due so far, G{first}: weekly =INT((as-of - first due)/7)+1; monthly = months elapsed + 1; quarterly =INT(months elapsed/3)+1; annually 1. Months elapsed F{first} comes from YEAR, MONTH and DAY, so an installment counts on its due day. Before the first due date it is 0; it never goes above E.",
+        f"5. Expected, H{first}: =ROUND(pledge x due so far / installments in the year,2). Paid this year, I{first}: SUMIFS of the Gifts tab for the household with dates from B2 through the as-of date. Behind, J{first}: =MAX(0,expected - paid).",
+        "6. In the sample (fictional households, as of 12/11/2026): expected $10,680.00, paid $10,120.00, behind $560.00 in 3 households (Alvarez $200.00, Baker $60.00 with 49 of 52 weekly installments due, Chen $300.00). Davis's annual pledge is first due 12/15/2026, so he is not behind yet.",
+        "7. Common mistakes: SUMIF with no dates counts Evans's 12/20/2025 gift ($2,300.00 paid on an $1,800.00 pledge); pledge minus paid is what is left for the year, not what is behind (it would call Davis $600.00 behind); prorating by days says Alvarez is $68.49 behind instead of $200.00.",
+        "8. A monthly due date on the 29th, 30th or 31st: in a shorter month that installment counts from the 1st of the next month.",
+        "9. Check (Pledges M, Gifts D): a household listed twice, a missing frequency, a first due date outside the pledge year, a gift whose household is not on the Pledges tab (an extra space or a different spelling makes a new name).",
+        "10. This sheet is a pledge reminder, not a giving statement or tax receipt. For what a statement must say, ask your tax preparer.",
+        "",
+        "Sample data is fictional (households, pledges and gifts). Type over the yellow sample rows to start your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    pl.page_setup.orientation = "landscape"
+    pl.print_title_rows = "5:5"
+    gf.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-pledge-tracker.xlsx")
+
+
+BID_FIRST, BID_LAST = 6, 35
+BID_BIDDERS = ["Bright Line Electric", "Cedar Electric Co.", "Delta Power & Light"]
+BID_BASE = [38900, 41250, 36900]
+BID_SCOPE = [
+    # (scope item, plug value, marks per bidder) - fictional bids and plugs
+    ("Permit and inspection fees", 850, ["Exc", "Inc", "Exc"]),
+    ("Install owner-supplied light fixtures", 1200, ["Inc", "Inc", "Exc"]),
+    ("Temporary power", 600, ["Inc", "Inc", "Exc"]),
+    ("Cleanup and haul-off", 450, ["Exc", "Inc", None]),
+    ("Patch walls after rough-in", 900, ["Exc", "Inc", "Exc"]),
+    ("After-hours work (2 nights)", 700, ["Inc", 500, "Exc"]),
+]
+
+
+def bid_leveling():
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Bids"
+    first, last = BID_FIRST, BID_LAST
+    bcols = "CDEFGH"
+    rl, rp, ra, rk, rr, rc = last + 2, last + 3, last + 4, last + 5, last + 6, last + 7
+    s0 = rc + 2
+
+    ws["A1"], ws["B1"] = "Job", "Tenant build-out, 2nd floor suite (fictional)"
+    ws["A2"], ws["B2"] = "Trade", "Electrical"
+    for c in ("A1", "A2"):
+        ws[c].font = Font(bold=True)
+    for c in ("B1", "B2"):
+        ws[c].fill = INPUT_FILL
+    ws["A3"] = ("Yellow. Each bidder cell: Inc (included), Exc (excluded), a dollar add they priced, "
+                "or blank (they did not say). Plug = your own estimate for that line.")
+    ws["A3"].font = Font(italic=True)
+    _head_row(ws, 4, ["Scope item", "Plug value (your estimate)"] + [""] * 6 + ["Line check"],
+              [36, 13] + [14] * 6 + [34], height=46)
+    for col, name in zip(bcols, BID_BIDDERS + [""] * 3):
+        ws[f"{col}4"] = name or None
+        ws[f"{col}4"].fill = INPUT_FILL
+        ws[f"{col}4"].font = Font(bold=True)
+        ws[f"{col}4"].alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    ws["A5"] = "Base bid"
+    ws["A5"].font = Font(bold=True)
+    ws["B5"].fill = FORMULA_FILL
+    for col, v in zip(bcols, BID_BASE + [None] * 3):
+        ws[f"{col}5"] = v
+        ws[f"{col}5"].fill = INPUT_FILL
+        ws[f"{col}5"].number_format = USD
+        ws[f"{col}5"].alignment = Alignment(horizontal="right")
+    for r in range(first, last + 1):
+        ws[f"A{r}"].fill = ws[f"B{r}"].fill = INPUT_FILL
+        ws[f"B{r}"].number_format = USD
+        for col in bcols:
+            ws[f"{col}{r}"].fill = INPUT_FILL
+            ws[f"{col}{r}"].number_format = USD
+            ws[f"{col}{r}"].alignment = Alignment(horizontal="center")
+        row = f"C{r}:H{r}"
+        named = "$C$4:$H$4<>\"\""
+        blanks = f'SUMPRODUCT(({row}="")*({named}))'
+        ws[f"I{r}"] = (f'=IF(A{r}="",IF(COUNTA(B{r}:H{r})>0,"Check: no scope item on this row",""),'
+                       f'IF(AND(B{r}<>"",NOT(ISNUMBER(B{r}))),"Check: plug must be a number",'
+                       f'IF(SUMPRODUCT(ISTEXT({row})*({row}<>"Inc")*({row}<>"Exc"))>0,'
+                       f'"Check: type Inc, Exc, a number or leave blank",'
+                       f'IF(AND(B{r}="",SUMPRODUCT((({row}="Exc")+({row}=""))*({named}))>0),"Check: plug needed",'
+                       f'IF({blanks}>0,"Ask: "&{blanks}&" bidder(s) left this blank","")))))')
+        _fill_cells(ws, "I", [r], FORMULA_FILL, align_right=False)
+    for i, (item, plug, marks) in enumerate(BID_SCOPE):
+        r = first + i
+        ws[f"A{r}"], ws[f"B{r}"] = item, plug
+        for col, mk in zip(bcols, marks):
+            ws[f"{col}{r}"] = mk
+
+    A, B = f"$A${first}:$A${last}", f"$B${first}:$B${last}"
+    labels = {rl: "Leveled total", rp: "Plugs added (Exc or blank lines)", ra: "Priced adds",
+              rk: "Lines to ask about (blank)", rr: "Rank (1 = lowest leveled)", rc: "Check"}
+    for r, t in labels.items():
+        ws[f"A{r}"] = t
+        ws[f"A{r}"].font = Font(bold=True)
+    for col in bcols:
+        rg = f"{col}${first}:{col}${last}"
+        named = f'{col}$4=""'
+        ws[f"{col}{rl}"] = (f'=IF(OR({named},NOT(ISNUMBER({col}$5))),"",{col}$5+SUMPRODUCT((({rg}="Exc")+({rg}=""))*({A}<>""),{B})'
+                            f'+SUM({rg}))')
+        ws[f"{col}{rp}"] = f'=IF({named},"",SUMPRODUCT((({rg}="Exc")+({rg}=""))*({A}<>""),{B}))'
+        ws[f"{col}{ra}"] = f'=IF({named},"",SUM({rg}))'
+        ws[f"{col}{rk}"] = f'=IF({named},"",SUMPRODUCT(({rg}="")*({A}<>"")))'
+        ws[f"{col}{rr}"] = (f'=IF({named},"",IF(NOT(ISNUMBER({col}{rl})),"",'
+                            f'COUNTIF($C${rl}:$H${rl},"<"&{col}{rl})+1))')
+        ws[f"{col}{rc}"] = (f'=IF({named},"",IF(NOT(ISNUMBER({col}$5)),"Check: base bid must be a number",'
+                            f'IF(SUMPRODUCT(ISTEXT({rg})*({rg}<>"Inc")*({rg}<>"Exc"))>0,'
+                            f'"Check: type Inc, Exc, a number or blank",'
+                            f'IF(SUMPRODUCT(ISNUMBER({rg})*({A}=""))>0,"Check: add on a row with no scope item",'
+                            f'IF(SUMPRODUCT((({rg}="Exc")+({rg}=""))*({A}<>"")*({B}=""))>0,"Check: plug missing",'
+                            f'IF({col}{rk}>0,"Ask about "&{col}{rk}&" line(s)","OK"))))))')
+        for r in (rl, rp, ra):
+            ws[f"{col}{r}"].number_format = USD
+        for r in (rk, rr):
+            ws[f"{col}{r}"].number_format = "0"
+        _fill_cells(ws, col, [rl, rp, ra, rk, rr], FORMULA_FILL)
+        _fill_cells(ws, col, [rc], FORMULA_FILL, align_right=False)
+        ws[f"{col}{rc}"].alignment = Alignment(horizontal="center", wrap_text=True)
+        ws[f"{col}{rl}"].font = Font(bold=True)
+    ws.row_dimensions[rc].height = 30
+
+    L, N4, B5 = f"$C${rl}:$H${rl}", "$C$4:$H$4", "$C$5:$H$5"
+    ws[f"A{s0}"], ws[f"B{s0}"] = "Summary", "Value"
+    for c in (f"A{s0}", f"B{s0}"):
+        ws[c].fill, ws[c].font = HEADER_FILL, HEADER_FONT
+    _summary_block(ws, "A", "B", [
+        (s0 + 1, "Lowest leveled total", f'=IF(COUNT({L})=0,"",MIN({L}))', USD),
+        (s0 + 2, "Low bidder (leveled)", f'=IF(B{s0 + 1}="","",INDEX({N4},MATCH(B{s0 + 1},{L},0)))', "@"),
+        (s0 + 3, "Next lowest leveled total", f'=IF(COUNT({L})<2,"",SMALL({L},2))', USD),
+        (s0 + 4, "Gap to the next bidder", f'=IF(B{s0 + 3}="","",B{s0 + 3}-B{s0 + 1})', USD),
+        (s0 + 5, "Lowest base bid", f'=IF(COUNT({L})=0,"",MIN({B5}))', USD),
+        (s0 + 6, "Low base bidder", f'=IF(B{s0 + 5}="","",INDEX({N4},MATCH(B{s0 + 5},{B5},0)))', "@"),
+        (s0 + 7, "Low base bidder's leveled total",
+         f'=IF(B{s0 + 5}="","",INDEX({L},MATCH(B{s0 + 5},{B5},0)))', USD),
+        (s0 + 8, "Low base bidder vs lowest leveled", f'=IF(B{s0 + 7}="","",B{s0 + 7}-B{s0 + 1})', USD),
+        (s0 + 9, "Bidders tied for lowest leveled", f'=IF(B{s0 + 1}="",0,COUNTIF({L},B{s0 + 1}))', "0"),
+        (s0 + 10, "Cells showing Check",
+         f'=SUMPRODUCT((LEFT($C${rc}:$H${rc},5)="Check")*1)+SUMPRODUCT((LEFT($I${first}:$I${last},5)="Check")*1)',
+         "0"),
+        (s0 + 11, "Check",
+         f'=IF(COUNT({L})=0,"Check: type bidder names in row 4",IF(B{s0 + 10}>0,"Check the cells marked Check",'
+         f'IF(B{s0 + 9}>1,"Note: tie for lowest (first one shown)","OK")))', "@"),
+    ])
+    for c in (f"B{s0 + 1}", f"B{s0 + 2}"):
+        ws[c].font = Font(bold=True)
+    for c in (f"B{s0 + 2}", f"B{s0 + 6}"):
+        ws[c].alignment = Alignment(horizontal="left")
+    ws.conditional_formatting.add(f"B{s0 + 11}", FormulaRule(formula=[f'$B${s0 + 11}<>"OK"'], fill=ALERT_FILL))
+    ws.conditional_formatting.add(f"B{s0 + 11}", FormulaRule(formula=[f'$B${s0 + 11}="OK"'], fill=DONE_FILL))
+    ws.conditional_formatting.add(f"C{rc}:H{rc}", FormulaRule(formula=[f'LEFT(C${rc},5)="Check"'], fill=ALERT_FILL))
+    ws.conditional_formatting.add(f"C{rr}:H{rr}", FormulaRule(formula=[f'C${rr}=1'], fill=DONE_FILL))
+    ws.conditional_formatting.add(f"I{first}:I{last}",
+                                  FormulaRule(formula=[f'LEFT($I{first},5)="Check"'], fill=ALERT_FILL))
+    ws.conditional_formatting.add(f"C{first}:H{last}",
+                                  FormulaRule(formula=[f'AND($A{first}<>"",C${4}<>"",C{first}="")'], fill=ALERT_FILL))
+
+    m_dv = DataValidation(type="list", formula1='"Inc,Exc"', allow_blank=True, errorStyle="warning",
+                          error="Inc, Exc, or a dollar add as a plain number (click Yes to keep a number).")
+    m_dv.add(f"C{first}:H{last}")
+    n_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                          errorStyle="warning", error="Type a dollar amount as a plain number, such as 850.")
+    n_dv.add(f"B{first}:B{last}")
+    n_dv.add("C5:H5")
+    ws.add_data_validation(m_dv)
+    ws.add_data_validation(n_dv)
+    ws.freeze_panes = "C5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Subcontractor Bid Leveling With Plug Numbers",
+        "",
+        "1. Bids tab, yellow cells: the job and trade in B1:B2, up to 6 bidder names in C4:H4 and each base bid in row 5.",
+        f"2. Scope lines, rows {first}-{last}: one line per item that bidders handle differently. Column B is your plug: your own estimate of what that line costs if a bidder leaves it out.",
+        "3. Each bidder cell: Inc if the bid includes it, Exc if the bid excludes it, a plain number if they priced it as an add (500, not $500), or blank if the bid does not say. Blank cells turn red and count at the plug until you ask.",
+        f"4. Leveled total, row {rl}: =C5+SUMPRODUCT(((C{first}:C{last}=\"Exc\")+(C{first}:C{last}=\"\"))*($A${first}:$A${last}<>\"\"),$B${first}:$B${last})+SUM(C{first}:C{last}). Base bid, plus your plug for every excluded or blank line, plus the adds they priced.",
+        f"5. Summary, rows {s0 + 1}-{s0 + 11}: lowest leveled total =MIN, the bidder =INDEX(names,MATCH(lowest,leveled,0)), the next lowest =SMALL(leveled,2), and what the lowest base bid looks like once leveled.",
+        "6. In the sample (fictional bids and plugs): Delta Power & Light has the lowest base bid, $36,900.00, but excludes five lines and leaves cleanup blank, so it levels to $41,600.00. Bright Line Electric's $38,900.00 levels to $41,100.00, the low leveled bid by $500.00. Cedar Electric Co. includes everything and prices after-hours work at $500.00: $41,750.00.",
+        "7. Common mistakes: picking the lowest base bid (Delta looks $2,000.00 cheaper than Bright Line and is really $500.00 higher); treating a blank line as included (Delta would show $41,150.00, only $50.00 from the low bid).",
+        "8. In LibreOffice Calc, exc, EXC and Exc all match (the comparison ignores case). Other text, or a number typed as text like $500, shows Check.",
+        "9. Ties: MATCH returns the first bidder with the lowest total, and the Check cell says there is a tie. An alternate price is not part of the base scope: keep it out of the bidder column and compare it on its own.",
+        "10. Plugs are your own estimates. The sheet only compares the numbers on the bids; it is not advice on contract terms, bonding, licensing or which sub to hire.",
+        "",
+        "Sample data is fictional, including every company name, price and plug. Type over the yellow cells to level your own bids.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.fitToHeight = 1
+    ws.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-bid-leveling.xlsx")
+
+
+MER_FIRST, MER_LAST = 9, 58
+MER_ITEMS_LAST = 104
+MER_ITEMS = [
+    # (item, type, price) - fictional merch table
+    ("T-shirt", "Soft", 30), ("Hoodie", "Soft", 55), ("Beanie", "Soft", 25), ("Poster", "Soft", 20),
+    ("Vinyl LP", "Music", 30), ("CD", "Music", 15),
+]
+MER_NIGHT = [
+    # (item, count in, added, count out, comps, damaged / missing)
+    ("T-shirt", 48, 24, 31, 3, 0), ("Hoodie", 20, 0, 9, 1, 0), ("Beanie", 30, 0, 18, 2, 0),
+    ("Poster", 25, 0, 17, 0, 1), ("Vinyl LP", 15, 0, 6, 0, 0), ("CD", 30, 0, 22, 2, 0),
+]
+
+
+def merch_settlement():
+    wb = Workbook()
+    nt = wb.active
+    nt.title = "Night"
+    it = wb.create_sheet("Items", 0)
+    wb.active = 1
+    first, last = MER_FIRST, MER_LAST
+    ifirst, ilast = 5, MER_ITEMS_LAST
+    IA, IB, IC, ID = (f"Items!${c}${ifirst}:${c}${ilast}" for c in "ABCD")
+
+    # Items tab
+    it["A1"] = "Items: one row per item on the merch table"
+    it["A1"].font = Font(bold=True, size=13)
+    it["A2"] = "Yellow. Type: Soft (shirts, hoodies, hats, posters), Music (vinyl, CDs) or None (no venue cut), as your venue deal sorts them."
+    it["A2"].font = Font(italic=True)
+    _head_row(it, 4, ["Item", "Type", "Price", "Check"], [26, 10, 11, 40], height=32)
+    for r in range(ifirst, ilast + 1):
+        for col in "ABC":
+            it[f"{col}{r}"].fill = INPUT_FILL
+        it[f"C{r}"].number_format = USD
+        it[f"D{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}=""),"",IF(A{r}="","Check: no item name",'
+                       f'IF(COUNTIF($A${ifirst}:$A${ilast},A{r})>1,"Check: item listed twice",'
+                       f'IF(AND(B{r}<>"Soft",B{r}<>"Music",B{r}<>"None"),"Check: type must be Soft, Music or None",'
+                       f'IF(NOT(ISNUMBER(C{r})),"Check: price must be a number","")))))')
+        _fill_cells(it, "D", [r], FORMULA_FILL, align_right=False)
+    for i, (name, typ, price) in enumerate(MER_ITEMS):
+        r = ifirst + i
+        it[f"A{r}"], it[f"B{r}"], it[f"C{r}"] = name, typ, price
+    it.conditional_formatting.add(f"D{ifirst}:D{ilast}",
+                                  FormulaRule(formula=[f'LEFT($D{ifirst},5)="Check"'], fill=ALERT_FILL))
+    t_dv = DataValidation(type="list", formula1='"Soft,Music,None"', allow_blank=True, errorStyle="warning",
+                          error="Pick Soft, Music or None.")
+    p_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                          errorStyle="warning", error="Type the price as a plain number, such as 30.")
+    it.add_data_validation(t_dv)
+    it.add_data_validation(p_dv)
+    t_dv.add(f"B{ifirst}:B{ilast}")
+    p_dv.add(f"C{ifirst}:C{ilast}")
+    it.freeze_panes = f"A{ifirst}"
+
+    # Night tab
+    _settings_rows(nt, [
+        (1, "Show date", date(2026, 12, 19), US_DATE, "Yellow. For your records."),
+        (2, "Venue", "Fictional venue", "@", "Yellow. For your records."),
+        (3, "Venue cut, soft goods", 0.20, "0.0%", "Yellow. From your venue deal (0% if none)."),
+        (4, "Venue cut, music", 0.10, "0.0%", "Yellow. From your venue deal (0% if none)."),
+        (5, "Starting cash (change bank)", 200, USD, "Yellow. Cash in the box before doors (0 if none)."),
+        (6, "Cash in the box at the end", 935, USD, "Yellow. Count it all, bank included."),
+        (7, "Card sales", 1690, USD, "Yellow. From the card reader report, without tips."),
+    ], note_col="C")
+    nt["B2"].alignment = Alignment(horizontal="left")
+    _head_row(nt, first - 1, ["Item", "Count in", "Added during the show", "Count out", "Comps (given away)",
+                              "Damaged / missing", "Type", "Price", "Sold", "Gross", "Venue cut",
+                              "Comps value", "Check"],
+              [30, 14, 10, 9, 10, 10, 8, 10, 8, 11, 11, 11, 36], height=46)
+    for r in range(first, last + 1):
+        for col in "ABCDEF":
+            nt[f"{col}{r}"].fill = INPUT_FILL
+        m = f"MATCH(A{r},{IA},0)"
+        nt[f"G{r}"] = f'=IF(A{r}="","",IF(ISNA({m}),"",INDEX({IB},{m})))'
+        nt[f"H{r}"] = f'=IF(A{r}="","",IF(ISNA({m}),"",IF(ISNUMBER(INDEX({IC},{m})),INDEX({IC},{m}),"")))'
+        nt[f"I{r}"] = f'=IF(OR(A{r}="",H{r}=""),"",N(B{r})+N(C{r})-N(D{r})-N(E{r})-N(F{r}))'
+        nt[f"J{r}"] = f'=IF(I{r}="","",I{r}*N(H{r}))'
+        nt[f"K{r}"] = f'=IF(I{r}="","",ROUND(J{r}*IF(G{r}="Soft",$B$3,IF(G{r}="Music",$B$4,0)),2))'
+        nt[f"L{r}"] = f'=IF(I{r}="","",N(E{r})*N(H{r}))'
+        notnum = ",".join(f'AND({c}{r}<>"",NOT(ISNUMBER({c}{r})))' for c in "BCDEF")
+        nt[f"M{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}="",E{r}="",F{r}=""),"",'
+                       f'IF(A{r}="","Check: pick an item",IF(ISNA({m}),"Check: item not on Items tab",'
+                       f'IF(NOT(ISNUMBER(H{r})),"Check: price missing on Items tab",'
+                       f'IF(OR({notnum}),"Check: counts must be numbers",'
+                       f'IF(AND(B{r}<>"",D{r}=""),"Check: no count out typed",'
+                       f'IF(I{r}<0,"Check: sold below 0 (recount)",'
+                       f'IF(COUNTIF($A${first}:$A${last},A{r})>1,"Note: item on two rows",""))))))))')
+        for col in "HJKL":
+            nt[f"{col}{r}"].number_format = USD
+        _fill_cells(nt, "GHIJKLM", [r], FORMULA_FILL, align_right=False)
+        for col in "BCDEFHIJKL":
+            nt[f"{col}{r}"].alignment = Alignment(horizontal="right")
+        nt[f"G{r}"].alignment = Alignment(horizontal="center")
+        nt[f"M{r}"].alignment = Alignment(indent=1)
+    for i, row in enumerate(MER_NIGHT):
+        for col, v in zip("ABCDEF", row):
+            nt[f"{col}{first + i}"] = v
+    nt.conditional_formatting.add(f"M{first}:M{last}",
+                                  FormulaRule(formula=[f'LEFT($M{first},5)="Check"'], fill=ALERT_FILL))
+    i_dv = DataValidation(type="list", formula1=IA, allow_blank=True, errorStyle="warning",
+                          error="This item is not on the Items tab yet. Add it there first.")
+    c_dv = DataValidation(type="whole", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                          errorStyle="warning", error="A whole number of items, 0 or more.")
+    pc_dv = DataValidation(type="decimal", operator="between", formula1="0", formula2="1", allow_blank=False,
+                           errorStyle="warning", error="A percent, such as 20%.")
+    s_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=False,
+                          errorStyle="warning", error="A dollar amount as a plain number, 0 or more.")
+    for dv in (i_dv, c_dv, pc_dv, s_dv):
+        nt.add_data_validation(dv)
+    i_dv.add(f"A{first}:A{last}")
+    c_dv.add(f"B{first}:F{last}")
+    pc_dv.add("B3:B4")
+    s_dv.add("B5:B7")
+
+    nt.column_dimensions["N"].width = 3
+    nt.column_dimensions["O"].width = 38
+    nt.column_dimensions["P"].width = 14
+    nt[f"O{first - 1}"], nt[f"P{first - 1}"] = "Settlement", "Value"
+    for c in (f"O{first - 1}", f"P{first - 1}"):
+        nt[c].fill, nt[c].font = HEADER_FILL, HEADER_FONT
+    R = lambda col: f"{col}{first}:{col}{last}"  # noqa: E731
+    s = first
+    over_short = '"Over $"#,##0.00;"Short $"#,##0.00;"Even"'
+    _summary_block(nt, "O", "P", [
+        (s, "Units sold", f"=SUM({R('I')})", "0"),
+        (s + 1, "Gross, soft goods", f'=SUMIF({R("G")},"Soft",{R("J")})', USD),
+        (s + 2, "Gross, music", f'=SUMIF({R("G")},"Music",{R("J")})', USD),
+        (s + 3, "Gross, no venue cut", f'=SUMIF({R("G")},"None",{R("J")})', USD),
+        (s + 4, "Gross, all items", f"=SUM({R('J')})", USD),
+        (s + 5, "Venue cut, soft goods", f'=SUMIF({R("G")},"Soft",{R("K")})', USD),
+        (s + 6, "Venue cut, music", f'=SUMIF({R("G")},"Music",{R("K")})', USD),
+        (s + 7, "Venue cut, total", f"=SUM({R('K')})", USD),
+        (s + 8, "Band net (gross - venue cut)", f"=P{s + 4}-P{s + 7}", USD),
+        (s + 9, "Cash sales (cash at end - starting cash)", "=N(B6)-N(B5)", USD),
+        (s + 10, "Card sales", "=N(B7)", USD),
+        (s + 11, "Collected (cash sales + card)", f"=P{s + 9}+P{s + 10}", USD),
+        (s + 12, "Over / short (collected - gross)", f"=ROUND(P{s + 11}-P{s + 4},2)", over_short),
+        (s + 13, "Comps given (value at price)", f"=SUM({R('L')})", USD),
+        (s + 14, "Damaged / missing (value at price)", f"=SUMPRODUCT({R('F')},{R('H')})", USD),
+        (s + 15, "Rows showing Check",
+         f'=SUMPRODUCT((LEFT({R("M")},5)="Check")*1)+SUMPRODUCT((LEFT({ID},5)="Check")*1)', "0"),
+        (s + 16, "Check",
+         '=IF(OR(NOT(ISNUMBER(B3)),NOT(ISNUMBER(B4)),NOT(ISNUMBER(B5)),NOT(ISNUMBER(B6)),NOT(ISNUMBER(B7))),'
+         f'"Check: fill B3:B7",IF(P{s + 15}>0,"Check the rows marked Check","OK"))', "@"),
+    ])
+    for c in (f"P{s + 4}", f"P{s + 7}", f"P{s + 8}", f"P{s + 12}"):
+        nt[c].font = Font(bold=True)
+    nt.conditional_formatting.add(f"P{s + 12}", FormulaRule(formula=[f"$P${s + 12}<0"], fill=ALERT_FILL))
+    nt.conditional_formatting.add(f"P{s + 16}", FormulaRule(formula=[f'$P${s + 16}<>"OK"'], fill=ALERT_FILL))
+    nt.conditional_formatting.add(f"P{s + 16}", FormulaRule(formula=[f'$P${s + 16}="OK"'], fill=DONE_FILL))
+    nt.freeze_panes = f"B{first}"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Merch Table Settlement (Count In, Count Out, Comps, Venue Cut, Cash and Card)",
+        "",
+        "1. Items tab, yellow cells: each item, its type (Soft, Music or None, the way your venue deal sorts them) and its price.",
+        "2. Night tab, B1:B7: show date, venue, the venue's cut on soft goods and on music, the starting cash in the box, all the cash in the box at the end, and card sales from the card reader report (without tips).",
+        f"3. One row per item: count in, any added during the show, count out, comps (given away: guest list, crew, radio) and damaged or missing. Sold, I{first}: =B{first}+C{first}-D{first}-E{first}-F{first}.",
+        f"4. Gross, J{first}: sold x price. Venue cut, K{first}: =ROUND(J{first}*IF(G{first}=\"Soft\",$B$3,IF(G{first}=\"Music\",$B$4,0)),2). Totals by type use SUMIF.",
+        f"5. Over / short, P{first + 12}: (cash at the end - starting cash) + card sales - gross. A short night shows \"Short $15.00\", an over shows \"Over\".",
+        "6. In the sample (fictional show and items, 20% on soft goods, 10% on music): 80 sold, gross $2,440.00 (soft $2,080.00, music $360.00), venue cut $452.00, band net $1,988.00. Cash sales $735.00 + card $1,690.00 = $2,425.00, so the table is $15.00 short.",
+        "7. Common mistakes: in + added - out counts comps and damaged items as sold, so the night looks $260.00 short ($2,685.00 expected) and the venue cut comes to $498.00 ($46.00 too much); 20% on everything charges $488.00 instead of $452.00. Forgetting the starting cash makes the night look $185.00 over instead of $15.00 short.",
+        "8. Check (column M): an item not on the Items tab, text instead of numbers, a blank count out, or a sold count below 0 (recount that item).",
+        "9. A bundle (vinyl + shirt) sold as one item: give it its own row and type on Items. A price change during the night: add a second item name with the new price on Items.",
+        "10. The percents are your venue's deal; the sheet does not give contract advice. Sales tax is not handled here; the venue or your state handles it.",
+        "",
+        "Sample data is fictional (show, venue, items, counts and cash). Type over the yellow sample rows for your next show.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    nt.page_setup.orientation = "landscape"
+    nt.print_title_rows = f"{first - 1}:{first - 1}"
+    it.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-merch-settlement.xlsx")
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     inventory()
@@ -33035,4 +33875,9 @@ if __name__ == "__main__":
     gift_subscription_box_schedule()
     size_run_order_split()
     snow_plowing_seasonal_vs_per_push()
+    knitting_increase_evenly()
+    bar_liquor_inventory_by_weight()
+    pledge_tracker()
+    bid_leveling()
+    merch_settlement()
     print("\n".join(sorted(p.name for p in OUT.iterdir())))

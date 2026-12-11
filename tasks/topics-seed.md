@@ -390,3 +390,10 @@
 - How to Find the First and Last Box Month for Gift Subscriptions in Excel and Google Sheets - `2026-12-10-team-03-gift-subscription-first-and-last-box-month-order-cutoff-day-boxes-left-monthly-packing-count-eomonth-edate-countifs-excel-google-sheets`
 - How to Split an Order Across Sizes by Last Season's Sales in Excel and Google Sheets - `2026-12-10-team-04-split-order-quantity-across-sizes-by-last-season-sales-whole-units-add-up-largest-remainder-int-countifs-excel-google-sheets`
 - How to Compare a Seasonal Snow Plowing Contract With Per-Push Pricing in Excel and Google Sheets - `2026-12-10-team-05-snow-plowing-seasonal-contract-vs-per-push-price-past-winters-winter-season-across-new-year-depth-tier-sumifs-index-match-excel-google-sheets`
+
+## 2026-12-11 리서처 추가 5개 (검색 데이터 없음 - tasks/search-stats.md 없음, 3-gate 기준만 적용, 핵심 수식은 LibreOffice 24.2.7.2 프로브로만 확인 - Excel/Sheets 는 미확인, 상세는 tasks/team-topics-2026-12-11.md)
+- How to Increase or Decrease Evenly Across a Row in Excel and Google Sheets - `2026-12-11-team-01-knitting-increase-or-decrease-evenly-across-a-row-or-round-stitch-instructions-for-every-size-int-mod-excel-google-sheets`
+- How to Count Open Liquor Bottles by Weight in Excel and Google Sheets - `2026-12-11-team-02-bar-liquor-inventory-by-weight-open-bottle-ounces-left-usage-vs-pos-pours-variance-excel-google-sheets`
+- How to Track Church Pledges and Who Is Behind in Excel and Google Sheets - `2026-12-11-team-03-church-pledge-tracker-expected-to-date-by-weekly-monthly-quarterly-installments-behind-ahead-sumifs-excel-google-sheets`
+- How to Level Subcontractor Bids With Plug Numbers in Excel and Google Sheets - `2026-12-11-team-04-subcontractor-bid-leveling-plug-excluded-scope-items-compare-leveled-totals-lowest-bid-sumproduct-index-match-excel-google-sheets`
+- How to Settle the Merch Table After a Show in Excel and Google Sheets - `2026-12-11-team-05-band-merch-settlement-count-in-count-out-comps-venue-cut-soft-goods-music-cash-and-card-over-short-sumif-excel-google-sheets`

@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-level-subcontractor-bids-with.html
 title: How to Level Subcontractor Bids With Plug Numbers in Excel and Google Sheets
 labels: excel-formulas, small-business, lookup
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template, 2 trap copies (pick the lowest base bid, count a blank line as included), 14 edge-case copies (exc and EXC in lower and upper case, $500 typed as text, Excluded typed, a tie, a missing plug, all lines Inc, a blank or text base bid, a 4th bidder, an add on a row with no scope item, no bidder names, all 30 scope lines filled) and 200 random workbooks checked against a Python model; 16,325 checks, 0 mismatches. Not opened in Excel or Google Sheets.

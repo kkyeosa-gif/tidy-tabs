@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-track-church-pledges-and-who-is.html
 title: How to Track Church Pledges and Who Is Behind in Excel and Google Sheets
 labels: excel-formulas, nonprofit, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template, 8 edge-case copies (as-of dates 12/11/2026, 11/30/2026, 12/31/2026, 02/28/2026, 01/01/2026 and 02/01/2027, a July to June fiscal year, a year end before its start; plus due dates on the 31st, 53 Thursdays, a mid-year pledge, gifts outside the year, after the as-of date or with a clock time, a trailing space in a name, Biweekly, a text pledge and a household listed twice), 3 trap copies (SUMIF with no dates, pledge minus paid as "behind", prorating by days) and 200 random workbooks checked against a Python model; 53,664 checks, 0 mismatches, 0 error values. Not opened in Excel or Google Sheets.

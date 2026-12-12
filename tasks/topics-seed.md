@@ -397,3 +397,10 @@
 - How to Track Church Pledges and Who Is Behind in Excel and Google Sheets - `2026-12-11-team-03-church-pledge-tracker-expected-to-date-by-weekly-monthly-quarterly-installments-behind-ahead-sumifs-excel-google-sheets`
 - How to Level Subcontractor Bids With Plug Numbers in Excel and Google Sheets - `2026-12-11-team-04-subcontractor-bid-leveling-plug-excluded-scope-items-compare-leveled-totals-lowest-bid-sumproduct-index-match-excel-google-sheets`
 - How to Settle the Merch Table After a Show in Excel and Google Sheets - `2026-12-11-team-05-band-merch-settlement-count-in-count-out-comps-venue-cut-soft-goods-music-cash-and-card-over-short-sumif-excel-google-sheets`
+
+## 2026-12-12 리서처 추가 5개 (검색 데이터 없음 - tasks/search-stats.md 없음, 3-gate 기준만 적용, 예상값은 Python 계획값 - LibreOffice/Excel/Sheets 미확인, 빌더 재계산 값이 우선, 상세는 tasks/team-topics-2026-12-12.md)
+- How to Compare Booth Rent and Commission Pay in Excel and Google Sheets - `2026-12-12-team-01-salon-booth-rent-vs-commission-weekly-take-home-break-even-service-sales-supplies-card-fees-weeks-off-excel-google-sheets`
+- How to Track Gig Driver Earnings Per Hour by App in Excel and Google Sheets - `2026-12-12-team-02-gig-delivery-driver-net-earnings-per-hour-by-app-and-time-block-after-mileage-cost-shifts-past-midnight-sumifs-mod-excel-google-sheets`
+- How to Add Membership Freeze Days to an End Date in Excel and Google Sheets - `2026-12-12-team-03-gym-membership-end-date-with-freezes-freeze-days-added-open-freeze-expiring-soon-edate-sumifs-excel-google-sheets`
+- How to Schedule CSA Pickups With Every-Other-Week Half Shares in Excel and Google Sheets - `2026-12-12-team-04-csa-farm-share-pickup-schedule-half-shares-every-other-week-skip-closed-week-weekly-box-counts-countifs-excel-google-sheets`
+- How to Estimate Maple Syrup From Sap With the Rule of 86 in Excel and Google Sheets - `2026-12-12-team-05-maple-sap-to-syrup-rule-of-86-by-sugar-percent-season-yield-jars-to-fill-int-sumproduct-excel-google-sheets`

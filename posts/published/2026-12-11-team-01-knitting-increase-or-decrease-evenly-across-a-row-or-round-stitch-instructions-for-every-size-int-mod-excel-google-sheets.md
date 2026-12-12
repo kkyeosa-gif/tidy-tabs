@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-increase-or-decrease-evenly.html
 title: How to Increase or Decrease Evenly Across a Row in Excel and Google Sheets
 labels: excel-formulas, small-business, etsy-sellers
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template with 5 fictional sample rows, a 20-row edge-case copy (change that divides evenly, change 0, change of 1 flat and in the round, more decreases than stitches, k2tog all around, stitches typed as text, negative and decimal stitches, blank Round or Flat, lower-case "round"), a trap copy (every ROUND(n/k) stitches and INT spacing) and 200 random workbooks with 10,389 rows checked against a Python model; 109,829 cell checks, 0 mismatches, 0 error values. Not opened in Excel or Google Sheets.

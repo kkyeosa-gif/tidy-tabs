@@ -33559,6 +33559,929 @@ def merch_settlement():
     wb.save(OUT / "tidy-tabs-merch-settlement.xlsx")
 
 
+BRC_FIRST, BRC_LAST = 5, 56
+BRC_WEEKS = [
+    # (week of, service sales, retail sales) - fictional stylist, 13 weeks
+    (date(2026, 1, 5) + timedelta(7 * i), s, r) for i, (s, r) in enumerate(zip(
+        [480, 560, 610, 540, 690, 720, 650, 760, 700, 820, 880, 640, 790],
+        [35, 50, 45, 40, 60, 70, 55, 85, 65, 90, 95, 50, 75]))
+]
+
+
+def booth_rent_vs_commission():
+    wb = Workbook()
+    tm = wb.active
+    tm.title = "Terms"
+    wk = wb.create_sheet("Weeks")
+    first, last = BRC_FIRST, BRC_LAST
+
+    # Terms tab
+    tm["A1"] = "Terms: the two offers, from your own paperwork"
+    tm["A1"].font = Font(bold=True, size=13)
+    tm["A2"] = "Yellow cells. Type percents with the % sign (45%, not 45). The sample terms are fictional."
+    tm["A2"].font = Font(italic=True)
+    _settings_rows(tm, [
+        (3, "Commission on services", 0.45, "0.0%", "Yellow. Commission offer: your share of service sales."),
+        (4, "Commission on retail", 0.10, "0.0%", "Yellow. Your share of retail sales on commission (0% if none)."),
+        (5, "Weekly booth rent", 275, USD, "Yellow. Rent paid monthly? Type monthly rent x 12 / 52."),
+        (6, "Supplies (% of services)", 0.08, "0.0%", "Yellow. Color, foils and backbar you buy yourself as a renter."),
+        (7, "Card fees (% of all sales)", 0.025, "0.0%", "Yellow. Your own card processor's rate as a renter."),
+        (8, "Retail margin on your own products", 0.50, "0.0%", "Yellow. (Price - your cost) / price, when you sell your own stock."),
+        (9, "Weeks off per year", 2, "0", "Yellow. Vacation and sick weeks. Booth rent is still due those weeks."),
+    ])
+    tm["A11"] = "Terms check"
+    tm["A11"].font = Font(bold=True)
+    tm["B11"] = ('=IF(OR(NOT(ISNUMBER(B3)),NOT(ISNUMBER(B4)),NOT(ISNUMBER(B5)),NOT(ISNUMBER(B6)),'
+                 'NOT(ISNUMBER(B7)),NOT(ISNUMBER(B8)),NOT(ISNUMBER(B9))),"Check: fill B3:B9 with numbers",'
+                 'IF(OR(B3>1,B4>1,B6>1,B7>1,B8>1,B3<0,B4<0,B6<0,B7<0,B8<0),"Check: type percents as 45% (0.45), not 45",'
+                 'IF(OR(B9<0,B9>=52,B5<0),"Check: weeks off 0 to 51, rent 0 or more","OK")))')
+    tm["B11"].fill = FORMULA_FILL
+    tm.conditional_formatting.add("B11", FormulaRule(formula=['$B$11<>"OK"'], fill=ALERT_FILL))
+    tm.conditional_formatting.add("B11", FormulaRule(formula=['$B$11="OK"'], fill=DONE_FILL))
+    tm.column_dimensions["A"].width = 36
+    tm.column_dimensions["B"].width = 14
+    tm.column_dimensions["C"].width = 64
+    pc_dv = DataValidation(type="decimal", operator="between", formula1="0", formula2="1", allow_blank=False,
+                           errorStyle="warning", error="A percent, such as 45%.")
+    w_dv = DataValidation(type="whole", operator="between", formula1="0", formula2="51", allow_blank=False,
+                          errorStyle="warning", error="Whole weeks, 0 to 51.")
+    tm.add_data_validation(pc_dv)
+    tm.add_data_validation(w_dv)
+    for c in ("B3", "B4", "B6", "B7", "B8"):
+        pc_dv.add(c)
+    w_dv.add("B9")
+
+    # Weeks tab
+    wk["A1"] = "Weeks: your own sales, both plans side by side"
+    wk["A1"].font = Font(bold=True, size=13)
+    wk["A2"] = "Yellow. One row per week you worked. A week off: leave sales blank (skipped, not counted as $0)."
+    wk["A2"].font = Font(italic=True)
+    _head_row(wk, first - 1, ["Week of", "Service sales", "Retail sales", "Commission take",
+                              "Booth rent take", "Difference (booth - commission)", "Better", "Check"],
+              [13, 12, 12, 13, 13, 15, 13, 42], height=46)
+    for r in range(first, last + 1):
+        for col in "ABC":
+            wk[f"{col}{r}"].fill = INPUT_FILL
+        wk[f"A{r}"].number_format = US_DATE
+        wk[f"B{r}"].number_format = wk[f"C{r}"].number_format = USD
+        wk[f"D{r}"] = f'=IF(NOT(ISNUMBER(B{r})),"",ROUND(B{r}*Terms!$B$3+N(C{r})*Terms!$B$4,2))'
+        wk[f"E{r}"] = (f'=IF(NOT(ISNUMBER(B{r})),"",ROUND(B{r}+N(C{r})*Terms!$B$8-Terms!$B$5'
+                       f'-B{r}*Terms!$B$6-(B{r}+N(C{r}))*Terms!$B$7,2))')
+        wk[f"F{r}"] = f'=IF(D{r}="","",ROUND(E{r}-D{r},2))'
+        wk[f"G{r}"] = f'=IF(F{r}="","",IF(F{r}>0,"Booth rent","Commission"))'
+        wk[f"H{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}=""),"",'
+                       f'IF(OR(AND(B{r}<>"",NOT(ISNUMBER(B{r}))),AND(C{r}<>"",NOT(ISNUMBER(C{r})))),"Check: sales must be numbers",'
+                       f'IF(AND(A{r}<>"",NOT(ISNUMBER(A{r}))),"Check: week of must be a date",'
+                       f'IF(B{r}="",IF(N(C{r})>0,"Check: retail with no service sales","Note: week off (skipped, not $0)"),'
+                       f'IF(E{r}<0,"Note: booth take below $0 this week","")))))')
+        for col in "DEF":
+            wk[f"{col}{r}"].number_format = USD
+        _fill_cells(wk, "DEFGH", [r], FORMULA_FILL, align_right=False)
+        for col in "DEF":
+            wk[f"{col}{r}"].alignment = Alignment(horizontal="right")
+        wk[f"G{r}"].alignment = Alignment(horizontal="center")
+    for i, (d, s, rt) in enumerate(BRC_WEEKS):
+        r = first + i
+        wk[f"A{r}"], wk[f"B{r}"], wk[f"C{r}"] = d, s, rt
+    R = lambda col: f"{col}{first}:{col}{last}"  # noqa: E731
+    wk.conditional_formatting.add(R("H"), FormulaRule(formula=[f'LEFT($H{first},5)="Check"'], fill=ALERT_FILL))
+    wk.conditional_formatting.add(R("G"), FormulaRule(formula=[f'$G{first}="Booth rent"'], fill=DONE_FILL))
+    wk.conditional_formatting.add(R("F"), FormulaRule(formula=[f'AND(ISNUMBER($F{first}),$F{first}<0)'],
+                                                      fill=ALERT_FILL))
+    m_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                          errorStyle="warning", error="Sales as a plain number, such as 650.")
+    d_dv = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                          errorStyle="warning", error="Type a date, such as 01/05/2026.")
+    wk.add_data_validation(m_dv)
+    wk.add_data_validation(d_dv)
+    m_dv.add(f"B{first}:C{last}")
+    d_dv.add(f"A{first}:A{last}")
+
+    wk.column_dimensions["I"].width = 3
+    wk.column_dimensions["J"].width = 60
+    wk.column_dimensions["K"].width = 14
+    wk[f"J{first - 1}"], wk[f"K{first - 1}"] = "Summary", "Value"
+    for c in (f"J{first - 1}", f"K{first - 1}"):
+        wk[c].fill, wk[c].font = HEADER_FILL, HEADER_FONT
+    s = first
+    dv = "(1-Terms!$B$6-Terms!$B$7-Terms!$B$3)"
+    _summary_block(wk, "J", "K", [
+        (s, "Weeks logged", f"=COUNT({R('D')})", "0"),
+        (s + 1, "Service sales", f"=SUM({R('B')})", USD),
+        (s + 2, "Retail sales", f"=SUM({R('C')})", USD),
+        (s + 3, "Commission take, total", f"=SUM({R('D')})", USD),
+        (s + 4, "Booth rent take, total", f"=SUM({R('E')})", USD),
+        (s + 5, "Booth rent ahead by (negative: commission ahead)", f"=ROUND(K{s + 4}-K{s + 3},2)", USD),
+        (s + 6, "Average week, commission", f'=IF(K{s}=0,"",ROUND(AVERAGE({R("D")}),2))', USD),
+        (s + 7, "Average week, booth rent", f'=IF(K{s}=0,"",ROUND(AVERAGE({R("E")}),2))', USD),
+        (s + 8, "Weeks booth rent wins", f'=COUNTIF({R("G")},"Booth rent")', "0"),
+        (s + 9, "Weeks commission wins (or ties)", f'=COUNTIF({R("G")},"Commission")', "0"),
+        (s + 10, "Year, commission (average x working weeks)",
+         f'=IF(K{s}=0,"",ROUND(AVERAGE({R("D")})*(52-Terms!$B$9),2))', USD),
+        (s + 11, "Year, booth rent (average x working weeks - rent in weeks off)",
+         f'=IF(K{s}=0,"",ROUND(AVERAGE({R("E")})*(52-Terms!$B$9)-Terms!$B$5*Terms!$B$9,2))', USD),
+        (s + 12, "Year, booth rent ahead by", f'=IF(K{s}=0,"",ROUND(K{s + 11}-K{s + 10},2))', USD),
+        (s + 13, "Your retail share (retail / service sales)", f'=IF(N(K{s + 1})=0,"",K{s + 2}/K{s + 1})', "0.0%"),
+        (s + 14, "Break-even weekly service sales, no retail",
+         f'=IF({dv}<=0,"Never",ROUND(Terms!$B$5/{dv},2))', USD),
+        (s + 15, "Break-even weekly service sales, with your retail share",
+         f'=IF({dv}+N(K{s + 13})*(Terms!$B$8-Terms!$B$7-Terms!$B$4)<=0,"Never",'
+         f'ROUND(Terms!$B$5/({dv}+N(K{s + 13})*(Terms!$B$8-Terms!$B$7-Terms!$B$4)),2))', USD),
+        (s + 16, "Rows showing Check", f'=SUMPRODUCT((LEFT({R("H")},5)="Check")*1)', "0"),
+        (s + 17, "Check",
+         f'=IF(Terms!$B$11<>"OK",Terms!$B$11,IF(K{s}=0,"Check: no weeks logged",'
+         f'IF(K{s + 16}>0,"Check the rows marked Check","OK")))', "@"),
+    ])
+    for c in (f"K{s + 5}", f"K{s + 12}", f"K{s + 15}"):
+        wk[c].font = Font(bold=True)
+    wk.conditional_formatting.add(f"K{s + 17}", FormulaRule(formula=[f'$K${s + 17}<>"OK"'], fill=ALERT_FILL))
+    wk.conditional_formatting.add(f"K{s + 17}", FormulaRule(formula=[f'$K${s + 17}="OK"'], fill=DONE_FILL))
+    wk.freeze_panes = f"A{first}"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Booth Rent vs Commission (Weekly Take-Home, Break-Even, Weeks Off)",
+        "",
+        "1. Terms tab, yellow cells B3:B9: the commission offer (your share of services and of retail), the weekly booth rent, and what you would pay yourself as a renter: supplies as a % of services, card fees as a % of all sales, your margin on your own retail, and weeks off a year. Type percents with the % sign. B11 says OK when the terms look right.",
+        "2. Weeks tab: one row per week from your own sales log (service sales and retail sales). Leave a week off blank; it is skipped, not counted as $0.",
+        f"3. Commission take, D{BRC_FIRST}: =ROUND(services x commission % + retail x retail commission %, 2).",
+        f"4. Booth rent take, E{BRC_FIRST}: =ROUND(services + retail x your margin - rent - services x supplies % - (services + retail) x card fee %, 2). Column G says which plan paid more that week (a tie counts as Commission).",
+        "5. Year estimate (K15:K17): average week x (52 - weeks off). Booth rent also subtracts rent for the weeks off, because the rent is still due.",
+        "6. Break-even (K19:K20): the weekly service sales where both plans pay the same: rent / (1 - supplies % - card fee % - commission %), and the same with your own retail share added. \"Never\" means the costs and the commission use up every dollar, so booth rent never catches up.",
+        "7. In the sample (fictional terms: 45% commission on services, 10% on retail, $275.00 a week rent, 8% supplies, 2.5% card fees, 50% retail margin, 2 weeks off; 13 fictional weeks with $8,840.00 services and $815.00 retail): commission $4,059.50, booth rent $4,723.96, booth rent ahead $664.46 and ahead in 10 of 13 weeks. Year: commission $15,613.46, booth rent $17,619.08 (ahead $2,005.62). Break-even $617.98 a week with no retail, $573.43 with this retail share.",
+        "8. Common mistake: rent / (1 - commission %) = $275.00 / 55% = $500.00 says any week over $500.00 favors booth rent. It leaves out supplies and card fees: the $540.00 and $560.00 weeks in the sample lose $19.70 and $7.05 on booth rent. Leaving out rent in weeks off makes booth rent look like $18,169.08 a year ($550.00 too high); counting 52 working weeks gives $18,895.84.",
+        "9. Some salons charge a product fee on commission: lower B3 by that percent. Rent paid monthly: type monthly rent x 12 / 52 in B5.",
+        "10. This compares cash take-home before taxes from your own numbers. Booth renters usually handle their own taxes and business costs; the sheet makes no tax, worker-classification or lease judgment (ask a tax pro).",
+        "",
+        "Sample data is fictional (offer terms and weeks). Type over the yellow cells with your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    wk.page_setup.orientation = "landscape"
+    wk.print_title_rows = f"{first - 1}:{first - 1}"
+    wb.save(OUT / "tidy-tabs-booth-rent-vs-commission.xlsx")
+
+
+GIG_FIRST, GIG_LAST = 5, 504
+GIG_BLOCKS = [(0, "Late night"), (6, "Morning"), (11, "Lunch"), (14, "Afternoon"), (17, "Dinner"),
+              (21, "Late night")]
+GIG_APPS = ["App A", "App B", "App C"]
+GIG_SHIFTS = [
+    # (date, app, start, end, app pay, tips, miles) - fictional apps and shifts
+    (date(2026, 12, 1), "App A", time(11, 0), time(13, 30), 38.50, 14.00, 32),
+    (date(2026, 12, 1), "App B", time(17, 0), time(20, 30), 52.00, 31.50, 41),
+    (date(2026, 12, 2), "App A", time(17, 30), time(21, 0), 48.75, 27.25, 38),
+    (date(2026, 12, 3), "App C", time(10, 0), time(14, 0), 61.00, 8.00, 22),
+    (date(2026, 12, 3), "App B", time(21, 30), time(1, 15), 36.00, 18.50, 35),
+    (date(2026, 12, 4), "App A", time(11, 30), time(14, 0), 33.25, 11.75, 27),
+    (date(2026, 12, 4), "App B", time(17, 0), time(21, 0), 63.50, 34.00, 46),
+    (date(2026, 12, 5), "App A", time(16, 30), time(17, 15), 9.50, 4.00, 7),
+    (date(2026, 12, 5), "App B", time(22, 0), time(2, 0), 41.50, 22.00, 39),
+    (date(2026, 12, 6), "App C", time(9, 0), time(13, 0), 58.00, 10.50, 25),
+    (date(2026, 12, 6), "App A", time(17, 0), time(20, 0), 44.00, 26.00, 33),
+    (date(2026, 12, 7), "App B", time(11, 0), time(12, 0), 21.00, 6.00, 9),
+]
+
+
+def gig_driver_earnings_per_hour():
+    wb = Workbook()
+    st = wb.active
+    st.title = "Settings"
+    sh = wb.create_sheet("Shifts")
+    sm = wb.create_sheet("Summary")
+    first, last = GIG_FIRST, GIG_LAST
+
+    # Settings tab
+    st["A1"] = "Settings: your cost per mile, time blocks and apps"
+    st["A1"].font = Font(bold=True, size=13)
+    _settings_rows(st, [
+        (3, "Your cost per mile", 0.30, '"$"#,##0.000',
+         "Yellow. Your own gas + upkeep per mile from your records (not the IRS standard mileage rate)."),
+    ])
+    _head_row(st, 6, ["Block starts at (hour, 0-23)", "Time block"], [30, 16], height=32)
+    st["C6"] = "Yellow. Smallest hour first. A shift counts in the block its start time falls in."
+    st["C6"].font = Font(italic=True)
+    for i in range(6):
+        r = 7 + i
+        st[f"A{r}"].fill = st[f"B{r}"].fill = INPUT_FILL
+        if i < len(GIG_BLOCKS):
+            st[f"A{r}"], st[f"B{r}"] = GIG_BLOCKS[i]
+    _head_row(st, 14, ["Apps"], [30], height=22)
+    st["B14"] = "Yellow. Up to 6 app names (fictional in the sample)."
+    st["B14"].font = Font(italic=True)
+    for i in range(6):
+        r = 15 + i
+        st[f"A{r}"].fill = INPUT_FILL
+        if i < len(GIG_APPS):
+            st[f"A{r}"] = GIG_APPS[i]
+    st.column_dimensions["C"].width = 70
+    h_dv = DataValidation(type="whole", operator="between", formula1="0", formula2="23", allow_blank=True,
+                          errorStyle="warning", error="An hour from 0 to 23 (17 = 5 PM).")
+    st.add_data_validation(h_dv)
+    h_dv.add("A7:A12")
+    APPS = "Settings!$A$15:$A$20"
+    BH, BN = "Settings!$A$7:$A$12", "Settings!$B$7:$B$12"
+
+    # Shifts tab
+    sh["A1"] = "Shifts: one row per shift per app"
+    sh["A1"].font = Font(bold=True, size=13)
+    sh["A2"] = "Yellow. Times as 9:30 PM or 21:30; a shift past midnight is fine. Gray columns fill in."
+    sh["A2"].font = Font(italic=True)
+    _head_row(sh, first - 1, ["Date", "App", "Start time", "End time", "App pay", "Tips", "Miles", "Hours",
+                              "Time block", "Gross", "Mileage cost", "Net", "Net per hour", "Check"],
+              [12, 10, 10, 10, 10, 9, 8, 8, 12, 10, 10, 10, 10, 40], height=32)
+    for r in range(first, last + 1):
+        for col in "ABCDEFG":
+            sh[f"{col}{r}"].fill = INPUT_FILL
+        sh[f"A{r}"].number_format = US_DATE
+        sh[f"C{r}"].number_format = sh[f"D{r}"].number_format = "h:mm AM/PM"
+        mt = f"MATCH(HOUR(C{r}),{BH},1)"
+        sh[f"H{r}"] = f'=IF(OR(NOT(ISNUMBER(C{r})),NOT(ISNUMBER(D{r}))),"",ROUND(MOD(D{r}-C{r},1)*24,2))'
+        sh[f"I{r}"] = f'=IF(H{r}="","",IF(ISNA({mt}),"",INDEX({BN},{mt})))'
+        sh[f"J{r}"] = f'=IF(H{r}="","",N(E{r})+N(F{r}))'
+        sh[f"K{r}"] = f'=IF(H{r}="","",ROUND(N(G{r})*N(Settings!$B$3),2))'
+        sh[f"L{r}"] = f'=IF(H{r}="","",ROUND(J{r}-K{r},2))'
+        sh[f"M{r}"] = f'=IF(N(H{r})>0,ROUND(L{r}/H{r},2),"")'
+        notnum = ",".join(f'AND({c}{r}<>"",NOT(ISNUMBER({c}{r})))' for c in "EFG")
+        sh[f"N{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}="",E{r}="",F{r}="",G{r}=""),"",'
+                       f'IF(OR(AND(C{r}<>"",NOT(ISNUMBER(C{r}))),AND(D{r}<>"",NOT(ISNUMBER(D{r})))),'
+                       f'"Check: times typed as text (use 9:30 PM or 21:30)",'
+                       f'IF(OR(C{r}="",D{r}=""),"Check: start or end time missing",'
+                       f'IF(B{r}="","Check: pick an app",'
+                       f'IF(COUNTIF({APPS},B{r})=0,"Check: app not on the Settings list",'
+                       f'IF(H{r}=0,"Check: start = end (0 hours)",'
+                       f'IF(H{r}>14,"Check: over 14 hours",'
+                       f'IF(I{r}="","Check: no time block for this start hour",'
+                       f'IF(OR({notnum}),"Check: pay, tips and miles must be numbers",'
+                       f'IF(NOT(ISNUMBER(A{r})),"Check: date must be a date",'
+                       f'IF(NOT(ISNUMBER(Settings!$B$3)),"Check: cost per mile is blank (net = gross)","")))))))))))')
+        sh[f"H{r}"].number_format = "0.00"
+        for col in "EFJKLM":
+            sh[f"{col}{r}"].number_format = USD
+        _fill_cells(sh, "HIJKLMN", [r], FORMULA_FILL, align_right=False)
+        for col in "HJKLM":
+            sh[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, row in enumerate(GIG_SHIFTS):
+        for col, v in zip("ABCDEFG", row):
+            sh[f"{col}{first + i}"] = v
+    R = lambda col: f"Shifts!${col}${first}:${col}${last}"  # noqa: E731
+    sh.conditional_formatting.add(f"N{first}:N{last}",
+                                  FormulaRule(formula=[f'LEFT($N{first},5)="Check"'], fill=ALERT_FILL))
+    a_dv = DataValidation(type="list", formula1=APPS, allow_blank=True, errorStyle="warning",
+                          error="This app is not on the Settings tab. Add it there first.")
+    t_dv = DataValidation(type="time", operator="between", formula1="0", formula2="0.999988426",
+                          allow_blank=True, errorStyle="warning", error="Type a time, such as 9:30 PM or 21:30.")
+    n_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                          errorStyle="warning", error="A plain number, 0 or more.")
+    for d in (a_dv, t_dv, n_dv):
+        sh.add_data_validation(d)
+    a_dv.add(f"B{first}:B{last}")
+    t_dv.add(f"C{first}:D{last}")
+    n_dv.add(f"E{first}:G{last}")
+    sh.freeze_panes = f"A{first}"
+
+    # Summary tab
+    sm["A1"] = "Summary: net per hour = total net / total hours for each app and time block"
+    sm["A1"].font = Font(bold=True, size=13)
+    sm["A2"] = "All gray. A shift counts in the block of its start time."
+    sm["A2"].font = Font(italic=True)
+    heads = ["Shifts", "Hours", "Gross", "Mileage cost", "Net", "Net per hour", "Miles per hour"]
+    _head_row(sm, 4, ["App"] + heads, [16, 9, 9, 11, 12, 11, 11, 10], height=32)
+
+    def stat_cols(r, key_col, crit):
+        cnt = f'COUNTIFS({key_col},{crit},{R("H")},">=0")'
+        sm[f"B{r}"] = f'=IF(A{r}="","",{cnt})'
+        for col, src in zip("CDEF", "HJKL"):
+            sm[f"{col}{r}"] = f'=IF(A{r}="","",SUMIFS({R(src)},{key_col},{crit}))'
+        sm[f"G{r}"] = f'=IF(OR(A{r}="",N(C{r})=0),"",ROUND(F{r}/C{r},2))'
+        sm[f"H{r}"] = f'=IF(G{r}="","",ROUND(SUMIFS({R("G")},{key_col},{crit},{R("H")},">=0")/C{r},1))'
+
+    def fmt_row(r):
+        sm[f"B{r}"].number_format = "0"
+        sm[f"C{r}"].number_format = "0.00"
+        for col in "DEFG":
+            sm[f"{col}{r}"].number_format = USD
+        sm[f"H{r}"].number_format = "0.0"
+        _fill_cells(sm, "ABCDEFGH", [r], FORMULA_FILL)
+        sm[f"A{r}"].alignment = Alignment(horizontal="left")
+
+    for i in range(6):
+        r = 5 + i
+        sm[f"A{r}"] = f'=IF(Settings!A{15 + i}="","",Settings!A{15 + i})'
+        stat_cols(r, R("B"), f"A{r}")
+        fmt_row(r)
+    sm["A11"] = "All shifts"
+    sm["B11"] = f'=COUNT({R("H")})'
+    for col, src in zip("CDEF", "HJKL"):
+        sm[f"{col}11"] = f'=SUM({R(src)})'
+    sm["G11"] = '=IF(N(C11)=0,"",ROUND(F11/C11,2))'
+    sm["H11"] = f'=IF(G11="","",ROUND(SUMIFS({R("G")},{R("H")},">=0")/C11,1))'
+    fmt_row(11)
+    for col in "ABCDEFGH":
+        sm[f"{col}11"].font = Font(bold=True)
+    _head_row(sm, 13, ["Time block"] + heads, [16, 9, 9, 11, 12, 11, 11, 10], height=32)
+    for i in range(6):
+        r = 14 + i
+        src = f"Settings!B{7 + i}"
+        if i == 0:
+            sm[f"A{r}"] = f'=IF({src}="","",{src})'
+        else:
+            sm[f"A{r}"] = f'=IF(OR({src}="",COUNTIF(Settings!$B$7:B{6 + i},{src})>0),"",{src})'
+        stat_cols(r, R("I"), f"A{r}")
+        fmt_row(r)
+    _summary_block(sm, "A", "C", [
+        (22, "Best app (net per hour)", '=IF(COUNT(G5:G10)=0,"",INDEX(A5:A10,MATCH(MAX(G5:G10),G5:G10,0)))', "@"),
+        (23, "Best time block", '=IF(COUNT(G14:G19)=0,"",INDEX(A14:A19,MATCH(MAX(G14:G19),G14:G19,0)))', "@"),
+        (24, "Lowest time block", '=IF(COUNT(G14:G19)=0,"",INDEX(A14:A19,MATCH(MIN(G14:G19),G14:G19,0)))', "@"),
+        (25, "Rows showing Check", f'=SUMPRODUCT((LEFT({R("N")},5)="Check")*1)', "0"),
+        (26, "Check", '=IF(NOT(ISNUMBER(Settings!B3)),"Check: type your cost per mile on Settings",'
+                      'IF(C25>0,"Check the Shifts rows marked Check","OK"))', "@"),
+    ])
+    for r in range(22, 27):
+        sm.merge_cells(f"A{r}:B{r}")
+        sm.merge_cells(f"C{r}:D{r}")
+    sm.conditional_formatting.add("C26", FormulaRule(formula=['$C$26<>"OK"'], fill=ALERT_FILL))
+    sm.conditional_formatting.add("C26", FormulaRule(formula=['$C$26="OK"'], fill=DONE_FILL))
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Gig Driver Earnings Per Hour by App and Time Block (After Mileage Cost)",
+        "",
+        "1. Settings tab, yellow: your own cost per mile (gas plus upkeep from your records), the time blocks (the hour each starts, smallest first) and up to 6 app names.",
+        "2. Shifts tab: one row per shift per app: date, app (dropdown), start and end time, app pay, tips and miles. A shift that ends after midnight (9:30 PM to 1:15 AM) is fine.",
+        f"3. Hours, H{GIG_FIRST}: =ROUND(MOD(end - start, 1) x 24, 2). MOD wraps past midnight; plain end - start gives -20.25 hours for 9:30 PM to 1:15 AM.",
+        f"4. Time block, I{GIG_FIRST}: INDEX/MATCH with match type 1 on HOUR(start), so 9:30 PM falls in the block that starts at 21. A shift that crosses two blocks counts in its start block; split it into two rows if that matters.",
+        f"5. Net = app pay + tips - miles x cost per mile. Summary tab: net per hour for each app and block = total net / total hours (SUMIFS), not the average of the shift rates.",
+        "6. In the sample (fictional App A, App B and App C, $0.30 a mile, 12 shifts 12/01/2026 to 12/07/2026): 36.50 hours, 354 miles, gross $720.50, mileage $106.20, net $614.30 = $16.83 an hour. App A $17.62, App B $16.92, App C $15.43 an hour. Dinner $19.97, Late night $12.36 an hour.",
+        "7. Common mistake: averaging the per-shift rates ranks App B first ($18.05 vs App A $17.12) because a 1-hour $24.30/h lunch shift weighs as much as a 4-hour shift; overall it says $17.23 instead of $16.83.",
+        "8. A shift on two apps at once: one row per app with the hours split. Tips that arrive later: type them into the same row.",
+        "9. Check (column N): times typed as text, a missing time, start = end, more than 14 hours, an app not on Settings, a start hour before your first block, or a blank cost per mile (net = gross).",
+        "10. Your cost per mile is your own number, not the IRS standard mileage rate; the sheet makes no tax or deduction judgment. App names are fictional; nothing here describes any real platform's pay.",
+        "",
+        "Sample data is fictional (apps, shifts, pay, tips and miles). Type over the yellow rows with your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    sh.page_setup.orientation = "landscape"
+    sm.page_setup.orientation = "landscape"
+    sh.print_title_rows = f"{first - 1}:{first - 1}"
+    wb.save(OUT / "tidy-tabs-gig-driver-earnings-per-hour.xlsx")
+
+
+MFT_FIRST, MFT_LAST = 6, 505
+MFT_FR_FIRST, MFT_FR_LAST = 5, 504
+MFT_MEMBERS = [
+    # (member, months, start) - fictional members
+    ("Nguyen", 12, date(2026, 1, 10)), ("Ortiz", 3, date(2026, 9, 20)), ("Patel", 6, date(2026, 7, 1)),
+    ("Quinn", 12, date(2026, 3, 1)), ("Reyes", 6, date(2026, 4, 15)), ("Shah", 12, date(2025, 12, 1)),
+    ("Tran", 3, date(2026, 11, 1)),
+]
+MFT_FREEZES = [
+    # (member, freeze start, freeze end or None = still frozen)
+    ("Nguyen", date(2026, 6, 1), date(2026, 6, 30)), ("Patel", date(2026, 8, 15), date(2026, 8, 28)),
+    ("Quinn", date(2026, 11, 20), None), ("Reyes", date(2026, 7, 1), date(2026, 7, 31)),
+    ("Shah", date(2026, 2, 1), date(2026, 2, 14)), ("Shah", date(2026, 9, 10), date(2026, 9, 30)),
+    ("Tran", date(2026, 12, 20), date(2027, 1, 2)),
+]
+
+
+def membership_freeze_tracker():
+    wb = Workbook()
+    mb = wb.active
+    mb.title = "Members"
+    fz = wb.create_sheet("Freezes")
+    first, last = MFT_FIRST, MFT_LAST
+    ff, fl = MFT_FR_FIRST, MFT_FR_LAST
+    MA, MC = f"Members!$A${first}:$A${last}", f"Members!$C${first}:$C${last}"
+    FA, FB, FD, FE, FF = (f"Freezes!${c}${ff}:${c}${fl}" for c in "ABDEF")
+
+    # Members tab
+    _settings_rows(mb, [
+        (1, "As of date", date(2026, 12, 12), US_DATE, "Yellow. Today, or the date you check. Open freezes count up to this date."),
+        (2, '"Ends soon" within (days)', 30, "0", "Yellow."),
+        (3, "Max freeze days per membership", 60, "0", "Yellow. Your gym's own policy (Check flags a member over it)."),
+    ])
+    _head_row(mb, first - 1, ["Member", "Months", "Start date", "Base end (no freezes)", "Freeze days",
+                              "End date", "Days left", "Frozen today", "Status", "Check"],
+              [31, 12, 12, 13, 9, 12, 9, 9, 11, 44], height=46)
+    for r in range(first, last + 1):
+        for col in "ABC":
+            mb[f"{col}{r}"].fill = INPUT_FILL
+        mb[f"C{r}"].number_format = US_DATE
+        mb[f"D{r}"] = f'=IF(OR(NOT(ISNUMBER(C{r})),NOT(ISNUMBER(B{r}))),"",EDATE(C{r},B{r})-1)'
+        mb[f"E{r}"] = f'=IF(A{r}="","",SUMIFS({FE},{FA},A{r}))'
+        mb[f"F{r}"] = f'=IF(D{r}="","",D{r}+E{r})'
+        mb[f"G{r}"] = f'=IF(F{r}="","",F{r}-$B$1)'
+        mb[f"H{r}"] = (f'=IF(A{r}="","",IF(COUNTIFS({FA},A{r},Freezes!$B${ff}:$B${fl},"<="&$B$1,'
+                       f'{FD},">="&$B$1)>0,"Yes",""))')
+        mb[f"I{r}"] = (f'=IF(F{r}="","",IF(F{r}<$B$1,"Expired",IF(H{r}="Yes","Frozen",'
+                       f'IF(G{r}<=$B$2,"Ends soon","Active"))))')
+        mb[f"J{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}=""),"",IF(A{r}="","Check: no member name",'
+                       f'IF(COUNTIF($A${first}:$A${last},A{r})>1,"Check: member listed twice",'
+                       f'IF(NOT(ISNUMBER(C{r})),"Check: start date must be a date",'
+                       f'IF(OR(NOT(ISNUMBER(B{r})),N(B{r})<1,N(B{r})<>INT(N(B{r}))),"Check: months must be a whole number",'
+                       f'IF(SUMPRODUCT(({FA}=A{r})*(LEFT({FF},5)="Check"))>0,"Check: a freeze row for this member shows Check",'
+                       f'IF(AND(ISNUMBER($B$3),E{r}>$B$3),"Check: freeze days over the limit in B3","")))))))')
+        mb[f"B{r}"].number_format = "0"
+        for col in "DF":
+            mb[f"{col}{r}"].number_format = US_DATE
+        mb[f"E{r}"].number_format = mb[f"G{r}"].number_format = "0"
+        _fill_cells(mb, "DEFGHIJ", [r], FORMULA_FILL, align_right=False)
+        for col in "DEFG":
+            mb[f"{col}{r}"].alignment = Alignment(horizontal="right")
+        for col in "HI":
+            mb[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    for i, (n, mo, sd) in enumerate(MFT_MEMBERS):
+        r = first + i
+        mb[f"A{r}"], mb[f"B{r}"], mb[f"C{r}"] = n, mo, sd
+    RM = lambda col: f"{col}{first}:{col}{last}"  # noqa: E731
+    mb.conditional_formatting.add(RM("J"), FormulaRule(formula=[f'LEFT($J{first},5)="Check"'], fill=ALERT_FILL))
+    mb.conditional_formatting.add(RM("I"), FormulaRule(formula=[f'$I{first}="Ends soon"'], fill=ALERT_FILL))
+    mb.conditional_formatting.add(RM("I"), FormulaRule(formula=[f'$I{first}="Active"'], fill=DONE_FILL))
+    mo_dv = DataValidation(type="list", formula1='"1,3,6,12,24"', allow_blank=True, errorStyle="warning",
+                           error="Pick 3, 6 or 12 (any whole number of months works).")
+    d_dv = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                          errorStyle="warning", error="Type a date, such as 01/10/2026.")
+    mb.add_data_validation(mo_dv)
+    mb.add_data_validation(d_dv)
+    mo_dv.add(f"B{first}:B{last}")
+    d_dv.add(f"C{first}:C{last}")
+    d_dv.add("B1")
+    mb.column_dimensions["K"].width = 3
+    mb.column_dimensions["L"].width = 30
+    mb.column_dimensions["M"].width = 12
+    mb[f"L{first - 1}"], mb[f"M{first - 1}"] = "Summary", "Value"
+    for c in (f"L{first - 1}", f"M{first - 1}"):
+        mb[c].fill, mb[c].font = HEADER_FILL, HEADER_FONT
+    s = first
+    _summary_block(mb, "L", "M", [
+        (s, "Members", f'=SUMPRODUCT(({RM("A")}<>"")*1)', "0"),
+        (s + 1, "Active", f'=COUNTIF({RM("I")},"Active")', "0"),
+        (s + 2, "Ends soon", f'=COUNTIF({RM("I")},"Ends soon")', "0"),
+        (s + 3, "Frozen today", f'=COUNTIF({RM("I")},"Frozen")', "0"),
+        (s + 4, "Expired", f'=COUNTIF({RM("I")},"Expired")', "0"),
+        (s + 5, "Rows showing Check (both tabs)",
+         f'=SUMPRODUCT((LEFT({RM("J")},5)="Check")*1)+SUMPRODUCT((LEFT({FF},5)="Check")*1)', "0"),
+        (s + 6, "Check", f'=IF(NOT(ISNUMBER(B1)),"Check: type the as-of date in B1",'
+                         f'IF(M{s + 5}>0,"Check the rows marked Check","OK"))', "@"),
+    ])
+    mb.conditional_formatting.add(f"M{s + 6}", FormulaRule(formula=[f'$M${s + 6}<>"OK"'], fill=ALERT_FILL))
+    mb.conditional_formatting.add(f"M{s + 6}", FormulaRule(formula=[f'$M${s + 6}="OK"'], fill=DONE_FILL))
+    mb.freeze_panes = f"B{first}"
+
+    # Freezes tab
+    fz["A1"] = "Freezes: one row per freeze (pause)"
+    fz["A1"].font = Font(bold=True, size=13)
+    fz["A2"] = "Yellow. Leave the end blank while the member is still frozen: it counts up to the as-of date on Members."
+    fz["A2"].font = Font(italic=True)
+    _head_row(fz, ff - 1, ["Member", "Freeze start", "Freeze end (blank = still frozen)", "Counted through",
+                           "Days", "Check"], [24, 12, 16, 12, 8, 50], height=46)
+    for r in range(ff, fl + 1):
+        for col in "ABC":
+            fz[f"{col}{r}"].fill = INPUT_FILL
+        fz[f"B{r}"].number_format = fz[f"C{r}"].number_format = fz[f"D{r}"].number_format = US_DATE
+        fz[f"D{r}"] = (f'=IF(NOT(ISNUMBER(B{r})),"",IF(C{r}="",Members!$B$1,'
+                       f'IF(ISNUMBER(C{r}),C{r},"")))')
+        fz[f"E{r}"] = f'=IF(D{r}="","",MAX(0,D{r}-B{r}+1))'
+        mstart = f"N(INDEX({MC},MATCH(A{r},{MA},0)))"
+        fz[f"F{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}=""),"",IF(A{r}="","Check: pick a member",'
+                       f'IF(COUNTIF({MA},A{r})=0,"Check: member not on Members",'
+                       f'IF(NOT(ISNUMBER(B{r})),"Check: freeze start must be a date",'
+                       f'IF(AND(C{r}<>"",NOT(ISNUMBER(C{r}))),"Check: freeze end must be a date or blank",'
+                       f'IF(AND(ISNUMBER(C{r}),C{r}<B{r}),"Check: end before start",'
+                       f'IF(B{r}<{mstart},"Check: freeze before the membership starts",'
+                       f'IF(COUNTIFS($A${ff}:$A${fl},A{r},$B${ff}:$B${fl},"<="&D{r},$D${ff}:$D${fl},">="&B{r})>1,'
+                       f'"Check: overlaps another freeze of this member",'
+                       f'IF(AND(C{r}="",B{r}>Members!$B$1),"Note: open freeze starts after the as-of date (0 days so far)",'
+                       f'IF(C{r}="","Note: still frozen (counted to the as-of date)",'
+                       f'IF(B{r}>Members!$B$1,"Note: scheduled (counted in full now)","")))))))))))')
+        fz[f"E{r}"].number_format = "0"
+        _fill_cells(fz, "DEF", [r], FORMULA_FILL, align_right=False)
+        for col in "DE":
+            fz[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, (n, a, b) in enumerate(MFT_FREEZES):
+        r = ff + i
+        fz[f"A{r}"], fz[f"B{r}"] = n, a
+        if b is not None:
+            fz[f"C{r}"] = b
+    fz.conditional_formatting.add(f"F{ff}:F{fl}", FormulaRule(formula=[f'LEFT($F{ff},5)="Check"'], fill=ALERT_FILL))
+    m_dv = DataValidation(type="list", formula1=MA, allow_blank=True, errorStyle="warning",
+                          error="This member is not on the Members tab.")
+    fd_dv = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                           errorStyle="warning", error="Type a date, such as 06/01/2026.")
+    fz.add_data_validation(m_dv)
+    fz.add_data_validation(fd_dv)
+    m_dv.add(f"A{ff}:A{fl}")
+    fd_dv.add(f"B{ff}:C{fl}")
+    fz.freeze_panes = f"A{ff}"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Membership End Dates With Freezes (Freeze Days Added, Open Freezes, Ends Soon)",
+        "",
+        "1. Members tab, B1:B3: the as-of date (today), how many days counts as \"Ends soon\", and your gym's own limit on freeze days.",
+        "2. One row per member: name, months bought (3, 6 or 12 from the dropdown; any whole number works) and start date.",
+        "3. Freezes tab: one row per freeze: member (dropdown), freeze start and freeze end. Leave the end blank while the member is still frozen; it counts up to the as-of date and moves a day later each day.",
+        f"4. Days, E{MFT_FR_FIRST} on Freezes: =counted through - start + 1, so 06/01 to 06/30 is 30 days (both days count). Freeze days on Members: SUMIFS of those days for the member.",
+        f"5. End date, F{MFT_FIRST}: =EDATE(start, months) - 1 + freeze days. A 12-month membership from 01/10/2026 ends 01/09/2027 before freezes. If your gym ends on the same date instead of the day before, remove the -1 in column D.",
+        "6. Status: Expired (end date before the as-of date), Frozen (a freeze covers the as-of date), Ends soon (within B2 days), else Active.",
+        "7. In the sample (fictional members, as of 12/12/2026): Nguyen 02/08/2027 (30 freeze days), Ortiz 12/19/2026 Ends soon (7 days left), Patel 01/14/2027, Quinn 03/23/2027 Frozen (open freeze since 11/20/2026, 23 days so far), Reyes 11/14/2026 Expired, Shah 01/04/2027 Ends soon (two freezes, 14 + 21 = 35 days), Tran 02/14/2027 (a scheduled 12/20/2026 to 01/02/2027 freeze counts in full now). Active 3, Ends soon 2, Frozen 1, Expired 1.",
+        "8. Common mistakes: end - start without +1 puts every freeze a day short (Shah would end 01/02/2027, two days short). Using a blank freeze end as 0 makes Quinn's freeze -46,345 days and the end date 04/10/1900.",
+        "9. Check: two freezes of one member that overlap (days would count twice), a freeze end before its start, a freeze before the membership starts, a member not on Members, a name typed two ways, or freeze days over your limit in B3.",
+        "10. The freeze policy is your gym's own; the sheet says nothing about cancellation rights or state health-club rules.",
+        "",
+        "Sample data is fictional (members, dates and freezes). Type over the yellow cells with your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    mb.page_setup.orientation = "landscape"
+    mb.print_title_rows = f"{first - 1}:{first - 1}"
+    fz.print_title_rows = f"{ff - 1}:{ff - 1}"
+    wb.save(OUT / "tidy-tabs-membership-freeze-tracker.xlsx")
+
+
+CSA_WEEKS_FIRST, CSA_WEEKS_LAST = 5, 34
+CSA_MEM_FIRST, CSA_MEM_LAST = 5, 304
+CSA_MEMBERS = [
+    # (name, share, group, starts on, price) - fictional members; price None = default from Setup
+    ("Avery", "Full", None, None, None), ("Bishop", "Full", None, None, None),
+    ("Castillo", "Full", None, None, None), ("Dunn", "Full", None, None, None),
+    ("Ellison", "Full", None, date(2027, 7, 15), 480),
+    ("Fleming", "Half", "A", None, None), ("Gupta", "Half", "A", None, None),
+    ("Holt", "Half", "A", None, None), ("Ibarra", "Half", "A", None, None),
+    ("Jordan", "Half", "B", None, None), ("Keller", "Half", "B", None, None),
+    ("Lowe", "Half", "B", None, None),
+]
+
+
+def csa_pickup_schedule():
+    wb = Workbook()
+    su = wb.active
+    su.title = "Setup"
+    me = wb.create_sheet("Members")
+    wk = wb.create_sheet("Weeks")
+    wf, wl = CSA_WEEKS_FIRST, CSA_WEEKS_LAST
+    mf, ml = CSA_MEM_FIRST, CSA_MEM_LAST
+    WB_, WD, WE = (f"Weeks!${c}${wf}:${c}${wl}" for c in "BDE")
+    MB_, MC, MF, MH, MJ = (f"Members!${c}${mf}:${c}${ml}" for c in "BCFHJ")
+
+    # Setup tab
+    _settings_rows(su, [
+        (1, "First pickup date", date(2027, 6, 3), US_DATE, "Yellow. Pickups repeat every 7 days from this date."),
+        (2, "Last pickup date", date(2027, 10, 28), US_DATE, "Yellow. The list stops on or before this date."),
+    ])
+    su["A3"] = "Pickup day"
+    su["A3"].font = Font(bold=True)
+    su["B3"] = '=IF(ISNUMBER(B1),TEXT(B1,"dddd"),"")'
+    su["B3"].fill = FORMULA_FILL
+    su["B3"].alignment = Alignment(horizontal="right")
+    _head_row(su, 5, ["Closed dates", "Note"], [24, 16], height=22)
+    su["C5"] = "Yellow. No pickup on these dates (holiday week). Half-share groups keep alternating after it."
+    su["C5"].font = Font(italic=True)
+    for r in range(6, 16):
+        su[f"A{r}"].fill = INPUT_FILL
+        su[f"A{r}"].number_format = US_DATE
+        su[f"B{r}"] = (f'=IF(A{r}="","",IF(NOT(ISNUMBER(A{r})),"Check: not a date",'
+                       f'IF(COUNTIF({WB_},A{r})=0,"Note: not a pickup date (ignored)","")))')
+        su[f"B{r}"].fill = FORMULA_FILL
+    su["A6"] = date(2027, 7, 1)
+    _settings_rows(su, [
+        (17, "Default price, Full share", 600, USD, "Yellow. Used when a member's price is blank."),
+        (18, "Default price, Half share", 340, USD, "Yellow. Used when a member's price is blank."),
+    ])
+    su["A20"] = "Setup check"
+    su["A20"].font = Font(bold=True)
+    su["B20"] = ('=IF(OR(NOT(ISNUMBER(B1)),NOT(ISNUMBER(B2))),"Check: type first and last pickup dates",'
+                 'IF(B2<B1,"Check: last date before first",'
+                 f'IF(B1+7*{wl - wf + 1}<=B2,"Check: season longer than {wl - wf + 1} weeks (extend the Weeks rows)",'
+                 'IF(OR(NOT(ISNUMBER(B17)),NOT(ISNUMBER(B18))),"Check: type the default prices","OK"))))')
+    su["B20"].fill = FORMULA_FILL
+    su.column_dimensions["A"].width = 26
+    su.column_dimensions["B"].width = 30
+    su.column_dimensions["C"].width = 60
+    su.conditional_formatting.add("B6:B15", FormulaRule(formula=['LEFT($B6,5)="Check"'], fill=ALERT_FILL))
+    su.conditional_formatting.add("B20", FormulaRule(formula=['$B$20<>"OK"'], fill=ALERT_FILL))
+    su.conditional_formatting.add("B20", FormulaRule(formula=['$B$20="OK"'], fill=DONE_FILL))
+    sd_dv = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                           errorStyle="warning", error="Type a date, such as 06/03/2027.")
+    su.add_data_validation(sd_dv)
+    sd_dv.add("B1:B2")
+    sd_dv.add("A6:A15")
+
+    # Weeks tab
+    wk["A1"] = "Weeks: every pickup date, half-share group and boxes to pack"
+    wk["A1"].font = Font(bold=True, size=13)
+    wk["A2"] = "All gray. Half shares alternate by pickup number (odd = A, even = B), so a closed week does not break the turn."
+    wk["A2"].font = Font(italic=True)
+    _head_row(wk, wf - 1, ["Week", "Date", "Closed", "Pickup #", "Half group", "Full boxes", "Half boxes",
+                           "Total boxes"], [7, 12, 9, 9, 9, 9, 9, 9], height=32)
+    for r in range(wf, wl + 1):
+        wk[f"A{r}"] = f"=ROW()-{wf - 1}"
+        wk[f"B{r}"] = (f'=IF(OR(NOT(ISNUMBER(Setup!$B$1)),NOT(ISNUMBER(Setup!$B$2))),"",'
+                       f'IF(Setup!$B$1+7*(A{r}-1)>Setup!$B$2,"",Setup!$B$1+7*(A{r}-1)))')
+        wk[f"C{r}"] = f'=IF(B{r}="","",IF(COUNTIF(Setup!$A$6:$A$15,B{r})>0,"Closed",""))'
+        wk[f"D{r}"] = f'=IF(OR(B{r}="",C{r}="Closed"),"",COUNT($D${wf - 1}:D{r - 1})+1)'
+        wk[f"E{r}"] = f'=IF(D{r}="","",IF(ISODD(D{r}),"A","B"))'
+        wk[f"F{r}"] = f'=IF(D{r}="","",COUNTIFS({MB_},"Full",{MF},"<="&B{r}))'
+        wk[f"G{r}"] = f'=IF(D{r}="","",COUNTIFS({MB_},"Half",{MC},E{r},{MF},"<="&B{r}))'
+        wk[f"H{r}"] = f'=IF(D{r}="","",F{r}+G{r})'
+        wk[f"B{r}"].number_format = US_DATE
+        _fill_cells(wk, "ABCDEFGH", [r], FORMULA_FILL)
+        for col in "CE":
+            wk[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    RW = lambda col: f"{col}{wf}:{col}{wl}"  # noqa: E731
+    wk.conditional_formatting.add(RW("C"), FormulaRule(formula=[f'$C{wf}="Closed"'], fill=ALERT_FILL))
+    wk.column_dimensions["I"].width = 3
+    wk.column_dimensions["J"].width = 36
+    wk.column_dimensions["K"].width = 18
+    wk[f"J{wf - 1}"], wk[f"K{wf - 1}"] = "Summary", "Value"
+    for c in (f"J{wf - 1}", f"K{wf - 1}"):
+        wk[c].fill, wk[c].font = HEADER_FILL, HEADER_FONT
+    s = wf
+    _summary_block(wk, "J", "K", [
+        (s, "Pickups in season", f"=COUNT({RW('D')})", "0"),
+        (s + 1, "Group A weeks", f'=COUNTIF({RW("E")},"A")', "0"),
+        (s + 2, "Group B weeks", f'=COUNTIF({RW("E")},"B")', "0"),
+        (s + 3, "Closed weeks skipped", f'=COUNTIF({RW("C")},"Closed")', "0"),
+        (s + 4, "Full members", f'=COUNTIF({MB_},"Full")', "0"),
+        (s + 5, "Half members in group A", f'=COUNTIFS({MB_},"Half",{MC},"A")', "0"),
+        (s + 6, "Half members in group B", f'=COUNTIFS({MB_},"Half",{MC},"B")', "0"),
+        (s + 7, "Half groups even?", f'=IF(K{s + 5}=K{s + 6},"Yes","No: "&K{s + 5}&" in A, "&K{s + 6}&" in B")', "@"),
+        (s + 8, "Boxes to pack, season", f"=SUM({RW('H')})", "0"),
+        (s + 9, "Most boxes in one week", f"=MAX({RW('H')})", "0"),
+        (s + 10, "Share income (prices used)", f"=SUM({MH})", USD),
+        (s + 11, "Rows showing Check", f'=SUMPRODUCT((LEFT({MJ},5)="Check")*1)', "0"),
+        (s + 12, "Check", f'=IF(Setup!$B$20<>"OK",Setup!$B$20,IF(K{s + 11}>0,'
+                          f'"Check the Members rows marked Check","OK"))', "@"),
+    ])
+    wk.conditional_formatting.add(f"K{s + 12}", FormulaRule(formula=[f'$K${s + 12}<>"OK"'], fill=ALERT_FILL))
+    wk.conditional_formatting.add(f"K{s + 12}", FormulaRule(formula=[f'$K${s + 12}="OK"'], fill=DONE_FILL))
+    wk.freeze_panes = f"A{wf}"
+
+    # Members tab
+    me["A1"] = "Members: one row per share"
+    me["A1"].font = Font(bold=True, size=13)
+    me["A2"] = "Yellow. Group A or B for Half shares only. Starts on: blank = first pickup. Price: blank = the default on Setup."
+    me["A2"].font = Font(italic=True)
+    _head_row(me, mf - 1, ["Name", "Share", "Group (Half only)", "Starts on", "Price", "First pickup counted",
+                           "Pickups", "Price used", "Price per box", "Check"],
+              [22, 8, 9, 12, 11, 12, 9, 11, 10, 50], height=46)
+    for r in range(mf, ml + 1):
+        for col in "ABCDE":
+            me[f"{col}{r}"].fill = INPUT_FILL
+        me[f"D{r}"].number_format = me[f"F{r}"].number_format = US_DATE
+        me[f"F{r}"] = f'=IF(A{r}="","",IF(D{r}="",IF(ISNUMBER(Setup!$B$1),Setup!$B$1,""),D{r}))'
+        me[f"G{r}"] = (f'=IF(OR(A{r}="",NOT(ISNUMBER(F{r}))),"",IF(B{r}="Full",COUNTIFS({WD},">0",{WB_},">="&F{r}),'
+                       f'IF(AND(B{r}="Half",OR(C{r}="A",C{r}="B")),COUNTIFS({WE},C{r},{WB_},">="&F{r}),"")))')
+        me[f"H{r}"] = (f'=IF(A{r}="","",IF(ISNUMBER(E{r}),E{r},IF(B{r}="Full",Setup!$B$17,'
+                       f'IF(B{r}="Half",Setup!$B$18,""))))')
+        me[f"I{r}"] = f'=IF(OR(N(G{r})=0,NOT(ISNUMBER(H{r}))),"",ROUND(H{r}/G{r},2))'
+        me[f"J{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}="",E{r}=""),"",IF(A{r}="","Check: no name",'
+                       f'IF(COUNTIF($A${mf}:$A${ml},A{r})>1,"Check: name listed twice",'
+                       f'IF(AND(B{r}<>"Full",B{r}<>"Half"),"Check: share must be Full or Half",'
+                       f'IF(AND(B{r}="Half",C{r}<>"A",C{r}<>"B"),"Check: Half share needs group A or B",'
+                       f'IF(AND(D{r}<>"",NOT(ISNUMBER(D{r}))),"Check: starts on must be a date",'
+                       f'IF(AND(E{r}<>"",NOT(ISNUMBER(E{r}))),"Check: price must be a number",'
+                       f'IF(N(G{r})=0,"Check: no pickups (starts after the last pickup)",'
+                       f'IF(AND(D{r}<>"",COUNTIFS({WB_},D{r},{WD},">0")=0),'
+                       f'"Note: starts on a date with no pickup (counts from the next one)",'
+                       f'IF(AND(B{r}="Full",C{r}<>""),"Note: group ignored for a Full share",""))))))))))')
+        for col in "EHI":
+            me[f"{col}{r}"].number_format = USD
+        _fill_cells(me, "FGHIJ", [r], FORMULA_FILL, align_right=False)
+        for col in "FGHI":
+            me[f"{col}{r}"].alignment = Alignment(horizontal="right")
+        for col in "BC":
+            me[f"{col}{r}"].alignment = Alignment(horizontal="center")
+    for i, (n, sh_, g, so, p) in enumerate(CSA_MEMBERS):
+        r = mf + i
+        me[f"A{r}"], me[f"B{r}"] = n, sh_
+        if g:
+            me[f"C{r}"] = g
+        if so:
+            me[f"D{r}"] = so
+        if p is not None:
+            me[f"E{r}"] = p
+    me.conditional_formatting.add(f"J{mf}:J{ml}", FormulaRule(formula=[f'LEFT($J{mf},5)="Check"'], fill=ALERT_FILL))
+    s_dv = DataValidation(type="list", formula1='"Full,Half"', allow_blank=True, errorStyle="warning",
+                          error="Pick Full or Half.")
+    g_dv = DataValidation(type="list", formula1='"A,B"', allow_blank=True, errorStyle="warning",
+                          error="Pick A or B (Half shares only).")
+    md_dv = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                           errorStyle="warning", error="Type a date, such as 07/15/2027.")
+    p_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                          errorStyle="warning", error="A price as a plain number, such as 480.")
+    for d in (s_dv, g_dv, md_dv, p_dv):
+        me.add_data_validation(d)
+    s_dv.add(f"B{mf}:B{ml}")
+    g_dv.add(f"C{mf}:C{ml}")
+    md_dv.add(f"D{mf}:D{ml}")
+    p_dv.add(f"E{mf}:E{ml}")
+    me.freeze_panes = f"B{mf}"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: CSA Pickup Schedule With Every-Other-Week Half Shares",
+        "",
+        "1. Setup tab: first and last pickup date (pickups repeat every 7 days), closed dates (a holiday week), and the default Full and Half prices.",
+        "2. Members tab: one row per share: name, Full or Half, group A or B for Half shares, a start date for a late joiner (blank = first pickup) and a price if it differs from the default.",
+        f"3. Weeks tab: date = first pickup + 7 x (week - 1) until the last date. Pickup #, D{CSA_WEEKS_FIRST}: =COUNT($D$4:D4) + 1 on every open week, so a closed week gets no number. Half group: odd pickup numbers are A, even are B (ISODD).",
+        "4. Boxes per week: COUNTIFS of Full members already started, plus Half members in that week's group already started.",
+        "5. Pickups per member and price per box = price / pickups (for your information; not a pricing recommendation).",
+        "6. In the sample (fictional farm and members, Thursdays 06/03/2027 to 10/28/2027, closed 07/01/2027): 21 pickups, group A 11 weeks and group B 10. 5 Full shares (Ellison joins 07/15/2027 for $480.00), 4 Half shares in A, 3 in B. Boxes: A weeks 8 then 9 from 07/15, B weeks 7 then 8; 174 boxes in the season, 9 at most. Per box: Full $28.57 (21 pickups at $600.00), Ellison $30.00 (16), Half A $30.91 (11 at $340.00), Half B $34.00 (10). The farm may want to even the groups or the price. Share income $5,260.00.",
+        "7. Common mistakes: A/B from ISODD(WEEKNUM(date)) ignores the closed week: A gets 10 pickups and B 11, and group A goes from 06/17 to 07/15 (4 weeks) without a box. Counting a Half share as 0.5 box a week says 7.5 boxes to pack in June instead of 8 (A weeks) or 7 (B weeks).",
+        "8. Check (Members column J): a Half share with no group, a start after the last pickup, a name listed twice. A closed date that is not a pickup day is ignored (Setup shows a note). A member who switches share mid-season: two rows (the second with its own start date).",
+        f"9. The Weeks tab has {CSA_WEEKS_LAST - CSA_WEEKS_FIRST + 1} rows; a longer season shows Check on Setup B20. Copy the last Weeks row down to extend it and widen the Weeks ranges in the Members formulas.",
+        "10. The schedule and prices are the farm's own; the sheet says nothing about sales tax on shares, food safety or farm licensing.",
+        "",
+        "Sample data is fictional (farm, members, dates and prices). Type over the yellow cells with your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    me.page_setup.orientation = "landscape"
+    wk.page_setup.orientation = "landscape"
+    me.print_title_rows = f"{mf - 1}:{mf - 1}"
+    wk.print_title_rows = f"{wf - 1}:{wf - 1}"
+    wb.save(OUT / "tidy-tabs-csa-pickup-schedule.xlsx")
+
+
+MSS_FIRST, MSS_LAST = 5, 104
+MSS_JAR_FIRST, MSS_JAR_LAST = 4, 9
+MSS_BOILS = [
+    # (date, sap gallons, sugar %) - fictional backyard season
+    (date(2026, 2, 21), 55, 2.4), (date(2026, 2, 28), 80, 2.2), (date(2026, 3, 7), 95, 2.0),
+    (date(2026, 3, 14), 70, 1.8), (date(2026, 3, 21), 60, 1.6), (date(2026, 3, 28), 40, 1.4),
+]
+MSS_JARS = [("Quart", 32, 6, 24), ("Pint", 16, 20, 14), ("Half pint", 8, None, 8)]
+MSS_RULE_URL = "https://extension.unh.edu/resource/maple-sugaring-tips-beginners-and-backyard-maple-sugar-producers"
+
+
+def maple_sap_to_syrup():
+    wb = Workbook()
+    bo = wb.active
+    bo.title = "Boils"
+    ja = wb.create_sheet("Jars")
+    first, last = MSS_FIRST, MSS_LAST
+    jf, jl = MSS_JAR_FIRST, MSS_JAR_LAST
+
+    # Boils tab
+    _settings_rows(bo, [(1, "Taps", 45, "0", "Yellow. Number of taps this season (for the per-tap lines).")])
+    bo["A2"] = "Yellow. Sugar % from your refractometer or hydrometer: type 2.0 for 2.0% (a plain number, not a % format)."
+    bo["A2"].font = Font(italic=True)
+    _head_row(bo, first - 1, ["Boil date", "Sap (gallons)", "Sugar %", "Actual syrup (gallons, optional)",
+                              "Gallons of sap per gallon of syrup", "Expected syrup (gallons)", "Expected syrup (fl oz)",
+                              "Actual vs expected", "Check"], [12, 10, 9, 12, 13, 11, 11, 10, 44], height=58)
+    for r in range(first, last + 1):
+        for col in "ABCD":
+            bo[f"{col}{r}"].fill = INPUT_FILL
+        bo[f"A{r}"].number_format = US_DATE
+        bo[f"B{r}"].number_format = "0.0"
+        bo[f"C{r}"].number_format = "0.0"
+        bo[f"D{r}"].number_format = "0.000"
+        bo[f"E{r}"] = f'=IF(N(C{r})>0,ROUND(86/C{r},1),"")'
+        bo[f"F{r}"] = f'=IF(N(C{r})>0,ROUND(N(B{r})*C{r}/86,3),"")'
+        bo[f"G{r}"] = f'=IF(N(C{r})>0,ROUND(N(B{r})*C{r}/86*128,1),"")'
+        bo[f"H{r}"] = f'=IF(OR(NOT(ISNUMBER(D{r})),N(F{r})=0),"",D{r}/F{r})'
+        bo[f"I{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}=""),"",'
+                       f'IF(AND(B{r}<>"",NOT(ISNUMBER(B{r}))),"Check: sap must be a number",'
+                       f'IF(AND(C{r}<>"",NOT(ISNUMBER(C{r}))),"Check: sugar must be a number",'
+                       f'IF(B{r}="","Check: sap gallons blank",'
+                       f'IF(C{r}="","Note: no sugar reading (not counted)",'
+                       f'IF(C{r}<0.5,"Check: sugar below 0.5 (type 2.0 for 2.0%)",'
+                       f'IF(C{r}>6,"Check: sugar above 6 (type 2.0 for 2.0%)",'
+                       f'IF(AND(D{r}<>"",NOT(ISNUMBER(D{r}))),"Check: actual syrup must be a number",""))))))))')
+        bo[f"E{r}"].number_format = "0.0"
+        bo[f"F{r}"].number_format = "0.000"
+        bo[f"G{r}"].number_format = "#,##0.0"
+        bo[f"H{r}"].number_format = "0%"
+        _fill_cells(bo, "EFGHI", [r], FORMULA_FILL, align_right=False)
+        for col in "EFGH":
+            bo[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, (d, sap, sug) in enumerate(MSS_BOILS):
+        r = first + i
+        bo[f"A{r}"], bo[f"B{r}"], bo[f"C{r}"] = d, sap, sug
+    R = lambda col: f"{col}{first}:{col}{last}"  # noqa: E731
+    bo.conditional_formatting.add(R("I"), FormulaRule(formula=[f'LEFT($I{first},5)="Check"'], fill=ALERT_FILL))
+    n_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                          errorStyle="warning", error="A plain number, 0 or more.")
+    s_dv = DataValidation(type="decimal", operator="between", formula1="0.5", formula2="6", allow_blank=True,
+                          errorStyle="warning", error="Sugar % as a plain number: 2.0 for 2.0%.")
+    bo.add_data_validation(n_dv)
+    bo.add_data_validation(s_dv)
+    n_dv.add(f"B{first}:B{last}")
+    n_dv.add(f"D{first}:D{last}")
+    n_dv.add("B1")
+    s_dv.add(f"C{first}:C{last}")
+    bo.column_dimensions["J"].width = 3
+    bo.column_dimensions["K"].width = 40
+    bo.column_dimensions["L"].width = 12
+    bo[f"K{first - 1}"], bo[f"L{first - 1}"] = "Season", "Value"
+    for c in (f"K{first - 1}", f"L{first - 1}"):
+        bo[c].fill, bo[c].font = HEADER_FILL, HEADER_FONT
+    s = first
+    _summary_block(bo, "K", "L", [
+        (s, "Boils with a sugar reading", f"=COUNT({R('F')})", "0"),
+        (s + 1, "Sap, all boils (gallons)", f"=SUM({R('B')})", "#,##0.0"),
+        (s + 2, "Sap with a sugar reading (gallons)", f"=SUMPRODUCT(ISNUMBER({R('F')})*1,{R('B')})", "#,##0.0"),
+        (s + 3, "Expected syrup (gallons)", f"=SUM({R('F')})", "0.000"),
+        (s + 4, "Expected syrup (fl oz)", f"=SUM({R('G')})", "#,##0.0"),
+        (s + 5, "Sugar %, weighted by sap",
+         f'=IF(N(L{s + 2})=0,"",ROUND(SUMPRODUCT(ISNUMBER({R("F")})*1,{R("B")},{R("C")})/L{s + 2},2))', "0.00"),
+        (s + 6, "Season: gallons of sap per gallon of syrup", f'=IF(N(L{s + 3})=0,"",ROUND(L{s + 2}/L{s + 3},1))', "0.0"),
+        (s + 7, "Sap per tap (gallons)", f'=IF(N(B1)>0,ROUND(L{s + 1}/B1,1),"")', "0.0"),
+        (s + 8, "Expected syrup per tap (quarts)", f'=IF(N(B1)>0,ROUND(L{s + 3}*4/B1,2),"")', "0.00"),
+        (s + 9, "Actual syrup so far (gallons)", f"=SUM({R('D')})", "0.000"),
+        (s + 10, "Rows showing Check", f'=SUMPRODUCT((LEFT({R("I")},5)="Check")*1)', "0"),
+        (s + 11, "Check", f'=IF(L{s + 10}>0,"Check the rows marked Check","OK")', "@"),
+    ])
+    for c in (f"L{s + 3}", f"L{s + 4}"):
+        bo[c].font = Font(bold=True)
+    bo.conditional_formatting.add(f"L{s + 11}", FormulaRule(formula=[f'$L${s + 11}<>"OK"'], fill=ALERT_FILL))
+    bo.conditional_formatting.add(f"L{s + 11}", FormulaRule(formula=[f'$L${s + 11}="OK"'], fill=DONE_FILL))
+    bo.freeze_panes = f"A{first}"
+
+    # Jars tab
+    ja["A1"] = "Syrup to pack (fl oz)"
+    ja["A1"].font = Font(bold=True)
+    ja["B1"] = f"=Boils!L{s + 4}"
+    ja["B1"].fill = INPUT_FILL
+    ja["B1"].number_format = "#,##0.0"
+    ja["B1"].alignment = Alignment(horizontal="right")
+    ja["C1"] = "Yellow formula: the expected fl oz from Boils. Type over it with the fl oz you actually have."
+    ja["C1"].font = Font(italic=True)
+    _head_row(ja, jf - 1, ["Jar", "Size (fl oz)", "Wanted (blank = all the rest)", "Price", "Filled",
+                           "Left after (fl oz)", "Check"], [22, 10, 14, 10, 9, 11, 46], height=46)
+    for r in range(jf, jl + 1):
+        for col in "ABCD":
+            ja[f"{col}{r}"].fill = INPUT_FILL
+        prev = "N($B$1)" if r == jf else f"F{r - 1}"
+        ja[f"E{r}"] = (f'=IF(OR(NOT(ISNUMBER(B{r})),N(B{r})<=0),"",'
+                       f'MAX(0,MIN(IF(C{r}="",99999,N(C{r})),INT({prev}/B{r}))))')
+        ja[f"F{r}"] = f'=IF(E{r}="",{prev},ROUND({prev}-E{r}*B{r},1))'
+        ja[f"G{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}=""),"",'
+                       f'IF(OR(NOT(ISNUMBER(B{r})),N(B{r})<=0),"Check: size must be a number above 0",'
+                       f'IF(AND(C{r}<>"",OR(NOT(ISNUMBER(C{r})),N(C{r})<0,N(C{r})<>INT(N(C{r})))),'
+                       f'"Check: wanted must be a whole number or blank",'
+                       f'IF(AND(D{r}<>"",NOT(ISNUMBER(D{r}))),"Check: price must be a number",'
+                       f'IF(AND(C{r}<>"",E{r}<N(C{r})),"Note: not enough syrup for all wanted","")))))')
+        ja[f"D{r}"].number_format = USD
+        ja[f"F{r}"].number_format = "#,##0.0"
+        _fill_cells(ja, "EFG", [r], FORMULA_FILL, align_right=False)
+        for col in "EF":
+            ja[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, (n, sz, want, price) in enumerate(MSS_JARS):
+        r = jf + i
+        ja[f"A{r}"], ja[f"B{r}"], ja[f"D{r}"] = n, sz, price
+        if want is not None:
+            ja[f"C{r}"] = want
+    ja.conditional_formatting.add(f"G{jf}:G{jl}", FormulaRule(formula=[f'LEFT($G{jf},5)="Check"'], fill=ALERT_FILL))
+    jn_dv = DataValidation(type="whole", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                           errorStyle="warning", error="A whole number of jars, or blank for all the rest.")
+    jp_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                           errorStyle="warning", error="A plain number, 0 or more.")
+    ja.add_data_validation(jn_dv)
+    ja.add_data_validation(jp_dv)
+    jn_dv.add(f"C{jf}:C{jl}")
+    jp_dv.add(f"B{jf}:B{jl}")
+    jp_dv.add(f"D{jf}:D{jl}")
+    t = jl + 2
+    _summary_block(ja, "A", "C", [
+        (t, "Jars filled", f"=SUM(E{jf}:E{jl})", "0"),
+        (t + 1, "Syrup left over (fl oz)", f"=F{jl}", "#,##0.0"),
+        (t + 2, "Revenue if every jar sells", f"=SUMPRODUCT(E{jf}:E{jl},D{jf}:D{jl})", USD),
+        (t + 3, "Rows showing Check", f'=SUMPRODUCT((LEFT(G{jf}:G{jl},5)="Check")*1)', "0"),
+        (t + 4, "Check", f'=IF(OR(NOT(ISNUMBER(B1)),N(B1)<0),"Check: syrup to pack must be a number",'
+                         f'IF(C{t + 3}>0,"Check the rows marked Check","OK"))', "@"),
+    ])
+    for r in range(t, t + 5):
+        ja.merge_cells(f"A{r}:B{r}")
+    ja[f"C{t + 2}"].font = Font(bold=True)
+    ja.conditional_formatting.add(f"C{t + 4}", FormulaRule(formula=[f'$C${t + 4}<>"OK"'], fill=ALERT_FILL))
+    ja.conditional_formatting.add(f"C{t + 4}", FormulaRule(formula=[f'$C${t + 4}="OK"'], fill=DONE_FILL))
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Maple Sap to Syrup With the Rule of 86 (Season Yield and Jars to Fill)",
+        "",
+        "1. Boils tab: the number of taps in B1, then one row per boil: date, gallons of sap and the sap's sugar % (type 2.0 for 2.0%). Type the syrup you actually got in column D if you want to compare.",
+        f"2. Rule of 86: gallons of sap per gallon of syrup = 86 / sugar %, so expected syrup, F{MSS_FIRST}: =ROUND(sap x sugar % / 86, 3) gallons. 2.0% sap needs 43 gallons per gallon of syrup; 1.4% sap needs 61.4. It is an estimate; your evaporator and how you finish change the real yield. Source for the rule: University of New Hampshire Extension, \"Maple Sugaring Tips for Beginners and Backyard Maple Sugar Producers\", " + MSS_RULE_URL,
+        "3. Season (K:L): total sap, expected syrup in gallons and fl oz (128 fl oz to the gallon), sugar % weighted by sap (SUMPRODUCT), the season's sap-to-syrup ratio and per-tap lines.",
+        "4. Jars tab: B1 brings in the expected fl oz (type over it with what you really have). One row per jar size, largest first: how many you want (blank = all the rest) and the price. Filled = MIN(wanted, INT(left / size)); what is left goes to the next row.",
+        "5. In the sample (fictional backyard season, 45 taps, six boils 02/21/2026 to 03/28/2026, 2.4% falling to 1.4%): 400 gallons of sap, 9.023 gallons of syrup (1,155.0 fl oz), sugar 1.94% by sap, 44.3 gallons of sap per gallon of syrup, 8.9 gallons of sap and 0.80 quart of syrup per tap. Jars: 6 quarts, 20 pints and 80 half pints with 3.0 fl oz left; at $24.00, $14.00 and $8.00 that is $1,064.00.",
+        "6. Common mistakes: a flat 40:1 says 400 gallons make 10.000 gallons (1,280 fl oz), 10.8% too high, and plans 96 half pints (16 more than the syrup fills, $128.00 that will not exist). The thin 03/28 boil makes 0.651 gallon, not 1.000. A plain average of the six readings (1.90%) says 8.837 gallons instead of 9.023.",
+        "7. Check (column I): sugar below 0.5 or above 6 (usually typed as 2% or 0.02 instead of 2.0), sap blank or typed as text. A boil with no reading is skipped.",
+        "8. Jar rows fill in row order, so put the largest first. A 1-gallon jug is a 128 fl oz row.",
+        "9. The sheet makes no claim about grading, labeling, food safety or the rules for selling syrup; check those with your state.",
+        "",
+        "Sample data is fictional (taps, boils, readings, jars and prices). Type over the yellow cells with your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    bo.page_setup.orientation = "landscape"
+    bo.print_title_rows = f"{first - 1}:{first - 1}"
+    wb.save(OUT / "tidy-tabs-maple-sap-to-syrup.xlsx")
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     inventory()
@@ -33880,4 +34803,9 @@ if __name__ == "__main__":
     pledge_tracker()
     bid_leveling()
     merch_settlement()
+    booth_rent_vs_commission()
+    gig_driver_earnings_per_hour()
+    membership_freeze_tracker()
+    csa_pickup_schedule()
+    maple_sap_to_syrup()
     print("\n".join(sorted(p.name for p in OUT.iterdir())))

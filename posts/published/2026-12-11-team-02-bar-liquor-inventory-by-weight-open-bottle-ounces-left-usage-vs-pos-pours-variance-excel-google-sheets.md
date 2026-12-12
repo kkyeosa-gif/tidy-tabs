@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-count-open-liquor-bottles-by.html
 title: How to Count Open Liquor Bottles by Weight in Excel and Google Sheets
 labels: excel-formulas, small-business, inventory
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template, a trap copy (open weight divided by full weight), an edge-case copy with 12 count rows and 8 bottles (open weight equal to empty, above full and below empty, blank open weights, more at the end than start plus received, empty weight equal to full, unknown item, a count typed as text, a blank item, a size typed as text, a lower-case item name, a missing cost) and 200 random workbooks checked against a Python model; 37,276 cell checks, 0 mismatches. Not opened in Excel or Google Sheets.

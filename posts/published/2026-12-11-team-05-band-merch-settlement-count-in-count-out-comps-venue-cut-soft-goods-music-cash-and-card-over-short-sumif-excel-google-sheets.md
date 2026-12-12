@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-settle-merch-table-after-show-in.html
 title: How to Settle the Merch Table After a Show in Excel and Google Sheets
 labels: excel-formulas, small-business, sales
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus 3 edge-case copies (sold below 0, blank count out, a count typed as text, an item not on Items, a blank item, a missing price, an item listed twice, a bad type, lower case item names, a bundle row, a None type item, 0% cuts and no change bank, a blank cut), 3 trap copies (comps and damaged counted as sold, 20% on every item, starting cash left in) and 200 random workbooks checked against a Python model; 27,301 cell checks, 0 mismatches, 0 error values. Not opened in Excel or Google Sheets.

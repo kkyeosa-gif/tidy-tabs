@@ -1680,7 +1680,52 @@ def heroes_2026_12_11_05():
          render(compact_copy(src, "Night", 25, "bms", clear=["C%d" % i for i in range(1, 8)]), "Night", hide_cols="MN", name="bms"))
 
 
+T_1212 = "templates/"
+D_1212 = "images/2026-12-12-team-0%d-%s/"
+
+
+def heroes_2026_12_12_01():
+    src = T_1212 + "tidy-tabs-booth-rent-vs-commission.xlsx"
+    labels = {"A2": "Yellow: one row per week you worked"}
+    save(D_1212 % (1, "booth-rent-vs-commission-stylist-weekly-take-break-even-supplies-card-fees-retail-margin-weeks-off-excel-google-sheets") + "booth-rent-vs-commission-template.png",
+         render(compact_copy(src, "Weeks", 22, "brc", labels=labels), "Weeks", hide_cols="HI", name="brc"))
+
+
+def heroes_2026_12_12_02():
+    src = T_1212 + "tidy-tabs-gig-driver-earnings-per-hour.xlsx"
+    labels = {"A1": "Summary: net per hour by app and time block", "A2": "All gray. A shift counts in its start block."}
+    save(D_1212 % (2, "gig-driver-net-earnings-per-hour-by-app-and-time-block-cost-per-mile-shifts-past-midnight-mod-sumifs-excel-google-sheets") + "gig-driver-earnings-per-hour-template.png",
+         render(compact_copy(src, "Summary", 26, "gde", labels=labels), "Summary", name="gde"))
+
+
+def heroes_2026_12_12_03():
+    src = T_1212 + "tidy-tabs-membership-freeze-tracker.xlsx"
+    labels = {"C1": "Yellow: today or the date you check", "C2": "Yellow", "C3": "Yellow: your gym's policy"}
+    save(D_1212 % (3, "membership-freeze-days-end-date-open-freeze-status-active-frozen-expired-edate-sumifs-excel-google-sheets") + "membership-freeze-tracker-template.png",
+         render(compact_copy(src, "Members", 12, "mft", labels=labels), "Members", hide_cols="JK", name="mft"))
+
+
+def heroes_2026_12_12_04():
+    src = T_1212 + "tidy-tabs-csa-pickup-schedule.xlsx"
+    labels = {"A2": "All gray. Half shares: odd pickup # = A, even = B"}
+    save(D_1212 % (4, "csa-pickup-schedule-every-other-week-half-shares-skip-closed-week-boxes-to-pack-countifs-isodd-excel-google-sheets") + "csa-pickup-schedule-template.png",
+         render(compact_copy(src, "Weeks", 26, "csa", labels=labels), "Weeks", hide_cols="I", name="csa"))
+
+
+def heroes_2026_12_12_05():
+    src = T_1212 + "tidy-tabs-maple-sap-to-syrup.xlsx"
+    labels = {"C1": "Yellow: taps this season", "A2": "Yellow: sugar % as a plain number (2.0 for 2.0%)"}
+    save(D_1212 % (5, "maple-sap-to-syrup-rule-of-86-gallons-per-boil-sugar-percent-jar-count-excel-google-sheets") + "maple-sap-to-syrup-template.png",
+         render(compact_copy(src, "Boils", 16, "mss", labels=labels), "Boils", hide_cols="IJ", name="mss"))
+
+
 def main():
+    if "--only-2026-12-12" in sys.argv:
+        for n in "123456789":
+            fn = globals().get(f"heroes_2026_12_12_0{n}")
+            if fn and (not any(a.startswith("--only-2026-12-12-0") for a in sys.argv) or f"--only-2026-12-12-0{n}" in sys.argv):
+                fn()
+        return
     if "--only-2026-12-11" in sys.argv:
         for n in "123456789":
             fn = globals().get(f"heroes_2026_12_11_0{n}")

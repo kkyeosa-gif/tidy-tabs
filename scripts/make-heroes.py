@@ -1719,7 +1719,54 @@ def heroes_2026_12_12_05():
          render(compact_copy(src, "Boils", 16, "mss", labels=labels), "Boils", hide_cols="IJ", name="mss"))
 
 
+T_1213 = "templates/"
+D_1213 = "images/2026-12-13-team-0%d-%s/"
+
+
+def heroes_2026_12_13_01():
+    src = T_1213 + "tidy-tabs-job-stage-days.xlsx"
+    labels = {"C1": "Yellow: today or the date you check", "C2": "Yellow: the done stage"}
+    log = compact_copy(src, "Log", 28, "jsd-log", labels={"A2": "Yellow: one row each time a job moves"})
+    save(D_1213 % (1, "job-status-log-days-in-each-stage-next-step-same-job-key-index-match-slowest-stage-jobs-in-stage-now-averageifs-excel-google-sheets") + "job-stage-days-template.png",
+         render(compact_copy(src, "Stages", 19, "jsd", hide_rows=range(10, 15), labels=labels), "Stages", name="jsd"),
+         render(log, "Log", hide_cols="DEI", name="jsd-log"))
+
+
+def heroes_2026_12_13_02():
+    src = T_1213 + "tidy-tabs-open-to-buy-plan.xlsx"
+    labels = {"C1": "Yellow", "C2": "Yellow: count at retail", "C3": "Yellow"}
+    save(D_1213 % (2, "retail-open-to-buy-plan-by-month-planned-sales-markdowns-end-of-month-stock-minus-on-order-at-retail-and-cost-sumifs-eomonth-excel-google-sheets") + "open-to-buy-plan-template.png",
+         render(compact_copy(src, "Plan", 16, "otb", hide_rows=[12], labels=labels), "Plan", hide_cols="KL", name="otb"))
+
+
+def heroes_2026_12_13_03():
+    src = T_1213 + "tidy-tabs-laundromat-collections.xlsx"
+    labels = {"A1": "Collections: one row per machine per pickup", "A2": "Yellow: date, machine, reading, test counts, cash"}
+    save(D_1213 % (3, "laundromat-machine-counter-readings-cycles-with-meter-rollover-expected-cash-vs-collected-over-short-by-machine-mod-maxifs-excel-google-sheets") + "laundromat-collections-template.png",
+         render(compact_copy(src, "Collections", 20, "lmc", labels=labels), "Collections", hide_cols="FIMN", name="lmc"))
+
+
+def heroes_2026_12_13_04():
+    src = T_1213 + "tidy-tabs-prime-time-court-rental.xlsx"
+    labels = {"A2": "Yellow: customer, date, start, end, court"}
+    save(D_1213 % (4, "court-rental-split-booking-hours-into-prime-time-and-non-prime-weekday-and-weekend-windows-monthly-customer-invoice-min-max-sumifs-excel-google-sheets") + "court-rental-prime-time-template.png",
+         render(compact_copy(src, "Bookings", 16, "pcr", labels=labels), "Bookings", hide_cols="L", name="pcr"))
+
+
+def heroes_2026_12_13_05():
+    src = T_1213 + "tidy-tabs-project-cost-forecast.xlsx"
+    labels = {"D1": "Yellow", "D2": "Yellow: day you updated spent and % done"}
+    save(D_1213 % (5, "project-budget-forecast-final-cost-from-percent-complete-earned-value-estimate-at-completion-by-cost-line-over-under-budget-excel-google-sheets") + "project-cost-forecast-template.png",
+         render(compact_copy(src, "Lines", 12, "pcf", labels=labels), "Lines", hide_cols="I", name="pcf"))
+
+
 def main():
+    if "--only-2026-12-13" in sys.argv:
+        for n in "123456789":
+            fn = globals().get(f"heroes_2026_12_13_0{n}")
+            if fn and (not any(a.startswith("--only-2026-12-13-0") for a in sys.argv) or f"--only-2026-12-13-0{n}" in sys.argv):
+                fn()
+        return
     if "--only-2026-12-12" in sys.argv:
         for n in "123456789":
             fn = globals().get(f"heroes_2026_12_12_0{n}")

@@ -34482,6 +34482,951 @@ def maple_sap_to_syrup():
     wb.save(OUT / "tidy-tabs-maple-sap-to-syrup.xlsx")
 
 
+
+JSD_FIRST, JSD_LAST = 5, 404
+JSD_JOB_FIRST, JSD_JOB_LAST = 5, 104
+JSD_STAGES = ["Design", "Client review", "Production", "Ready", "Picked up"]
+JSD_LOG = [
+    # (job #, stage, date entered) - fictional sign shop, in the order typed
+    (1041, "Design", date(2026, 11, 2)), (1042, "Design", date(2026, 11, 3)),
+    (1041, "Client review", date(2026, 11, 5)), (1043, "Design", date(2026, 11, 6)),
+    (1042, "Client review", date(2026, 11, 9)), (1041, "Production", date(2026, 11, 12)),
+    (1043, "Client review", date(2026, 11, 12)), (1042, "Production", date(2026, 11, 16)),
+    (1044, "Design", date(2026, 11, 16)), (1041, "Ready", date(2026, 11, 18)),
+    (1043, "Production", date(2026, 11, 20)), (1044, "Client review", date(2026, 11, 20)),
+    (1041, "Picked up", date(2026, 11, 23)), (1042, "Ready", date(2026, 11, 24)),
+    (1045, "Design", date(2026, 11, 30)), (1043, "Ready", date(2026, 12, 1)),
+    (1045, "Client review", date(2026, 12, 2)), (1045, "Production", date(2026, 12, 2)),
+    (1044, "Production", date(2026, 12, 3)), (1042, "Picked up", date(2026, 12, 4)),
+    (1046, "Design", date(2026, 12, 7)), (1043, "Picked up", date(2026, 12, 8)),
+    (1044, "Ready", date(2026, 12, 9)), (1046, "Client review", date(2026, 12, 10)),
+]
+JSD_JOBS = [1041, 1042, 1043, 1044, 1045, 1046]
+
+
+def job_stage_days():
+    wb = Workbook()
+    lg = wb.active
+    lg.title = "Log"
+    st = wb.create_sheet("Stages")
+    jb = wb.create_sheet("Jobs")
+    first, last = JSD_FIRST, JSD_LAST
+    jf, jl = JSD_JOB_FIRST, JSD_JOB_LAST
+    LA, LB, LC, LE, LG, LH, LI = (f"Log!${c}${first}:${c}${last}" for c in "ABCEGHI")
+    SL = "Stages!$A$5:$A$14"
+    ASOF, FINAL = "Stages!$B$1", "Stages!$B$2"
+    CR, ER = f"$C${first}:$C${last}", f"$E${first}:$E${last}"
+
+    # Log tab
+    lg["A1"] = "Log: one row each time a job moves to a stage"
+    lg["A1"].font = Font(bold=True, size=13)
+    lg["A2"] = ("Yellow. Add rows at the bottom as things happen; jobs can be mixed together. "
+                "Gray columns pair each row with the same job's next step.")
+    lg["A2"].font = Font(italic=True)
+    _head_row(lg, first - 1, ["Job #", "Stage", "Date entered", "Step", "Key (job|step)", "Left this stage on",
+                              "Days (finished stay)", "Days so far (current stage)", "Check"],
+              [9, 15, 12, 6, 11, 12, 10, 11, 52], height=46)
+    for r in range(first, last + 1):
+        for col in "ABC":
+            lg[f"{col}{r}"].fill = INPUT_FILL
+        lg[f"C{r}"].number_format = lg[f"F{r}"].number_format = US_DATE
+        lg[f"D{r}"] = f'=IF(A{r}="","",COUNTIF($A${first}:A{r},A{r}))'
+        lg[f"E{r}"] = f'=IF(A{r}="","",A{r}&"|"&D{r})'
+        lg[f"F{r}"] = (f'=IF(A{r}="","",IFERROR(INDEX({CR},MATCH(A{r}&"|"&(D{r}+1),{ER},0)),""))')
+        lg[f"G{r}"] = f'=IF(OR(N(F{r})=0,NOT(ISNUMBER(C{r}))),"",F{r}-C{r})'
+        lg[f"H{r}"] = (f'=IF(OR(A{r}="",NOT(ISNUMBER(C{r}))),"",'
+                       f'IF(OR(N(F{r})>0,B{r}={FINAL}),"",{ASOF}-C{r}))')
+        prev = f'N(IFERROR(INDEX({CR},MATCH(A{r}&"|"&(D{r}-1),{ER},0)),0))'
+        lg[f"I{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}=""),"",IF(A{r}="","Check: job # blank",'
+                       f'IF(AND(ISTEXT(A{r}),ISNUMBER(-A{r})),"Check: job # typed as text (retype it as a number)",'
+                       f'IF(NOT(ISNUMBER(C{r})),"Check: date must be a date",'
+                       f'IF(OR(B{r}="",COUNTIF({SL},B{r})=0),"Check: stage not on the Stages list (spelling or a space)",'
+                       f'IF(C{r}<{prev},"Check: date before this job\'s previous step (insert the row in date order)",'
+                       f'IF(COUNTIFS($A${first - 1}:A{r - 1},A{r},$B${first - 1}:B{r - 1},{FINAL})>0,'
+                       f'"Check: row after the final stage",'
+                       f'IF(C{r}>{ASOF},"Check: date after the as-of date",'
+                       f'IF(AND(ISNUMBER(G{r}),G{r}<0),"Check: next step dated earlier (days below 0)","")))))))))')
+        lg[f"G{r}"].number_format = lg[f"H{r}"].number_format = "0"
+        _fill_cells(lg, "DEFGHI", [r], FORMULA_FILL, align_right=False)
+        for col in "DFGH":
+            lg[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, (j, s, d) in enumerate(JSD_LOG):
+        r = first + i
+        lg[f"A{r}"], lg[f"B{r}"], lg[f"C{r}"] = j, s, d
+    lg.conditional_formatting.add(f"I{first}:I{last}",
+                                  FormulaRule(formula=[f'LEFT($I{first},5)="Check"'], fill=ALERT_FILL))
+    s_dv = DataValidation(type="list", formula1=SL, allow_blank=True, errorStyle="warning",
+                          error="This stage is not on the Stages tab.")
+    d_dv = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                          errorStyle="warning", error="Type a date, such as 11/02/2026.")
+    lg.add_data_validation(s_dv)
+    lg.add_data_validation(d_dv)
+    s_dv.add(f"B{first}:B{last}")
+    d_dv.add(f"C{first}:C{last}")
+    lg.freeze_panes = f"A{first}"
+
+    # Stages tab
+    _settings_rows(st, [
+        (1, "As of date", date(2026, 12, 11), US_DATE, "Yellow. Today, or the date you check. Open stages count up to it."),
+        (2, "Final stage", "Picked up", "@", "Yellow. A job in this stage is done (no days counted after it)."),
+    ])
+    _head_row(st, 4, ["Stage (in order)", "Rows in log", "Finished stays", "Average days", "Longest",
+                      "In this stage now", "Oldest now (days)"], [22, 9, 9, 9, 9, 10, 10], height=46)
+    for i in range(10):
+        r = 5 + i
+        st[f"A{r}"].fill = INPUT_FILL
+        if i < len(JSD_STAGES):
+            st[f"A{r}"] = JSD_STAGES[i]
+        st[f"B{r}"] = f'=IF(A{r}="","",COUNTIF({LB},A{r}))'
+        st[f"C{r}"] = f'=IF(A{r}="","",COUNTIFS({LB},A{r},{LG},">=0"))'
+        st[f"D{r}"] = f'=IF(N(C{r})=0,"",ROUND(AVERAGEIFS({LG},{LB},A{r},{LG},">=0"),1))'
+        st[f"E{r}"] = f'=IF(N(C{r})=0,"",_xlfn.MAXIFS({LG},{LB},A{r},{LG},">=0"))'
+        st[f"F{r}"] = f'=IF(A{r}="","",COUNTIFS({LB},A{r},{LH},">=0"))'
+        st[f"G{r}"] = f'=IF(N(F{r})=0,"",_xlfn.MAXIFS({LH},{LB},A{r},{LH},">=0"))'
+        st[f"D{r}"].number_format = "0.0"
+        for col in "BCEFG":
+            st[f"{col}{r}"].number_format = "0"
+        _fill_cells(st, "BCDEFG", [r], FORMULA_FILL)
+    _summary_block(st, "A", "B", [
+        (16, "Slowest stage (average days)", '=IF(COUNT(D5:D14)=0,"",INDEX(A5:A14,MATCH(MAX(D5:D14),D5:D14,0)))', "@"),
+        (17, "Jobs in a stage now", "=SUM(F5:F14)", "0"),
+        (18, "Log rows showing Check", f'=SUMPRODUCT((LEFT({LI},5)="Check")*1)', "0"),
+        (19, "Check", '=IF(NOT(ISNUMBER(B1)),"Check: type the as-of date in B1",'
+                      'IF(OR(B2="",COUNTIF(A5:A14,B2)=0),"Check: final stage in B2 is not on the list",'
+                      'IF(B18>0,"Check the Log rows marked Check","OK")))', "@"),
+    ])
+    for r in range(16, 20):
+        st.merge_cells(f"B{r}:D{r}")
+    st["B16"].font = Font(bold=True)
+    st.column_dimensions["A"].width = 30
+    st.column_dimensions["B"].width = 12
+    st.conditional_formatting.add("B19", FormulaRule(formula=['$B$19<>"OK"'], fill=ALERT_FILL))
+    st.conditional_formatting.add("B19", FormulaRule(formula=['$B$19="OK"'], fill=DONE_FILL))
+    st["A21"] = ("Average days = finished stays only (the job has moved on). Calendar days, not business days. "
+                 "In this stage now = jobs whose last step is this stage.")
+    st["A21"].font = Font(italic=True)
+    st_dv = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                           errorStyle="warning", error="Type a date, such as 12/11/2026.")
+    st.add_data_validation(st_dv)
+    st_dv.add("B1")
+
+    # Jobs tab
+    jb["A1"] = "Jobs: total days per job"
+    jb["A1"].font = Font(bold=True, size=13)
+    jb["A2"] = "Yellow: type each job # once. Done jobs count start to final stage; open jobs count to the as-of date."
+    jb["A2"].font = Font(italic=True)
+    _head_row(jb, jf - 1, ["Job #", "Started", "Steps", "Current stage", "Since (last step date)", "Total days",
+                           "Status", "Check"], [9, 12, 7, 15, 12, 9, 9, 34], height=46)
+    for r in range(jf, jl + 1):
+        jb[f"A{r}"].fill = INPUT_FILL
+        mt = f'MATCH(A{r}&"|"&C{r},{LE},0)'
+        jb[f"B{r}"] = f'=IF(A{r}="","",IFERROR(INDEX({LC},MATCH(A{r}&"|1",{LE},0)),""))'
+        jb[f"C{r}"] = f'=IF(A{r}="","",COUNTIF({LA},A{r}))'
+        jb[f"D{r}"] = f'=IF(N(C{r})=0,"",INDEX({LB},{mt}))'
+        jb[f"E{r}"] = f'=IF(N(C{r})=0,"",INDEX({LC},{mt}))'
+        jb[f"F{r}"] = (f'=IF(OR(NOT(ISNUMBER(B{r})),NOT(ISNUMBER(E{r}))),"",'
+                       f'IF(D{r}={FINAL},E{r}-B{r},{ASOF}-B{r}))')
+        jb[f"G{r}"] = f'=IF(D{r}="","",IF(D{r}={FINAL},"Done","Open"))'
+        jb[f"H{r}"] = (f'=IF(A{r}="","",IF(AND(ISTEXT(A{r}),ISNUMBER(-A{r})),"Check: job # typed as text (retype it as a number)",'
+                       f'IF(N(C{r})=0,"Check: job not in the Log",'
+                       f'IF(COUNTIF($A${jf}:$A${jl},A{r})>1,"Check: job listed twice",""))))')
+        jb[f"B{r}"].number_format = jb[f"E{r}"].number_format = US_DATE
+        jb[f"C{r}"].number_format = jb[f"F{r}"].number_format = "0"
+        _fill_cells(jb, "BCDEFGH", [r], FORMULA_FILL, align_right=False)
+        for col in "BCEF":
+            jb[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, j in enumerate(JSD_JOBS):
+        jb[f"A{jf + i}"] = j
+    RJ = lambda col: f"${col}${jf}:${col}${jl}"  # noqa: E731
+    jb.conditional_formatting.add(f"H{jf}:H{jl}", FormulaRule(formula=[f'LEFT($H{jf},5)="Check"'], fill=ALERT_FILL))
+    jb.column_dimensions["I"].width = 3
+    jb.column_dimensions["J"].width = 34
+    jb.column_dimensions["K"].width = 12
+    jb[f"J{jf - 1}"], jb[f"K{jf - 1}"] = "Summary", "Value"
+    for c in (f"J{jf - 1}", f"K{jf - 1}"):
+        jb[c].fill, jb[c].font = HEADER_FILL, HEADER_FONT
+    _summary_block(jb, "J", "K", [
+        (jf, "Jobs done", f'=COUNTIF({RJ("G")},"Done")', "0"),
+        (jf + 1, "Average days, done jobs", f'=IF(K{jf}=0,"",ROUND(AVERAGEIFS({RJ("F")},{RJ("G")},"Done"),1))', "0.0"),
+        (jf + 2, "Jobs open", f'=COUNTIF({RJ("G")},"Open")', "0"),
+        (jf + 3, "Oldest open job (days so far)", f'=IF(K{jf + 2}=0,"",_xlfn.MAXIFS({RJ("F")},{RJ("G")},"Open"))', "0"),
+        (jf + 4, "Job # in the Log but not listed here",
+         f'=SUMPRODUCT(({LA}<>"")*(COUNTIF({RJ("A")},{LA})=0))', "0"),
+    ])
+    jb.freeze_panes = f"A{jf}"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Days Each Job Spent in Each Stage (From a Plain Status Log)",
+        "",
+        "1. Stages tab: the as-of date (B1), the final stage (B2) and your stages in order in A5:A14 (yellow).",
+        "2. Log tab: one row each time a job moves: job #, stage (dropdown) and date. Add rows at the bottom in date order; many jobs can be mixed together.",
+        f"3. Step, D{JSD_FIRST}: =COUNTIF($A${JSD_FIRST}:A{JSD_FIRST},A{JSD_FIRST}) numbers each job's rows 1, 2, 3. Key, E{JSD_FIRST}: job & \"|\" & step (1041|2).",
+        f"4. Left this stage on, F{JSD_FIRST}: INDEX/MATCH on job & \"|\" & (step + 1) finds the same job's next row, wherever it is in the log. Days = that date - this date (calendar days).",
+        "5. A stage with no next row is the job's current stage: days so far = as-of date - date entered. The final stage counts no days.",
+        "6. Stages tab: finished stays, average and longest days (AVERAGEIFS and MAXIFS), jobs in each stage now and the oldest one. Slowest stage = highest average.",
+        "7. In the sample (fictional sign shop, as of 12/11/2026, 24 rows for jobs 1041 to 1046): Design 4.0 days on average, Client review 7.0, Production 7.8, Ready 7.3. Slowest: Production. One job in each of Client review, Production and Ready now. Jobs 1041, 1042 and 1043 were picked up after 21, 31 and 32 days (28.0 on average). Job 1045 was approved and sent to production the same day (a 0-day stay).",
+        "8. Common mistakes: next row's date minus this row's date mixes jobs (Production looks like 0.4 days and Ready the slow stage). MINIFS on \"date >\" skips a same-day move, so Client review looks like 8.8 days and job 1045 counts in two stages at once.",
+        "9. Check (Log column I): a stage not on the list (a typo or a trailing space), a date before the job's previous step (insert the row in date order), a row after the final stage, a date after the as-of date. A job sent back (Production, then Client review again) gives two Client review stays; both count.",
+        f"10. The log has {JSD_LAST - JSD_FIRST + 1} rows ({JSD_FIRST} to {JSD_LAST}). For more, insert rows above the last row so every range grows. Days are calendar days; the sheet makes no promise about turnaround times.",
+        "",
+        "Sample data is fictional (shop, jobs and dates). Type over the yellow cells with your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    lg.page_setup.orientation = "landscape"
+    lg.print_title_rows = f"{first - 1}:{first - 1}"
+    jb.page_setup.orientation = "landscape"
+    jb.print_title_rows = f"{jf - 1}:{jf - 1}"
+    wb.save(OUT / "tidy-tabs-job-stage-days.xlsx")
+
+
+OTB_PO_FIRST, OTB_PO_LAST = 5, 204
+OTB_PLAN = [
+    # (planned sales, markdowns, BOM stock-to-sales ratio) Jan to Jul 2027 - fictional gift shop
+    (18000, 2700, None), (20000, 1000, 3.2), (26000, 800, 2.8), (30000, 900, 2.6),
+    (34000, 1000, 2.5), (28000, 2500, 2.6), (24000, None, 2.8),
+]
+OTB_POS = [
+    # (PO #, vendor, order date, delivery date, cost, retail) - fictional vendors
+    ("PO-301", "Fernwood Candle Co.", date(2026, 11, 10), date(2027, 1, 12), 2475, 5500),
+    ("PO-302", "Lakeside Paper Goods", date(2026, 11, 18), date(2027, 1, 26), 1620, 3600),
+    ("PO-303", "Bramble Home", date(2026, 11, 24), date(2027, 2, 9), 4950, 11000),
+    ("PO-304", "Fernwood Candle Co.", date(2026, 12, 1), date(2027, 2, 23), 2250, 5000),
+    ("PO-305", "North Pier Ceramics", date(2026, 12, 3), date(2027, 3, 4), 6300, 14000),
+    ("PO-306", "Lakeside Paper Goods", date(2026, 12, 7), date(2027, 3, 18), 2700, 6000),
+    ("PO-307", "Bramble Home", date(2026, 12, 9), date(2027, 4, 6), 5850, 13000),
+    ("PO-308", "Sunday Kids", date(2026, 12, 10), date(2027, 4, 20), 3150, 7000),
+    ("PO-309", "North Pier Ceramics", date(2026, 12, 11), date(2027, 5, 11), 4050, 9000),
+    ("PO-310", "Sunday Kids", date(2026, 12, 12), date(2027, 5, 18), 7200, 16000),
+]
+
+
+def open_to_buy_plan():
+    wb = Workbook()
+    pl = wb.active
+    pl.title = "Plan"
+    od = wb.create_sheet("Orders")
+    pf, pl_ = OTB_PO_FIRST, OTB_PO_LAST
+    OD, OF, OG, OI = (f"Orders!${c}${pf}:${c}${pl_}" for c in "DFGI")
+
+    # Plan tab
+    _settings_rows(pl, [
+        (1, "Plan start month", date(2027, 1, 1), US_DATE, "Yellow. Any day in the first month (the plan uses the 1st)."),
+        (2, "Actual stock on hand that day, at retail", 61500, USD, "Yellow. Your count at retail prices, not cost."),
+        (3, "Initial markup %", 0.55, "0.0%", "Yellow. (Retail - cost) / retail on new goods. Type 55%, not 55."),
+    ])
+    _head_row(pl, 5, ["Month", "Planned sales", "Planned markdowns", "BOM stock-to-sales ratio",
+                      "Beginning-of-month stock (BOM)", "Planned end-of-month stock (EOM)",
+                      "Planned purchases at retail", "On order at retail", "Open to buy at retail",
+                      "Open to buy at cost", "Note", "Check"],
+              [40, 12, 12, 11, 13, 13, 13, 12, 13, 12, 22, 46], height=58)
+    for i in range(7):
+        r = 6 + i
+        pl[f"A{r}"] = f'=IF(NOT(ISNUMBER($B$1)),"",EDATE($B$1-DAY($B$1)+1,ROW()-6))'
+        pl[f"A{r}"].number_format = "mmm yyyy"
+        sales, md, ratio = OTB_PLAN[i]
+        pl[f"B{r}"] = sales
+        pl[f"B{r}"].fill = INPUT_FILL
+        if r < 12:
+            pl[f"C{r}"].fill = INPUT_FILL
+            if md is not None:
+                pl[f"C{r}"] = md
+        if r > 6:
+            pl[f"D{r}"].fill = INPUT_FILL
+            pl[f"D{r}"] = ratio
+            pl[f"E{r}"] = f'=IF(OR(NOT(ISNUMBER(B{r})),NOT(ISNUMBER(D{r}))),"",ROUND(B{r}*D{r},2))'
+        else:
+            pl["D6"] = "actual"
+            pl["D6"].fill = FORMULA_FILL
+            pl["D6"].alignment = Alignment(horizontal="right")
+            pl["E6"] = '=IF(ISNUMBER($B$2),$B$2,"")'
+        for col in "BCE":
+            pl[f"{col}{r}"].number_format = USD
+        pl[f"D{r}"].number_format = "0.0"
+        pl[f"E{r}"].fill = FORMULA_FILL
+        if r < 12:
+            pl[f"F{r}"] = f'=IF(E{r + 1}="","",E{r + 1})'
+            pl[f"G{r}"] = (f'=IF(OR(E{r}="",F{r}="",NOT(ISNUMBER(B{r}))),"",'
+                           f'ROUND(B{r}+N(C{r})+F{r}-E{r},2))')
+            pl[f"H{r}"] = (f'=IF(A{r}="","",SUMIFS({OF},{OD},">="&A{r},{OD},"<="&EOMONTH(A{r},0),{OG},"<>Yes"))')
+            pl[f"I{r}"] = f'=IF(G{r}="","",ROUND(G{r}-H{r},2))'
+            pl[f"J{r}"] = f'=IF(OR(I{r}="",NOT(ISNUMBER($B$3))),"",ROUND(I{r}*(1-$B$3),2))'
+            pl[f"K{r}"] = f'=IF(I{r}="","",IF(I{r}<0,"Over by "&TEXT(-I{r},"$#,##0.00"),""))'
+            for col in "FGHIJ":
+                pl[f"{col}{r}"].number_format = USD
+            _fill_cells(pl, "FGHIJK", [r], FORMULA_FILL)
+            pl[f"K{r}"].alignment = Alignment(horizontal="left")
+        else:
+            for col in "CFGHIJK":
+                pl[f"{col}{r}"].fill = FORMULA_FILL
+            pl["K12"] = "Only sets the EOM above"
+        pairs = [(f"NOT(ISNUMBER(B{r}))", "Check: planned sales must be a number"),
+                 (f'AND(C{r}<>"",NOT(ISNUMBER(C{r})))', "Check: markdowns must be a number")]
+        if r == 6:
+            pairs.append(('E6=""', "Check: type actual stock in B2"))
+        else:
+            pairs += [(f"NOT(ISNUMBER(D{r}))", "Check: stock-to-sales ratio blank (no BOM)"),
+                      (f"D{r}<1", "Check: ratio below 1 (type 3.2, not 32%)")]
+        if r < 12:
+            pairs += [(f'F{r}=""', "Check: next month's sales or ratio blank (no EOM)"),
+                      (f"G{r}<0", "Note: planned purchases below $0")]
+        chain = '""'
+        for cond, msg in reversed(pairs):
+            chain = f'IF({cond},"{msg}",{chain})'
+        pl[f"L{r}"] = f'=IF(A{r}="","",{chain})'
+        pl[f"L{r}"].fill = FORMULA_FILL
+    pl["A13"] = "Season (first 6 months)"
+    for col in "BCGHIJ":
+        pl[f"{col}13"] = f"=SUM({col}6:{col}11)"
+        pl[f"{col}13"].number_format = USD
+        pl[f"{col}13"].fill = FORMULA_FILL
+        pl[f"{col}13"].alignment = Alignment(horizontal="right")
+    for col in "ABCGHIJ":
+        pl[f"{col}13"].font = Font(bold=True)
+    pl.conditional_formatting.add("I6:I11", FormulaRule(formula=["AND(ISNUMBER($I6),$I6<0)"], fill=ALERT_FILL))
+    pl.conditional_formatting.add("L6:L12", FormulaRule(formula=['LEFT($L6,5)="Check"'], fill=ALERT_FILL))
+    _summary_block(pl, "A", "B", [
+        (15, "Months over plan", '=COUNTIF(I6:I11,"<0")', "0"),
+        (16, "On order delivering outside these 6 months",
+         f'=IF(A6="","",SUMIFS({OF},{OD},"<"&A6,{OG},"<>Yes")+SUMIFS({OF},{OD},">"&EOMONTH(A11,0),{OG},"<>Yes"))', USD),
+        (17, "Rows showing Check (both tabs)",
+         f'=SUMPRODUCT((LEFT(L6:L12,5)="Check")*1)+SUMPRODUCT((LEFT({OI},5)="Check")*1)', "0"),
+        (18, "Check", '=IF(NOT(ISNUMBER(B1)),"Check: type the plan start month in B1",'
+                      'IF(OR(NOT(ISNUMBER(B3)),B3<0,B3>=1),"Check: type markup as 55% (0.55), not 55",'
+                      'IF(B17>0,"Check the rows marked Check","OK")))', "@"),
+    ])
+    pl.conditional_formatting.add("B18", FormulaRule(formula=['$B$18<>"OK"'], fill=ALERT_FILL))
+    pl.conditional_formatting.add("B18", FormulaRule(formula=['$B$18="OK"'], fill=DONE_FILL))
+    pl["A20"] = ("Purchases = sales + markdowns + EOM - BOM (all at retail). Open to buy = purchases - on order "
+                 "(POs not yet received, by delivery month). At cost = retail x (1 - markup).")
+    pl["A20"].font = Font(italic=True)
+    p_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                          errorStyle="warning", error="A plain number, 0 or more.")
+    pl.add_data_validation(p_dv)
+    p_dv.add("B6:C12")
+    p_dv.add("D7:D12")
+    p_dv.add("B2")
+
+    # Orders tab
+    od["A1"] = "Orders: purchase orders placed (at cost and at retail)"
+    od["A1"].font = Font(bold=True, size=13)
+    od["A2"] = "Yellow. Received? = Yes once the goods are in (they are then in your stock count, not on order)."
+    od["A2"].font = Font(italic=True)
+    _head_row(od, pf - 1, ["PO #", "Vendor", "Order date", "Delivery date", "Cost", "Retail value", "Received?",
+                           "Markup", "Check"], [10, 22, 12, 12, 11, 12, 10, 9, 46], height=32)
+    for r in range(pf, pl_ + 1):
+        for col in "ABCDEFG":
+            od[f"{col}{r}"].fill = INPUT_FILL
+        od[f"C{r}"].number_format = od[f"D{r}"].number_format = US_DATE
+        od[f"E{r}"].number_format = od[f"F{r}"].number_format = USD
+        od[f"H{r}"] = f'=IF(OR(NOT(ISNUMBER(E{r})),NOT(ISNUMBER(F{r})),N(F{r})=0),"",ROUND(1-E{r}/F{r},4))'
+        od[f"H{r}"].number_format = "0.0%"
+        od[f"I{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}="",E{r}="",F{r}="",G{r}=""),"",'
+                       f'IF(NOT(ISNUMBER(D{r})),"Check: delivery date must be a date",'
+                       f'IF(OR(NOT(ISNUMBER(F{r})),N(F{r})<=0),"Check: retail value blank (on order counts retail)",'
+                       f'IF(AND(G{r}<>"",G{r}<>"Yes"),"Check: Received? is Yes or blank",'
+                       f'IF(OR(Plan!$A$6="",D{r}<Plan!$A$6,D{r}>EOMONTH(Plan!$A$11,0)),"Check: delivery outside the plan months",'
+                       f'IF(AND(ISNUMBER(H{r}),ISNUMBER(Plan!$B$3),H{r}<Plan!$B$3-0.05),"Check: markup more than 5 points under the plan",'
+                       f'IF(G{r}="Yes","Note: received (not on order any more)","")))))))')
+        _fill_cells(od, "HI", [r], FORMULA_FILL, align_right=False)
+        od[f"H{r}"].alignment = Alignment(horizontal="right")
+    for i, (po, v, o, d, c, rt) in enumerate(OTB_POS):
+        r = pf + i
+        od[f"A{r}"], od[f"B{r}"], od[f"C{r}"], od[f"D{r}"], od[f"E{r}"], od[f"F{r}"] = po, v, o, d, c, rt
+    od.conditional_formatting.add(f"I{pf}:I{pl_}", FormulaRule(formula=[f'LEFT($I{pf},5)="Check"'], fill=ALERT_FILL))
+    y_dv = DataValidation(type="list", formula1='"Yes"', allow_blank=True, errorStyle="warning",
+                          error="Yes once received, else leave blank.")
+    od_dv = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                           errorStyle="warning", error="Type a date, such as 01/12/2027.")
+    on_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                           errorStyle="warning", error="A plain number, 0 or more.")
+    for d in (y_dv, od_dv, on_dv):
+        od.add_data_validation(d)
+    y_dv.add(f"G{pf}:G{pl_}")
+    od_dv.add(f"C{pf}:D{pl_}")
+    on_dv.add(f"E{pf}:F{pl_}")
+    od.freeze_panes = f"A{pf}"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Open-to-Buy Plan by Month (Planned Sales, Markdowns, Stock, Minus What Is Already on Order)",
+        "",
+        "1. Plan tab, B1:B3: the first month, your actual stock on hand that day at retail, and your initial markup (55% means cost is 45% of retail).",
+        "2. Rows 6 to 12, yellow: planned sales and markdowns per month and the beginning-of-month stock-to-sales ratio (stock on the 1st / that month's sales, 3.2 = 3.2 times). The 7th row only sets the 6th month's end-of-month stock.",
+        "3. BOM stock = sales x ratio (the first month uses your actual stock). EOM = next month's BOM. Planned purchases at retail = sales + markdowns + EOM - BOM.",
+        "4. On order, H6: SUMIFS of retail value on the Orders tab with a delivery date from the 1st to EOMONTH of that month and Received? not Yes. Open to buy at retail = purchases - on order; at cost = retail x (1 - markup).",
+        "5. In the sample (fictional gift shop, Jan to Jun 2027, $61,500.00 stock on 01/01/2027, 55% markup, 10 POs): purchases at retail $23,200.00 / $29,800.00 / $32,000.00 / $37,900.00 / $22,800.00 / $24,900.00; on order $9,100.00 / $16,000.00 / $20,000.00 / $20,000.00 / $25,000.00 / $0.00. Open to buy at retail $14,100.00 / $13,800.00 / $12,000.00 / $17,900.00 / -$2,200.00 (May: Over by $2,200.00) / $24,900.00; season $80,500.00 at retail, $36,225.00 at cost. January at cost: $6,345.00.",
+        "6. Common mistakes: leaving out on order says January has $23,200.00 to buy (the $9,100.00 already ordered gets bought twice). Subtracting POs at cost from a retail plan leaves $19,105.00. Spending the $14,100.00 retail open to buy as cost dollars buys $31,333.33 at retail.",
+        "7. Check (Orders column I): a delivery date outside the six months, a markup more than 5 points under B3, a blank retail value, Received? other than Yes. Plan column L: a blank ratio or sales, a ratio under 1 (typed as a percent).",
+        "8. At the start of each month you can type your real count over that month's BOM (column E) to re-plan from actual stock. For more months, copy the rows down and widen the season sums.",
+        "9. This is a buying plan in retail dollars. It is not an inventory valuation for taxes or your books. One markup for the whole shop; make a copy per category if your markups differ.",
+        "",
+        "Sample data is fictional (shop, plan, vendors and POs). Type over the yellow cells with your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    pl.page_setup.orientation = "landscape"
+    od.page_setup.orientation = "landscape"
+    pl.print_title_rows = "5:5"
+    od.print_title_rows = f"{pf - 1}:{pf - 1}"
+    wb.save(OUT / "tidy-tabs-open-to-buy-plan.xlsx")
+
+
+LDC_M_FIRST, LDC_M_LAST = 5, 54
+LDC_FIRST, LDC_LAST = 5, 504
+LDC_MACHINES = [
+    # (ID, type and size, value per count, counter digits, group) - fictional store and prices
+    ("W1", "Washer 20 lb", 3.50, 4, "Washer"), ("W2", "Washer 20 lb", 3.50, 4, "Washer"),
+    ("W3", "Washer 20 lb", 3.50, 4, "Washer"), ("W4", "Washer 40 lb", 5.75, 4, "Washer"),
+    ("W5", "Washer 60 lb", 7.50, 5, "Washer"), ("D1", "Dryer 30 lb (per quarter)", 0.25, 4, "Dryer"),
+    ("D2", "Dryer 30 lb (per quarter)", 0.25, 4, "Dryer"), ("D3", "Dryer 50 lb (per quarter)", 0.25, 5, "Dryer"),
+]
+LDC_READINGS = [
+    # (date, machine, reading, test counts, cash) - first date has no cash (start readings)
+    (date(2026, 11, 28), "W1", 4812, None, None), (date(2026, 11, 28), "W2", 7305, None, None),
+    (date(2026, 11, 28), "W3", 9851, None, None), (date(2026, 11, 28), "W4", 2264, None, None),
+    (date(2026, 11, 28), "W5", 15090, None, None), (date(2026, 11, 28), "D1", 8125, None, None),
+    (date(2026, 11, 28), "D2", 9632, None, None), (date(2026, 11, 28), "D3", 40418, None, None),
+    (date(2026, 12, 12), "W1", 5009, 0, 689.50), (date(2026, 12, 12), "W2", 7488, 2, 598.50),
+    (date(2026, 12, 12), "W3", 66, 1, 742.00), (date(2026, 12, 12), "W4", 2350, 0, 500.25),
+    (date(2026, 12, 12), "W5", 15161, 1, 522.00), (date(2026, 12, 12), "D1", 9218, 0, 273.25),
+    (date(2026, 12, 12), "D2", 781, 3, 283.00), (date(2026, 12, 12), "D3", 41566, 0, 281.75),
+]
+
+
+def laundromat_collections():
+    wb = Workbook()
+    ma = wb.active
+    ma.title = "Machines"
+    co = wb.create_sheet("Collections")
+    su = wb.create_sheet("Summary")
+    mf, ml = LDC_M_FIRST, LDC_M_LAST
+    cf, cl = LDC_FIRST, LDC_LAST
+    MA, MC, MD, ME = (f"Machines!${c}${mf}:${c}${ml}" for c in "ACDE")
+    CA, CB, CJ, CM, CN = (f"Collections!${c}${cf}:${c}${cl}" for c in "ABJMN")
+
+    # Machines tab
+    _settings_rows(ma, [(1, "Short/over tolerance", 10, USD, "Yellow. A machine off by this much or more is flagged.")])
+    _head_row(ma, mf - 1, ["Machine ID", "Type and size", "Value per count", "Counter digits", "Group",
+                           "Check"], [22, 26, 11, 9, 10, 40], height=46)
+    ma["A2"] = "Yellow. Value per count: the price of one cycle, or $0.25 for a dryer that counts quarters."
+    ma["A2"].font = Font(italic=True)
+    for r in range(mf, ml + 1):
+        for col in "ABCDE":
+            ma[f"{col}{r}"].fill = INPUT_FILL
+        ma[f"C{r}"].number_format = USD
+        ma[f"F{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}="",E{r}=""),"",IF(A{r}="","Check: machine ID blank",'
+                       f'IF(COUNTIF($A${mf}:$A${ml},A{r})>1,"Check: ID listed twice",'
+                       f'IF(OR(NOT(ISNUMBER(C{r})),N(C{r})<=0),"Check: value per count must be a number above 0",'
+                       f'IF(OR(NOT(ISNUMBER(D{r})),N(D{r})<3,N(D{r})>7,N(D{r})<>INT(N(D{r}))),'
+                       f'"Check: counter digits must be a whole number 3 to 7",'
+                       f'IF(AND(E{r}<>"Washer",E{r}<>"Dryer"),"Check: group must be Washer or Dryer",""))))))')
+        ma[f"F{r}"].fill = FORMULA_FILL
+    for i, row in enumerate(LDC_MACHINES):
+        for col, v in zip("ABCDE", row):
+            ma[f"{col}{mf + i}"] = v
+    ma.conditional_formatting.add(f"F{mf}:F{ml}", FormulaRule(formula=[f'LEFT($F{mf},5)="Check"'], fill=ALERT_FILL))
+    g_dv = DataValidation(type="list", formula1='"Washer,Dryer"', allow_blank=True, errorStyle="warning",
+                          error="Pick Washer or Dryer.")
+    dg_dv = DataValidation(type="whole", operator="between", formula1="3", formula2="7", allow_blank=True,
+                           errorStyle="warning", error="How many digits the counter shows (4 for 0000 to 9999).")
+    ma.add_data_validation(g_dv)
+    ma.add_data_validation(dg_dv)
+    g_dv.add(f"E{mf}:E{ml}")
+    dg_dv.add(f"D{mf}:D{ml}")
+    ma.freeze_panes = f"A{mf}"
+
+    # Collections tab
+    co["A1"] = "Collections: one row per machine each time you read the counter and empty the coin box"
+    co["A1"].font = Font(bold=True, size=13)
+    co["A2"] = ("Yellow. The first reading of a machine has no previous reading (leave cash blank). "
+                "Counts use MOD, so a counter that rolls past 9999 to 0000 still counts right.")
+    co["A2"].font = Font(italic=True)
+    _head_row(co, cf - 1, ["Date", "Machine", "Counter reading", "Test or free counts", "Cash collected",
+                           "Previous date", "Previous reading", "Counts", "Paid counts", "Expected cash",
+                           "Over (+) / short (-)", "Flag", "Check", "Counted cash"],
+              [12, 9, 10, 9, 11, 12, 10, 8, 8, 11, 11, 8, 52, 10], height=46)
+    for r in range(cf, cl + 1):
+        for col in "ABCDE":
+            co[f"{col}{r}"].fill = INPUT_FILL
+        co[f"A{r}"].number_format = US_DATE
+        co[f"C{r}"].number_format = co[f"G{r}"].number_format = "0"
+        co[f"E{r}"].number_format = USD
+        mt = f"MATCH(B{r},{MA},0)"
+        dig = f"N(INDEX({MD},{mt}))"
+        co[f"F{r}"] = (f'=IF(OR(B{r}="",NOT(ISNUMBER(A{r}))),"",'
+                       f'_xlfn.MAXIFS($A${cf}:$A${cl},$B${cf}:$B${cl},B{r},$A${cf}:$A${cl},"<"&A{r}))')
+        co[f"F{r}"].number_format = 'mm/dd/yyyy;;"First"'
+        co[f"G{r}"] = f'=IF(N(F{r})=0,"",SUMIFS($C${cf}:$C${cl},$B${cf}:$B${cl},B{r},$A${cf}:$A${cl},F{r}))'
+        co[f"H{r}"] = (f'=IF(OR(G{r}="",NOT(ISNUMBER(C{r})),COUNTIF({MA},B{r})=0),"",'
+                       f'IF({dig}<1,"",MOD(C{r}-G{r},10^{dig})))')
+        co[f"I{r}"] = f'=IF(H{r}="","",H{r}-N(D{r}))'
+        co[f"J{r}"] = f'=IF(I{r}="","",ROUND(I{r}*N(INDEX({MC},{mt})),2))'
+        co[f"K{r}"] = f'=IF(J{r}="","",ROUND(N(E{r})-J{r},2))'
+        co[f"L{r}"] = (f'=IF(K{r}="","",IF(K{r}=0,"OK",IF(K{r}<=-N(Machines!$B$1),"Short",'
+                       f'IF(K{r}>=N(Machines!$B$1),"Over","OK"))))')
+        co[f"M{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}="",E{r}=""),"",'
+                       f'IF(NOT(ISNUMBER(A{r})),"Check: date must be a date",'
+                       f'IF(OR(B{r}="",COUNTIF({MA},B{r})=0),"Check: machine not on the Machines tab",'
+                       f'IF(NOT(ISNUMBER(C{r})),"Check: counter reading must be a number",'
+                       f'IF(COUNTIFS($A${cf}:$A${cl},A{r},$B${cf}:$B${cl},B{r})>1,"Check: same machine twice on one date",'
+                       f'IF(AND(D{r}<>"",OR(NOT(ISNUMBER(D{r})),N(D{r})<0,N(D{r})<>INT(N(D{r})))),'
+                       f'"Check: test counts must be a whole number of counts (not dollars)",'
+                       f'IF(H{r}="",IF(E{r}<>"","Note: first reading (cash not compared)","Note: first reading"),'
+                       f'IF(H{r}>=10^{dig}/2,"Check: counter replaced or misread (over half the counter range)",'
+                       f'IF(N(D{r})>H{r},"Check: test counts more than counts",'
+                       f'IF(NOT(ISNUMBER(E{r})),"Check: cash collected blank (counted as $0.00)",""))))))))))')
+        co[f"N{r}"] = f'=IF(J{r}="","",N(E{r}))'
+        for col in "JKN":
+            co[f"{col}{r}"].number_format = USD
+        co[f"H{r}"].number_format = co[f"I{r}"].number_format = "#,##0"
+        _fill_cells(co, "FGHIJKLMN", [r], FORMULA_FILL, align_right=False)
+        for col in "FGHIJKN":
+            co[f"{col}{r}"].alignment = Alignment(horizontal="right")
+        co[f"L{r}"].alignment = Alignment(horizontal="center")
+    for i, (d, m, rd, t, cash) in enumerate(LDC_READINGS):
+        r = cf + i
+        co[f"A{r}"], co[f"B{r}"], co[f"C{r}"] = d, m, rd
+        if t is not None:
+            co[f"D{r}"] = t
+        if cash is not None:
+            co[f"E{r}"] = cash
+    co.conditional_formatting.add(f"M{cf}:M{cl}", FormulaRule(formula=[f'LEFT($M{cf},5)="Check"'], fill=ALERT_FILL))
+    co.conditional_formatting.add(f"L{cf}:L{cl}", FormulaRule(formula=[f'$L{cf}="Short"'], fill=ALERT_FILL))
+    co.conditional_formatting.add(f"L{cf}:L{cl}", FormulaRule(formula=[f'$L{cf}="OK"'], fill=DONE_FILL))
+    m_dv = DataValidation(type="list", formula1=MA, allow_blank=True, errorStyle="warning",
+                          error="This machine is not on the Machines tab.")
+    cd_dv = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                           errorStyle="warning", error="Type a date, such as 12/12/2026.")
+    cn_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                           errorStyle="warning", error="A plain number, 0 or more.")
+    for d in (m_dv, cd_dv, cn_dv):
+        co.add_data_validation(d)
+    m_dv.add(f"B{cf}:B{cl}")
+    cd_dv.add(f"A{cf}:A{cl}")
+    cn_dv.add(f"C{cf}:E{cl}")
+    co.freeze_panes = f"C{cf}"
+
+    # Summary tab
+    _settings_rows(su, [
+        (1, "From", date(2026, 12, 1), US_DATE, "Yellow. Collections dated from this day..."),
+        (2, "To", date(2026, 12, 31), US_DATE, "Yellow. ...to this day (by collection date)."),
+    ])
+    _head_row(su, 4, ["Machine", "Group", "Expected cash", "Collected", "Over (+) / short (-)", "% of expected",
+                      "Flag"], [22, 9, 12, 12, 12, 10, 8], height=46)
+    per = f'{CA},">="&$B$1,{CA},"<="&$B$2'
+    for i in range(ml - mf + 1):
+        r = 5 + i
+        mr = mf + i
+        su[f"A{r}"] = f'=IF(Machines!A{mr}="","",Machines!A{mr})'
+        su[f"B{r}"] = f'=IF(A{r}="","",Machines!E{mr}&"")'
+        su[f"C{r}"] = f'=IF(A{r}="","",SUMIFS({CJ},{CB},A{r},{per}))'
+        su[f"D{r}"] = f'=IF(A{r}="","",SUMIFS({CN},{CB},A{r},{per}))'
+        su[f"E{r}"] = f'=IF(A{r}="","",ROUND(D{r}-C{r},2))'
+        su[f"F{r}"] = f'=IF(OR(A{r}="",N(C{r})=0),"",E{r}/C{r})'
+        su[f"G{r}"] = (f'=IF(OR(A{r}="",AND(N(C{r})=0,N(D{r})=0)),"",IF(E{r}=0,"OK",IF(E{r}<=-N(Machines!$B$1),"Short",'
+                       f'IF(E{r}>=N(Machines!$B$1),"Over","OK"))))')
+        for col in "CDE":
+            su[f"{col}{r}"].number_format = USD
+        su[f"F{r}"].number_format = "0.0%"
+        _fill_cells(su, "ABCDEFG", [r], FORMULA_FILL)
+        su[f"A{r}"].alignment = Alignment(horizontal="left")
+        su[f"G{r}"].alignment = Alignment(horizontal="center")
+    sl = 5 + ml - mf
+    su.conditional_formatting.add(f"G5:G{sl}", FormulaRule(formula=['$G5="Short"'], fill=ALERT_FILL))
+    for c, h, w in (("I", "Totals", 30), ("J", "Expected cash", 12), ("K", "Collected", 12),
+                    ("L", "Over (+) / short (-)", 12), ("M", "% of expected", 10)):
+        su[f"{c}4"] = h
+        su[f"{c}4"].fill, su[f"{c}4"].font = HEADER_FILL, HEADER_FONT
+        su[f"{c}4"].alignment = Alignment(vertical="center", wrap_text=True)
+        su.column_dimensions[c].width = w
+    su.column_dimensions["H"].width = 3
+    for r, lab, crit in ((5, "Washers", '"Washer"'), (6, "Dryers", '"Dryer"'), (7, "All machines", None)):
+        su[f"I{r}"] = lab
+        su[f"I{r}"].font = Font(bold=True)
+        if crit:
+            su[f"J{r}"] = f"=SUMIFS(C$5:C${sl},$B$5:$B${sl},{crit})"
+            su[f"K{r}"] = f"=SUMIFS(D$5:D${sl},$B$5:$B${sl},{crit})"
+        else:
+            su[f"J{r}"] = f"=SUM(C5:C{sl})"
+            su[f"K{r}"] = f"=SUM(D5:D{sl})"
+        su[f"L{r}"] = f"=ROUND(K{r}-J{r},2)"
+        su[f"M{r}"] = f'=IF(N(J{r})=0,"",L{r}/J{r})'
+        for col in "JKL":
+            su[f"{col}{r}"].number_format = USD
+        su[f"M{r}"].number_format = "0.0%"
+        _fill_cells(su, "JKLM", [r], FORMULA_FILL)
+    for col in "IJKLM":
+        su[f"{col}7"].font = Font(bold=True)
+    _summary_block(su, "I", "J", [
+        (9, "Machines flagged Short", f'=COUNTIF(G5:G{sl},"Short")', "0"),
+        (10, "Machines flagged Over", f'=COUNTIF(G5:G{sl},"Over")', "0"),
+        (11, "Rows showing Check (all tabs)",
+         f'=SUMPRODUCT((LEFT({CM},5)="Check")*1)+SUMPRODUCT((LEFT(Machines!$F${mf}:$F${ml},5)="Check")*1)', "0"),
+        (12, "Check", '=IF(OR(NOT(ISNUMBER(B1)),NOT(ISNUMBER(B2))),"Check: type From and To dates",'
+                      'IF(B2<B1,"Check: To is before From",IF(J11>0,"Check the rows marked Check","OK")))', "@"),
+    ])
+    su.column_dimensions["B"].width = 12
+    su.conditional_formatting.add("J12", FormulaRule(formula=['$J$12<>"OK"'], fill=ALERT_FILL))
+    su.conditional_formatting.add("J12", FormulaRule(formula=['$J$12="OK"'], fill=DONE_FILL))
+    sd_dv = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                           errorStyle="warning", error="Type a date, such as 12/01/2026.")
+    su.add_data_validation(sd_dv)
+    sd_dv.add("B1:B2")
+    su.freeze_panes = "A5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Laundromat Collections vs Counter Readings (With Counter Rollover)",
+        "",
+        "1. Machines tab: one row per machine: ID, type and size, value per count (the price of one cycle, or $0.25 for a dryer whose counter counts quarters), how many digits the counter has, and Washer or Dryer. B1: how far off a machine can be before it is flagged.",
+        "2. Collections tab: each time you empty a coin box, one row per machine: date, machine (dropdown), counter reading, test or free counts (cycles you ran yourself) and the cash you counted. The first reading of a machine has no cash to compare.",
+        f"3. Previous date, F{LDC_FIRST}: MAXIFS of this machine's dates before this date. Previous reading, G{LDC_FIRST}: SUMIFS of the reading on that date. Machines can be collected on different days.",
+        f"4. Counts, H{LDC_FIRST}: =MOD(new - old, 10^digits). A 4-digit counter that goes from 9851 to 0066 has turned over: MOD gives 215, plain subtraction gives -9,785.",
+        "5. Expected cash = (counts - test counts) x value per count. Over/short = cash - expected. Flag: Short or Over when it is off by the tolerance or more.",
+        "6. Summary tab: expected, collected and over/short per machine and for washers, dryers and the store, for collections dated From to To.",
+        "7. In the sample (fictional store and prices, readings 11/28/2026 and 12/12/2026): W3 rolled from 9851 to 0066 (215 cycles), D2 from 9632 to 0781 (1,149 quarters). Expected $3,938.25 (washers $3,091.50, dryers $846.75), collected $3,890.25, short $48.00. W2 is short $35.00 (-5.5%), the only machine flagged at a $10.00 tolerance.",
+        "8. Common mistake: new - old without MOD gives W3 -9,785 cycles and -$34,251.00; the period's expected cash becomes -$33,561.75 and the store looks $37,452.00 over.",
+        "9. Check (column M): a machine not on the Machines tab, the same machine twice on one date, counts over half the counter range (a replaced counter or a typo: type a new first-reading row after a counter is replaced), test counts that are not whole counts, more test counts than counts, cash blank.",
+        "10. A price change: collect and read right before it, then change the value per count on Machines. \"Short\" is a number to look into (a jam, a counter fault, a miscount), not proof of anything. The sheet says nothing about sales tax or coin-handling rules.",
+        "",
+        "Sample data is fictional (store, machines, prices, readings and cash). Type over the yellow cells with your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    co.page_setup.orientation = "landscape"
+    su.page_setup.orientation = "landscape"
+    co.print_title_rows = f"{cf - 1}:{cf - 1}"
+    ma.print_title_rows = f"{mf - 1}:{mf - 1}"
+    su.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-laundromat-collections.xlsx")
+
+
+PTC_FIRST, PTC_LAST = 5, 504
+PTC_INV_FIRST, PTC_INV_LAST = 6, 25
+PTC_BOOKINGS = [
+    # (customer, date, start, end, court) - fictional club and customers
+    ("Coach Dana Lessons", date(2026, 12, 1), time(9, 0), time(11, 0), "Court 1"),
+    ("Tuesday Ladder Group", date(2026, 12, 1), time(16, 0), time(19, 0), "Court 2"),
+    ("Westside Seniors", date(2026, 12, 2), time(8, 0), time(10, 30), "Court 1"),
+    ("Ramos Family", date(2026, 12, 3), time(20, 0), time(23, 0), "Court 2"),
+    ("Coach Dana Lessons", date(2026, 12, 4), time(15, 0), time(17, 0), "Court 1"),
+    ("Ramos Family", date(2026, 12, 5), time(7, 0), time(9, 0), "Court 2"),
+    ("Westside Seniors", date(2026, 12, 6), time(13, 0), time(16, 0), "Court 1"),
+    ("Tuesday Ladder Group", date(2026, 12, 8), time(16, 0), time(19, 0), "Court 2"),
+    ("Coach Dana Lessons", date(2026, 12, 9), time(17, 30), time(19, 0), "Court 1"),
+    ("Ramos Family", date(2026, 12, 12), time(10, 0), time(12, 0), "Court 2"),
+    ("Westside Seniors", date(2026, 12, 13), time(6, 0), time(9, 0), "Court 1"),
+    ("Coach Dana Lessons", date(2026, 12, 14), time(21, 0), time(23, 0), "Court 1"),
+]
+PTC_CUSTOMERS = ["Coach Dana Lessons", "Tuesday Ladder Group", "Westside Seniors", "Ramos Family"]
+
+
+def prime_time_court_rental():
+    wb = Workbook()
+    se = wb.active
+    se.title = "Settings"
+    bk = wb.create_sheet("Bookings")
+    iv = wb.create_sheet("Invoice")
+    first, last = PTC_FIRST, PTC_LAST
+    inf, inl = PTC_INV_FIRST, PTC_INV_LAST
+    BA, BB, BF, BI, BJ, BK, BL = (f"Bookings!${c}${first}:${c}${last}" for c in "ABFIJKL")
+    HOL = "Settings!$A$11:$A$20"
+
+    # Settings tab
+    se["A1"] = "Settings: prime-time windows and rates"
+    se["A1"].font = Font(bold=True, size=13)
+    _settings_rows(se, [
+        (3, "Weekday prime starts", time(17, 0), "h:mm AM/PM", "Yellow. Monday to Friday."),
+        (4, "Weekday prime ends", time(22, 0), "h:mm AM/PM", "Yellow."),
+        (5, "Weekend prime starts", time(8, 0), "h:mm AM/PM", "Yellow. Saturday, Sunday and the holidays below."),
+        (6, "Weekend prime ends", time(14, 0), "h:mm AM/PM", "Yellow."),
+        (7, "Prime rate per hour", 48, USD, "Yellow."),
+        (8, "Non-prime rate per hour", 32, USD, "Yellow."),
+    ])
+    _head_row(se, 10, ["Holidays (weekend window)"], [26], height=22)
+    se["B10"] = "Yellow. Up to 10 dates that use the weekend window (blank in the sample)."
+    se["B10"].font = Font(italic=True)
+    for r in range(11, 21):
+        se[f"A{r}"].fill = INPUT_FILL
+        se[f"A{r}"].number_format = US_DATE
+    se["A22"] = "Settings check"
+    se["A22"].font = Font(bold=True)
+    se["B22"] = ('=IF(SUMPRODUCT(ISNUMBER(B3:B8)*1)<6,"Check: fill B3:B8 with times and rates",'
+                 'IF(OR(B4<=B3,B6<=B5),"Check: a prime window ends at or before it starts",'
+                 'IF(OR(B3>=1,B4>1,B5>=1,B6>1),"Check: windows are times of day (no dates)",'
+                 'IF(SUMPRODUCT((A11:A20<>"")*NOT(ISNUMBER(A11:A20)))>0,"Check: a holiday is not a date","OK"))))')
+    se["B22"].fill = FORMULA_FILL
+    se.column_dimensions["A"].width = 26
+    se.column_dimensions["B"].width = 14
+    se.column_dimensions["C"].width = 50
+    se.conditional_formatting.add("B22", FormulaRule(formula=['$B$22<>"OK"'], fill=ALERT_FILL))
+    se.conditional_formatting.add("B22", FormulaRule(formula=['$B$22="OK"'], fill=DONE_FILL))
+    hd_dv = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                           errorStyle="warning", error="Type a date, such as 12/24/2026.")
+    se.add_data_validation(hd_dv)
+    hd_dv.add("A11:A20")
+
+    # Bookings tab
+    bk["A1"] = "Bookings: one row per court booking"
+    bk["A1"].font = Font(bold=True, size=13)
+    bk["A2"] = ("Yellow. Times as 4:00 PM or 16:00. A booking that runs past midnight is not supported: "
+                "split it into two rows (to 11:59 PM and from 12:00 AM).")
+    bk["A2"].font = Font(italic=True)
+    _head_row(bk, first - 1, ["Customer", "Date", "Start", "End", "Court", "Hours", "Prime window starts",
+                              "Prime window ends", "Prime hours", "Non-prime hours", "Charge", "Check"],
+              [22, 12, 10, 10, 9, 8, 10, 10, 8, 9, 10, 52], height=46)
+    for r in range(first, last + 1):
+        for col in "ABCDE":
+            bk[f"{col}{r}"].fill = INPUT_FILL
+        bk[f"B{r}"].number_format = US_DATE
+        for col in "CDGH":
+            bk[f"{col}{r}"].number_format = "h:mm AM/PM"
+        hol = f"OR(WEEKDAY(B{r},2)>5,COUNTIF({HOL},B{r})>0)"
+        bk[f"F{r}"] = (f'=IF(OR(NOT(ISNUMBER(B{r})),NOT(ISNUMBER(C{r})),NOT(ISNUMBER(D{r}))),"",'
+                       f'IF(D{r}<=C{r},"",ROUND((D{r}-C{r})*24,2)))')
+        bk[f"G{r}"] = f'=IF(F{r}="","",IF({hol},Settings!$B$5,Settings!$B$3))'
+        bk[f"H{r}"] = f'=IF(F{r}="","",IF({hol},Settings!$B$6,Settings!$B$4))'
+        bk[f"I{r}"] = f'=IF(F{r}="","",ROUND(MAX(0,MIN(D{r},H{r})-MAX(C{r},G{r}))*24,2))'
+        bk[f"J{r}"] = f'=IF(F{r}="","",ROUND(F{r}-I{r},2))'
+        bk[f"K{r}"] = f'=IF(F{r}="","",ROUND(I{r}*Settings!$B$7+J{r}*Settings!$B$8,2))'
+        ov = (f'SUMPRODUCT(($E${first}:$E${last}=E{r})*($B${first}:$B${last}=B{r})'
+              f'*($C${first}:$C${last}<D{r})*($D${first}:$D${last}>C{r}))')
+        bk[f"L{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}="",E{r}=""),"",IF(A{r}="","Check: customer blank",'
+                       f'IF(NOT(ISNUMBER(B{r})),"Check: date must be a date",'
+                       f'IF(OR(NOT(ISNUMBER(C{r})),NOT(ISNUMBER(D{r}))),"Check: start and end must be times (type 4:00 PM)",'
+                       f'IF(OR(C{r}>=1,D{r}>1),"Check: start and end must be times of day (no dates)",'
+                       f'IF(D{r}<=C{r},"Check: end at or before start (past midnight: split into two rows)",'
+                       f'IF(AND(E{r}<>"",{ov}>1),"Check: overlaps another booking on this court",'
+                       f'IF(COUNTIF({HOL},B{r})>0,"Note: holiday (weekend window)",""))))))))')
+        bk[f"F{r}"].number_format = bk[f"I{r}"].number_format = bk[f"J{r}"].number_format = "0.00"
+        bk[f"K{r}"].number_format = USD
+        _fill_cells(bk, "FGHIJKL", [r], FORMULA_FILL, align_right=False)
+        for col in "FGHIJK":
+            bk[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, row in enumerate(PTC_BOOKINGS):
+        for col, v in zip("ABCDE", row):
+            bk[f"{col}{first + i}"] = v
+    bk.conditional_formatting.add(f"L{first}:L{last}", FormulaRule(formula=[f'LEFT($L{first},5)="Check"'], fill=ALERT_FILL))
+    bd_dv = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                           errorStyle="warning", error="Type a date, such as 12/01/2026.")
+    bt_dv = DataValidation(type="time", operator="between", formula1="0", formula2="0.999988426",
+                           allow_blank=True, errorStyle="warning", error="Type a time, such as 4:00 PM or 16:00.")
+    bk.add_data_validation(bd_dv)
+    bk.add_data_validation(bt_dv)
+    bd_dv.add(f"B{first}:B{last}")
+    bt_dv.add(f"C{first}:D{last}")
+    bk.freeze_panes = f"B{first}"
+
+    # Invoice tab
+    _settings_rows(iv, [(1, "Month", date(2026, 12, 1), "mmmm yyyy", "Yellow. Any day in the month to bill.")])
+    iv["A2"], iv["A3"] = "From", "To"
+    iv["B2"] = '=IF(ISNUMBER(B1),B1-DAY(B1)+1,"")'
+    iv["B3"] = '=IF(ISNUMBER(B1),EOMONTH(B1,0),"")'
+    for c in ("A2", "A3"):
+        iv[c].font = Font(bold=True)
+    for c in ("B2", "B3"):
+        iv[c].number_format = US_DATE
+        iv[c].fill = FORMULA_FILL
+        iv[c].alignment = Alignment(horizontal="right")
+    _head_row(iv, inf - 1, ["Customer", "Bookings", "Hours", "Prime hours", "Non-prime hours", "Charge"],
+              [32, 10, 9, 9, 10, 12], height=46)
+    mon = f'{BB},">="&$B$2,{BB},"<="&$B$3'
+    for r in range(inf, inl + 1):
+        iv[f"A{r}"].fill = INPUT_FILL
+        iv[f"B{r}"] = f'=IF(A{r}="","",COUNTIFS({BA},A{r},{mon},{BF},">=0"))'
+        for col, src in zip("CDEF", (BF, BI, BJ, BK)):
+            iv[f"{col}{r}"] = f'=IF(A{r}="","",SUMIFS({src},{BA},A{r},{mon}))'
+        for col in "CDE":
+            iv[f"{col}{r}"].number_format = "0.00"
+        iv[f"F{r}"].number_format = USD
+        iv[f"B{r}"].number_format = "0"
+        _fill_cells(iv, "BCDEF", [r], FORMULA_FILL)
+    for i, c in enumerate(PTC_CUSTOMERS):
+        iv[f"A{inf + i}"] = c
+    t = inl + 1
+    rows = ((t, "Customers listed above", None), (t + 1, "All bookings in the month", "all"),
+            (t + 2, "Bookings not on the list above", "diff"))
+    for r, lab, kind in rows:
+        iv[f"A{r}"] = lab
+        iv[f"A{r}"].font = Font(bold=True)
+        for col, src in zip("BCDEF", (None, BF, BI, BJ, BK)):
+            if kind is None:
+                iv[f"{col}{r}"] = f"=SUM({col}{inf}:{col}{inl})"
+            elif kind == "all":
+                iv[f"{col}{r}"] = (f'=COUNTIFS({mon},{BF},">=0")' if src is None else f"=SUMIFS({src},{mon})")
+            else:
+                iv[f"{col}{r}"] = f"=ROUND({col}{t + 1}-{col}{t},2)"
+            iv[f"{col}{r}"].number_format = USD if col == "F" else ("0" if col == "B" else "0.00")
+            iv[f"{col}{r}"].fill = FORMULA_FILL
+            iv[f"{col}{r}"].alignment = Alignment(horizontal="right")
+            iv[f"{col}{r}"].font = Font(bold=True)
+    _summary_block(iv, "A", "B", [
+        (t + 4, "Booking rows showing Check", f'=SUMPRODUCT((LEFT({BL},5)="Check")*1)', "0"),
+        (t + 5, "Check", f'=IF(NOT(ISNUMBER(B1)),"Check: type the month in B1",IF(Settings!B22<>"OK",Settings!B22,'
+                         f'IF(B{t + 4}>0,"Check the Bookings rows marked Check",'
+                         f'IF(B{t + 2}<>0,"Check: bookings this month for a customer not listed","OK"))))', "@"),
+    ])
+    iv.merge_cells(f"B{t + 5}:F{t + 5}")
+    iv.conditional_formatting.add(f"B{t + 5}", FormulaRule(formula=[f'$B${t + 5}<>"OK"'], fill=ALERT_FILL))
+    iv.conditional_formatting.add(f"B{t + 5}", FormulaRule(formula=[f'$B${t + 5}="OK"'], fill=DONE_FILL))
+    iv.column_dimensions["B"].width = 16
+    iv_dv = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                           errorStyle="warning", error="Type a date, such as 12/01/2026.")
+    iv.add_data_validation(iv_dv)
+    iv_dv.add("B1")
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Court Rental Hours Split Into Prime Time and Non-Prime (Weekday and Weekend Windows)",
+        "",
+        "1. Settings tab: the weekday prime window (5:00 PM to 10:00 PM in the sample), the weekend window (8:00 AM to 2:00 PM), the prime and non-prime rates per hour, and up to 10 holidays that use the weekend window.",
+        "2. Bookings tab: one row per booking: customer, date, start, end and court. Times as 4:00 PM or 16:00.",
+        f"3. Window, G{PTC_FIRST}:H{PTC_FIRST}: WEEKDAY(date, 2) > 5 (Saturday or Sunday) or a listed holiday picks the weekend window, else the weekday window.",
+        f"4. Prime hours, I{PTC_FIRST}: =ROUND(MAX(0, MIN(end, window end) - MAX(start, window start)) x 24, 2), the overlap of the booking with the window. Non-prime = hours - prime. Charge = prime x prime rate + non-prime x non-prime rate.",
+        "5. Invoice tab: pick the month in B1; per customer, SUMIFS of hours, prime, non-prime and charge for bookings from the 1st to EOMONTH. The bottom rows show bookings that month for customers not on the list.",
+        "6. In the sample (fictional club and customers, 12 bookings 12/01/2026 to 12/14/2026, prime $48.00, non-prime $32.00): 29.00 hours, 13.50 prime, 15.50 non-prime, $1,144.00. Coach Dana Lessons $280.00, Tuesday Ladder Group $256.00, Westside Seniors $304.00, Ramos Family $304.00. A Tuesday 4:00 PM to 7:00 PM booking is 2 prime + 1 non-prime = $128.00; Sunday 1:00 PM to 4:00 PM is 1 + 2 = $112.00.",
+        "7. Common mistake: one rate from the start time bills $1,112.00 for the same bookings: the Tuesday group pays $192.00 instead of $256.00, and the Sunday 1:00 PM booking is $144.00 instead of $112.00.",
+        "8. Check (column L): end at or before start (a booking past midnight: split it into two rows), times typed as text, a blank customer, two bookings on the same court that overlap.",
+        "9. Rates and windows are the club's own; the sheet says nothing about sales tax on court fees, waivers or membership contracts.",
+        "",
+        "Sample data is fictional (club, customers, bookings and rates). Type over the yellow cells with your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    bk.page_setup.orientation = "landscape"
+    bk.print_title_rows = f"{first - 1}:{first - 1}"
+    iv.print_title_rows = f"{inf - 1}:{inf - 1}"
+    wb.save(OUT / "tidy-tabs-prime-time-court-rental.xlsx")
+
+
+PCF_FIRST, PCF_LAST = 5, 54
+PCF_LINES = [
+    # (cost line, budget, spent so far, percent complete) - fictional brand video
+    ("Pre-production", 2400, 2650, 1.0), ("Crew days", 9600, 6000, 0.5), ("Gear rental", 3200, 2100, 0.6),
+    ("Location fees", 1800, 1800, 1.0), ("Editing", 6000, 1500, 0.2), ("Color and sound", 2500, 0, 0.0),
+    ("Music and stock footage", 900, 450, 0.5), ("Travel", 1200, 1350, 0.75),
+]
+
+
+def project_cost_forecast():
+    wb = Workbook()
+    li = wb.active
+    li.title = "Lines"
+    sm = wb.create_sheet("Summary")
+    first, last = PCF_FIRST, PCF_LAST
+    R = lambda col: f"Lines!${col}${first}:${col}${last}"  # noqa: E731
+
+    # Lines tab
+    _settings_rows(li, [
+        (1, "Project", "Brand video (fictional client)", "@", "Yellow."),
+        (2, "As of date", date(2026, 12, 11), US_DATE, "Yellow. The day you updated spent and percent complete."),
+    ], note_col="D")
+    li.merge_cells("B1:C1")
+    _head_row(li, first - 1, ["Cost line", "Budget", "Spent so far", "Percent complete", "Earned (budget x % done)",
+                              "Forecast if the rest goes to plan", "Forecast if the trend continues",
+                              "Over (+) / under (-) budget, trend", "Check"],
+              [26, 12, 12, 10, 12, 13, 13, 13, 52], height=58)
+    for r in range(first, last + 1):
+        for col in "ABCD":
+            li[f"{col}{r}"].fill = INPUT_FILL
+        li[f"E{r}"] = f'=IF(NOT(ISNUMBER(B{r})),"",ROUND(B{r}*MAX(0,MIN(1,N(D{r}))),2))'
+        li[f"F{r}"] = f'=IF(E{r}="","",IF(N(D{r})>=1,N(C{r}),ROUND(N(C{r})+B{r}-E{r},2)))'
+        li[f"G{r}"] = f'=IF(E{r}="","",IF(N(D{r})>=1,N(C{r}),IF(N(D{r})<=0,F{r},ROUND(N(C{r})/D{r},2))))'
+        li[f"H{r}"] = f'=IF(G{r}="","",ROUND(G{r}-B{r},2))'
+        li[f"I{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}=""),"",'
+                       f'IF(NOT(ISNUMBER(B{r})),"Check: budget must be a number (0 if none)",'
+                       f'IF(AND(C{r}<>"",NOT(ISNUMBER(C{r}))),"Check: spent must be a number",'
+                       f'IF(AND(D{r}<>"",NOT(ISNUMBER(D{r}))),"Check: percent must be a number (type 50%)",'
+                       f'IF(N(D{r})>1,"Check: percent over 100% (type 50%, not 50)",'
+                       f'IF(N(D{r})<0,"Check: percent below 0%",'
+                       f'IF(B{r}=0,"Check: no budget on this line (budget 0)",'
+                       f'IF(D{r}="","Check: percent complete blank (counted as 0%)",'
+                       f'IF(AND(N(D{r})=0,N(C{r})>0),"Check: money spent but 0% done (forecast = spent + budget)",'
+                       f'IF(AND(N(D{r})<1,N(C{r})>B{r}),"Note: already over budget",""))))))))))')
+        for col in "BCEFGH":
+            li[f"{col}{r}"].number_format = USD
+        li[f"D{r}"].number_format = "0%"
+        _fill_cells(li, "EFGHI", [r], FORMULA_FILL, align_right=False)
+        for col in "EFGH":
+            li[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, row in enumerate(PCF_LINES):
+        for col, v in zip("ABCD", row):
+            li[f"{col}{first + i}"] = v
+    li.conditional_formatting.add(f"I{first}:I{last}", FormulaRule(formula=[f'LEFT($I{first},5)="Check"'], fill=ALERT_FILL))
+    li.conditional_formatting.add(f"H{first}:H{last}",
+                                  FormulaRule(formula=[f'AND(ISNUMBER($H{first}),$H{first}>0)'], fill=ALERT_FILL))
+    pc_dv = DataValidation(type="decimal", operator="between", formula1="0", formula2="1", allow_blank=True,
+                           errorStyle="warning", error="Percent complete from 0% to 100% (type 50%).")
+    mn_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                           errorStyle="warning", error="A plain number, 0 or more.")
+    li.add_data_validation(pc_dv)
+    li.add_data_validation(mn_dv)
+    pc_dv.add(f"D{first}:D{last}")
+    mn_dv.add(f"B{first}:C{last}")
+    li.freeze_panes = f"B{first}"
+
+    # Summary tab
+    sm["A1"] = "Summary: what the project will really cost"
+    sm["A1"].font = Font(bold=True, size=13)
+    sm["A2"] = "All gray. Percent complete is your judgment of the work done, not the share of money spent."
+    sm["A2"].font = Font(italic=True)
+    sm.column_dimensions["A"].width = 46
+    sm.column_dimensions["B"].width = 30
+    _summary_block(sm, "A", "B", [
+        (4, "Project", '=Lines!B1&""', "@"),
+        (5, "As of", '=IF(ISNUMBER(Lines!B2),Lines!B2,"")', US_DATE),
+        (7, "Budget", f"=SUM({R('B')})", USD),
+        (8, "Spent so far", f"=SUM({R('C')})", USD),
+        (9, "% of budget spent", '=IF(N(B7)=0,"",B8/B7)', "0.0%"),
+        (10, "Budget left (spending only)", "=ROUND(B7-B8,2)", USD),
+        (11, "Work done, at budget prices (earned)", f"=SUM({R('E')})", USD),
+        (12, "% of the work done (earned / budget)", '=IF(N(B7)=0,"",B11/B7)', "0.0%"),
+        (13, "Planned work per dollar spent", '=IF(N(B8)=0,"",ROUND(B11/B8,2))', "0.00"),
+        (15, "Forecast if the rest goes to plan", f"=SUM({R('F')})", USD),
+        (16, "Over (+) / under (-) budget, plan", "=ROUND(B15-B7,2)", USD),
+        (17, "Forecast if the trend continues", f"=SUM({R('G')})", USD),
+        (18, "Over (+) / under (-) budget, trend", "=ROUND(B17-B7,2)", USD),
+        (20, "Line with the largest overrun (trend)",
+         f'=IF(COUNT({R("H")})=0,"",IF(MAX({R("H")})<=0,"None",INDEX({R("A")},MATCH(MAX({R("H")}),{R("H")},0))))', "@"),
+        (21, "Its overrun (trend)", f'=IF(COUNT({R("H")})=0,"",MAX(0,MAX({R("H")})))', USD),
+        (22, "Lines showing Check", f'=SUMPRODUCT((LEFT({R("I")},5)="Check")*1)', "0"),
+        (23, "Check", '=IF(N(B7)=0,"Check: type budgets on the Lines tab",'
+                      'IF(B22>0,"Check the Lines rows marked Check","OK"))', "@"),
+    ])
+    for c in ("B15", "B17"):
+        sm[c].font = Font(bold=True)
+    sm.conditional_formatting.add("B16", FormulaRule(formula=["AND(ISNUMBER($B$16),$B$16>0)"], fill=ALERT_FILL))
+    sm.conditional_formatting.add("B18", FormulaRule(formula=["AND(ISNUMBER($B$18),$B$18>0)"], fill=ALERT_FILL))
+    sm.conditional_formatting.add("B23", FormulaRule(formula=['$B$23<>"OK"'], fill=ALERT_FILL))
+    sm.conditional_formatting.add("B23", FormulaRule(formula=['$B$23="OK"'], fill=DONE_FILL))
+    sm["A25"] = ("Plan: spent + the budget for the work not done yet. Trend: spent / percent complete (the rest costs "
+                 "what the done part did). 0% lines use plan; 100% lines use what was spent.")
+    sm["A25"].font = Font(italic=True)
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Project Final Cost Forecast From Percent Complete (Line by Line)",
+        "",
+        "1. Lines tab: the project and as-of date, then one row per cost line: budget, spent so far and percent complete (your judgment of the work done, not the share of money spent; type 50%).",
+        f"2. Earned, E{PCF_FIRST}: =budget x percent complete, the budget value of the work done (a percent typed over 100% or below 0% counts as 100% or 0% here and shows Check).",
+        f"3. Forecast if the rest goes to plan, F{PCF_FIRST}: =spent + budget - earned. Forecast if the trend continues, G{PCF_FIRST}: =spent / percent complete. A 100% line forecasts what was spent; a 0% line uses the plan forecast (no trend yet).",
+        "4. Summary tab: budget, spent, % spent, earned, % done, planned work per dollar spent, both forecasts and over/under, and the line with the largest overrun.",
+        "5. In the sample (fictional brand video, 8 cost lines): budget $27,600.00, spent $15,850.00 (57.4%), earned $13,470.00 (48.8% done), $0.85 of planned work per dollar. Forecast $29,980.00 if the rest goes to plan (over $2,380.00) and $32,650.00 if the trend continues (over $5,050.00). Largest overrun: Crew days, $12,000.00 on a $9,600.00 budget.",
+        "6. Common mistakes: \"57.4% spent, $11,750.00 left\" reads as under budget. Spent / the plain average of the line percents (56.875%) says $27,868.13, about on budget. Spent / percent on a 0% line is #DIV/0!.",
+        "7. Check (column I): a percent over 100% (usually typed as 50 instead of 50%), money spent on a 0% line (a deposit), a line with no budget, a blank percent (counted as 0%). \"Already over budget\" is a note.",
+        "8. Terms some sites use: earned = earned value (EV), plan forecast = EAC with remaining work at budget, trend forecast = EAC = actual cost / percent complete.",
+        "9. This is a forecast from your own numbers. The sheet gives no contract, change-order or client-billing advice.",
+        "",
+        "Sample data is fictional (project, client, budget and spending). Type over the yellow cells with your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    li.page_setup.orientation = "landscape"
+    li.print_title_rows = f"{first - 1}:{first - 1}"
+    wb.save(OUT / "tidy-tabs-project-cost-forecast.xlsx")
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     inventory()
@@ -34808,4 +35753,9 @@ if __name__ == "__main__":
     membership_freeze_tracker()
     csa_pickup_schedule()
     maple_sap_to_syrup()
+    job_stage_days()
+    open_to_buy_plan()
+    laundromat_collections()
+    prime_time_court_rental()
+    project_cost_forecast()
     print("\n".join(sorted(p.name for p in OUT.iterdir())))

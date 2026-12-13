@@ -48,6 +48,17 @@ function usedTitlesAndLabels() {
   return { titles, labels: [...labels] };
 }
 
+// The model sometimes ignores the "do not repeat" list (2026-12-13 it re-wrote
+// "How to Track Gift Card Balances and Redemptions", already published
+// 2026-12-09), so duplicates are rejected in code too.
+function normTitle(title) {
+  return String(title || "")
+    .toLowerCase()
+    .replace(/\b(in|and|with|for|to|a|an|the|how|excel|google|sheets)\b/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
 function slugify(title) {
   return title
     .toLowerCase()
@@ -142,7 +153,15 @@ async function main() {
   for (let i = 0; i < count; i++) {
     try {
       const { titles: usedTitles, labels: usedLabels } = usedTitlesAndLabels();
-      const draft = await draftPost({ usedTitles, usedLabels, topicsSeed, styleGuide });
+      const usedNorm = new Set(usedTitles.map(normTitle));
+      let draft = "";
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        draft = await draftPost({ usedTitles, usedLabels, topicsSeed, styleGuide });
+        const t = normTitle(parseFrontmatter(draft).meta.title);
+        if (!usedNorm.has(t)) break;
+        console.warn(`Attempt ${attempt}: "${parseFrontmatter(draft).meta.title}" repeats an existing post, drafting again.`);
+        if (attempt === 3) throw new Error("model kept repeating existing titles");
+      }
       let fixed = draft;
       try {
         fixed = await factCheckAndFix(draft);
@@ -151,6 +170,7 @@ async function main() {
       }
       const { meta, body } = parseFrontmatter(fixed);
       if (!meta.title || !body) throw new Error("generated file has no title or body");
+      if (usedNorm.has(normTitle(meta.title))) throw new Error(`"${meta.title}" repeats an existing post`);
       if (MODE === "fallback" && /\]\((?!https?:)/.test(body)) throw new Error("fallback post links a repo file");
       const filename = `${today}-${tag}-${String(i + 1).padStart(2, "0")}-${slugify(meta.title)}.md`;
       writeFileSync(join(outDir, filename), fixed + "\n");

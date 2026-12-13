@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-add-membership-freeze-days-to.html
 title: How to Add Membership Freeze Days to an End Date in Excel and Google Sheets
 labels: excel-formulas, small-business, dates
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template with 7 fictional members, a copy with the as-of date moved a day, edge-case copies (starts on the 31st and on 02/29, freeze days over the limit, overlapping freezes, a name typed two ways, months typed as text, a blank start, a freeze before the membership, end before start, an open freeze after the as-of date, a member not on Members, a freeze end typed as text), 2 trap copies (end - start without +1, a blank freeze end used as 0) and 200 random workbooks checked against a Python model; 1,016,421 cell checks, 0 mismatches, 0 error values. Not opened in Excel or Google Sheets.

@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-schedule-csa-pickups-with-every.html
 title: How to Schedule CSA Pickups With Every-Other-Week Half Shares in Excel and Google Sheets
 labels: excel-formulas, small-business, scheduling, dates
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template plus edge-case copies (last date off the pickup weekday, a closed date that is not a pickup day, a closed date typed as text, a member starting after the last pickup, a Half share starting on the closed week and on a Saturday, a Half share with no group, a Full share with a group, a name typed twice in different case, a "Quarter" share, a 35-week season, a blank first date), 2 trap copies (A/B by ISODD(WEEKNUM(date)) and a half share as 0.5 box) and 200 random workbooks checked against a Python date-by-date model; 353,736 cell checks, 0 mismatches, 0 error values. Not opened in Excel or Google Sheets.

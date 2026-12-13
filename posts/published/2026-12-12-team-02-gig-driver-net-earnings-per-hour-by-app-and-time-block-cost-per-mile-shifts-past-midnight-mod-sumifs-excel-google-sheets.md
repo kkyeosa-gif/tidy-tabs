@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-track-gig-driver-earnings-per.html
 title: How to Track Gig Driver Earnings Per Hour by App in Excel and Google Sheets
 labels: excel-formulas, small-business, expenses
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template with 12 fictional shifts, edge-case copies (start = end, a 15.50 hour shift, miles and dates typed as text, a start time typed as text, an app not on the list, a lower case app name, a missing end time, a blank cost per mile, blocks with no 0 block, no shifts), 2 trap copies (average of shift rates, end - start without MOD) and 200 random workbooks checked against a Python model; 739,640 cell checks, 0 mismatches, 0 error values. Not opened in Excel or Google Sheets.

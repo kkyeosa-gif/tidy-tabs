@@ -404,3 +404,10 @@
 - How to Add Membership Freeze Days to an End Date in Excel and Google Sheets - `2026-12-12-team-03-gym-membership-end-date-with-freezes-freeze-days-added-open-freeze-expiring-soon-edate-sumifs-excel-google-sheets`
 - How to Schedule CSA Pickups With Every-Other-Week Half Shares in Excel and Google Sheets - `2026-12-12-team-04-csa-farm-share-pickup-schedule-half-shares-every-other-week-skip-closed-week-weekly-box-counts-countifs-excel-google-sheets`
 - How to Estimate Maple Syrup From Sap With the Rule of 86 in Excel and Google Sheets - `2026-12-12-team-05-maple-sap-to-syrup-rule-of-86-by-sugar-percent-season-yield-jars-to-fill-int-sumproduct-excel-google-sheets`
+
+## 2026-12-13 리서처 추가 5개 (검색 데이터 없음 - tasks/search-stats.md 없음, 3-gate 기준만 적용, 예상값은 Python 계획값 - LibreOffice/Excel/Sheets 미확인, 빌더 재계산 값이 우선, 상세는 tasks/team-topics-2026-12-13.md)
+- How to Find How Many Days Each Job Spent in Each Stage in Excel and Google Sheets - `2026-12-13-team-01-job-status-log-days-in-each-stage-next-step-same-job-key-index-match-slowest-stage-jobs-in-stage-now-averageifs-excel-google-sheets`
+- How to Build an Open-to-Buy Plan for a Small Shop in Excel and Google Sheets - `2026-12-13-team-02-retail-open-to-buy-plan-by-month-planned-sales-markdowns-end-of-month-stock-minus-on-order-at-retail-and-cost-sumifs-eomonth-excel-google-sheets`
+- How to Check Laundromat Collections Against Meter Readings in Excel and Google Sheets - `2026-12-13-team-03-laundromat-machine-counter-readings-cycles-with-meter-rollover-expected-cash-vs-collected-over-short-by-machine-mod-maxifs-excel-google-sheets`
+- How to Split Court Rental Hours Into Prime Time and Non-Prime Rates in Excel and Google Sheets - `2026-12-13-team-04-court-rental-split-booking-hours-into-prime-time-and-non-prime-weekday-and-weekend-windows-monthly-customer-invoice-min-max-sumifs-excel-google-sheets`
+- How to Forecast a Project's Final Cost From Percent Complete in Excel and Google Sheets - `2026-12-13-team-05-project-budget-forecast-final-cost-from-percent-complete-earned-value-estimate-at-completion-by-cost-line-over-under-budget-excel-google-sheets`

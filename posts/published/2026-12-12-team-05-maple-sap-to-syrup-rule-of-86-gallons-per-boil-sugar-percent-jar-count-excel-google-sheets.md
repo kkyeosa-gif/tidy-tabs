@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-estimate-maple-syrup-from-sap.html
 title: How to Estimate Maple Syrup From Sap With the Rule of 86 in Excel and Google Sheets
 labels: excel-formulas, small-business, inventory
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template with its sample season, edge-case copies (sugar typed as 0.02, a boil with no reading, actual syrup typed, sap blank or typed as text, sugar above 6, taps 0 or blank, 50 quarts wanted, jar sizes out of order, syrup to pack typed over, a text jar size), a trap copy (flat 40:1, the late boil at 40:1, a plain average of the readings) and 200 random workbooks checked against a Python model; 110,416 cell checks, 0 mismatches, 0 error values. Not opened in Excel or Google Sheets.

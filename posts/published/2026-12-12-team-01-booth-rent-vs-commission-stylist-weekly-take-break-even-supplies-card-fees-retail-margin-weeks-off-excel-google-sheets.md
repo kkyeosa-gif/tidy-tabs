@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-compare-booth-rent-and.html
 title: How to Compare Booth Rent and Commission Pay in Excel and Google Sheets
 labels: excel-formulas, small-business, sales
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation): the template with 13 sample weeks, edge-case copies (a percent typed as 45, costs above 100%, a week off left blank, retail with no services, sales typed as text, a text date, no weeks logged, a blank term, monthly rent converted, 52 weeks off), trap copies (rent / (1 - commission %), no rent in weeks off, 52 working weeks) and 200 random workbooks checked against a Python model; 58,032 cell checks, 0 mismatches, 0 error values. Not opened in Excel or Google Sheets.

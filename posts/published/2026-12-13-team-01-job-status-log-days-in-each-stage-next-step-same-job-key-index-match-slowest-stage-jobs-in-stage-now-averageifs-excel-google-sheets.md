@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-find-how-many-days-each-job.html
 title: How to Find How Many Days Each Job Spent in Each Stage in Excel and Google Sheets
 labels: excel-formulas, small-business, dates, orders
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation of the template with its fictional sample data, edge cases and 200 random sets checked against a Python model); not tested in Excel or Google Sheets

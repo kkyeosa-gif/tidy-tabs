@@ -1760,7 +1760,57 @@ def heroes_2026_12_13_05():
          render(compact_copy(src, "Lines", 12, "pcf", labels=labels), "Lines", hide_cols="I", name="pcf"))
 
 
+T_1214 = "templates/"
+D_1214 = "images/2026-12-14-team-0%d-%s/"
+
+
+def heroes_2026_12_14_01():
+    src = T_1214 + "tidy-tabs-cleaning-bid-calculator.xlsx"
+    labels = {"C1": "Yellow", "C2": "Yellow", "C3": "Yellow", "C4": "Yellow", "C5": "Yellow", "C6": "Yellow", "C7": "Yellow"}
+    save(D_1214 % (1, "commercial-cleaning-bid-from-production-rates-square-feet-per-hour-by-area-type-visits-per-week-monthly-price-with-profit-margin-roundup-excel-google-sheets") + "cleaning-bid-calculator-template.png",
+         render(compact_copy(src, "Bid", 56, "cbc", hide_rows=list(range(18, 41)) + [42, 55], labels=labels), "Bid", hide_cols="J", name="cbc"))
+
+
+def heroes_2026_12_14_02():
+    src = T_1214 + "tidy-tabs-cycle-count-schedule.xlsx"
+    weeks = compact_copy(src, "Weeks", 62, "ccs-weeks", hide_rows=list(range(19, 57)) + [57],
+                         labels={"A1": "Weeks: items to count each week", "A2": "Weeks 1-14 of 52 shown"})
+    sheet = compact_copy(src, "Count Sheet", 9, "ccs-sheet")
+    save(D_1214 % (2, "inventory-cycle-count-schedule-by-abc-class-spread-items-evenly-across-52-weeks-weekly-count-sheet-mod-countifs-excel-google-sheets") + "cycle-count-schedule-template.png",
+         render(weeks, "Weeks", name="ccs-weeks"),
+         render(sheet, "Count Sheet", hide_cols="G", widths={"C": 22}, name="ccs-sheet"))
+
+
+def heroes_2026_12_14_03():
+    src = T_1214 + "tidy-tabs-dog-walk-hours-overlap.xlsx"
+    walks = compact_copy(src, "Walks", 15, "dwh-walks", hide_rows=[1, 2, 3])
+    days = compact_copy(src, "Days", 68, "dwh-days", hide_rows=[1, 2, 3] + list(range(9, 57)) + list(range(60, 68)))
+    save(D_1214 % (3, "total-hours-without-double-counting-overlapping-time-entries-dog-walker-group-walks-covered-until-maxifs-excel-google-sheets") + "dog-walk-hours-overlap-template.png",
+         render(walks, "Walks", hide_cols="BFGHJN", name="dwh-walks"),
+         render(days, "Days", hide_cols="FGJKL", name="dwh-days"))
+
+
+def heroes_2026_12_14_04():
+    src = T_1214 + "tidy-tabs-oee-shift-log.xlsx"
+    labels = {"C1": "Yellow: shifts dated from this day...", "C2": "Yellow: ...to this day"}
+    save(D_1214 % (4, "oee-overall-equipment-effectiveness-from-shift-log-availability-performance-quality-by-machine-from-totals-sumifs-excel-google-sheets") + "oee-by-machine-summary-template.png",
+         render(compact_copy(src, "Summary", 21, "oee", hide_rows=list(range(7, 16)) + [17], labels=labels), "Summary", hide_cols="DEN", widths={"A": 37}, name="oee"))
+
+
+def heroes_2026_12_14_05():
+    src = T_1214 + "tidy-tabs-silver-jewelry-repricing.xlsx"
+    labels = {"A1": "Silver price list: which pieces to reprice at today's spot"}
+    save(D_1214 % (5, "reprice-sterling-silver-jewelry-when-spot-price-changes-pennyweight-troy-ounce-metal-cost-change-roundup-excel-google-sheets") + "silver-jewelry-repricing-template.png",
+         render(compact_copy(src, "Pieces", 14, "sjr", labels=labels), "Pieces", hide_cols="LM", name="sjr"))
+
+
 def main():
+    if "--only-2026-12-14" in sys.argv:
+        for n in "123456789":
+            fn = globals().get(f"heroes_2026_12_14_0{n}")
+            if fn and (not any(a.startswith("--only-2026-12-14-0") for a in sys.argv) or f"--only-2026-12-14-0{n}" in sys.argv):
+                fn()
+        return
     if "--only-2026-12-13" in sys.argv:
         for n in "123456789":
             fn = globals().get(f"heroes_2026_12_13_0{n}")

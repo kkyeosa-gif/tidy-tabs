@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-split-court-rental-hours-into.html
 title: How to Split Court Rental Hours Into Prime Time and Non-Prime Rates in Excel and Google Sheets
 labels: excel-formulas, small-business, invoicing
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation of the template with its fictional sample data, edge cases and 200 random sets checked against a Python model); not tested in Excel or Google Sheets

@@ -35427,6 +35427,1077 @@ def project_cost_forecast():
     li.print_title_rows = f"{first - 1}:{first - 1}"
     wb.save(OUT / "tidy-tabs-project-cost-forecast.xlsx")
 
+CBC_FIRST, CBC_LAST = 10, 39
+CBC_RATE_FIRST, CBC_RATE_LAST = 5, 24
+CBC_RATES = [
+    # (area type, sq ft per hour) - fictional production rates; time your own crew
+    ("Office (carpet)", 2800), ("Lobby and hallway", 3500), ("Conference room", 3000),
+    ("Break room", 1200), ("Restroom", 450), ("Storage room", 5000),
+]
+CBC_AREAS = [
+    # (area, area type, sq ft, times per week or None = every visit) - fictional office
+    ("Front lobby", "Lobby and hallway", 900, None), ("Private offices (8)", "Office (carpet)", 2400, None),
+    ("Open work area", "Office (carpet)", 3200, None), ("Hallways", "Lobby and hallway", 1100, None),
+    ("Conference room", "Conference room", 600, 2), ("Break room", "Break room", 350, None),
+    ("Restrooms (2)", "Restroom", 360, None), ("File and storage room", "Storage room", 400, 1),
+]
+
+
+def cleaning_bid_calculator():
+    wb = Workbook()
+    rt = wb.active
+    rt.title = "Rates"
+    bd = wb.create_sheet("Bid")
+    first, last = CBC_FIRST, CBC_LAST
+    rf, rl = CBC_RATE_FIRST, CBC_RATE_LAST
+    tot = last + 2  # 41
+    RA, RB = f"Rates!$A${rf}:$A${rl}", f"Rates!$B${rf}:$B${rl}"
+
+    # Rates tab
+    rt["A1"] = "Production rates: square feet one cleaner finishes in an hour, by area type"
+    rt["A1"].font = Font(bold=True, size=13)
+    rt["A2"] = "Sample rates are made up. Time your own crew."
+    rt["A2"].font = Font(italic=True)
+    _head_row(rt, rf - 1, ["Area type", "Sq ft per hour", "Minutes per 1,000 sq ft", "Areas on Bid", "Check"],
+              [26, 12, 13, 10, 48], height=44)
+    for r in range(rf, rl + 1):
+        rt[f"A{r}"].fill = rt[f"B{r}"].fill = INPUT_FILL
+        rt[f"B{r}"].number_format = "#,##0"
+        rt[f"C{r}"] = f'=IF(OR(A{r}="",N(B{r})<=0),"",ROUND(1000/B{r}*60,1))'
+        rt[f"D{r}"] = f'=IF(A{r}="","",COUNTIF(Bid!$B${first}:$B${last},A{r}))'
+        rt[f"E{r}"] = (f'=IF(AND(A{r}="",B{r}=""),"",IF(A{r}="","Check: area type blank",'
+                       f'IF(COUNTIF($A${rf}:$A${rl},A{r})>1,"Check: area type listed twice",'
+                       f'IF(OR(NOT(ISNUMBER(B{r})),N(B{r})<=0),"Check: sq ft per hour must be a number above 0",""))))')
+        rt[f"C{r}"].number_format = "0.0"
+        rt[f"D{r}"].number_format = "0"
+        _fill_cells(rt, "CDE", [r], FORMULA_FILL, align_right=False)
+        for col in "CD":
+            rt[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, (name, rate) in enumerate(CBC_RATES):
+        rt[f"A{rf + i}"], rt[f"B{rf + i}"] = name, rate
+    rt.conditional_formatting.add(f"E{rf}:E{rl}", FormulaRule(formula=[f'LEFT($E{rf},5)="Check"'], fill=ALERT_FILL))
+    rate_dv = DataValidation(type="decimal", operator="greaterThan", formula1="0", allow_blank=True,
+                             errorStyle="warning", error="Square feet per hour, a number above 0.")
+    rt.add_data_validation(rate_dv)
+    rate_dv.add(f"B{rf}:B{rl}")
+    rt.freeze_panes = f"A{rf}"
+
+    # Bid tab: inputs
+    _settings_rows(bd, [
+        (1, "Customer", "Maple Street Offices", "@", "Yellow. Fictional customer."),
+        (2, "Visits per week", 5, "0", "Yellow. Nights the crew cleans this site (1 to 7)."),
+        (3, "Labor cost per hour", 24, USD, "Yellow. Your own number for one cleaner-hour."),
+        (4, "Supplies % of labor", 0.08, "0.0%", "Yellow. Type 8%, not 8."),
+        (5, "Profit margin", 0.2, "0.0%", "Yellow. Share of the price you keep. Type 20%, under 100%."),
+        (6, "Minimum monthly price", 600, USD, "Yellow. The smallest contract you take."),
+        (7, "Round price up to", 5, USD, "Yellow. $5.00 rounds $2,638.89 up to $2,640.00."),
+    ], note_col="C")
+    _head_row(bd, first - 1, ["Area", "Area type", "Sq ft", "Times per week (blank = every visit)",
+                              "Sq ft per hour", "Minutes per cleaning", "Times per week used",
+                              "Hours per week", "Share of hours", "Check"],
+              [34, 20, 10, 12, 10, 10, 10, 10, 9, 52], height=58)
+    for r in range(first, last + 1):
+        for col in "ABCD":
+            bd[f"{col}{r}"].fill = INPUT_FILL
+        bd[f"E{r}"] = f'=IF(B{r}="","",IFERROR(N(INDEX({RB},MATCH(B{r},{RA},0))),""))'
+        bd[f"F{r}"] = f'=IF(OR(N(E{r})<=0,N(C{r})<=0),"",ROUND(C{r}/E{r}*60,1))'
+        bd[f"G{r}"] = f'=IF(B{r}="","",IF(D{r}="",N($B$2),D{r}))'
+        bd[f"H{r}"] = f'=IF(OR(N(E{r})<=0,G{r}=""),"",MAX(0,N(C{r}))/E{r}*MAX(0,N(G{r})))'
+        bd[f"I{r}"] = f'=IF(OR(H{r}="",N($H${tot})=0),"",H{r}/$H${tot})'
+        bd[f"J{r}"] = (f'=IF(A{r}&B{r}&C{r}&D{r}="","",IF(B{r}="","Check: pick an area type",'
+                       f'IF(E{r}="","Check: area type not on Rates (spelling or a space)",'
+                       f'IF(N(E{r})<=0,"Check: no sq ft per hour on Rates for this type",'
+                       f'IF(N(C{r})<=0,"Check: sq ft missing",'
+                       f'IF(AND(D{r}<>"",OR(NOT(ISNUMBER(D{r})),N(D{r})<0)),"Check: times per week must be 0 or more",'
+                       f'IF(N(G{r})>N($B$2),"Check: more times than visits",'
+                       f'IF(N(G{r})=0,"Note: 0 times a week (not priced)",""))))))))')
+        bd[f"C{r}"].number_format = "#,##0"
+        bd[f"D{r}"].number_format = "0"
+        bd[f"E{r}"].number_format = "#,##0"
+        bd[f"F{r}"].number_format = "0.0"
+        bd[f"G{r}"].number_format = "0"
+        bd[f"H{r}"].number_format = "0.00"
+        bd[f"I{r}"].number_format = "0.0%"
+        _fill_cells(bd, "EFGHIJ", [r], FORMULA_FILL, align_right=False)
+        for col in "EFGHI":
+            bd[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, (area, kind, sqft, times) in enumerate(CBC_AREAS):
+        r = first + i
+        bd[f"A{r}"], bd[f"B{r}"], bd[f"C{r}"] = area, kind, sqft
+        if times is not None:
+            bd[f"D{r}"] = times
+    bd[f"A{tot}"] = "Total"
+    bd[f"A{tot}"].font = Font(bold=True)
+    bd[f"C{tot}"] = f"=SUM(C{first}:C{last})"
+    bd[f"H{tot}"] = f"=SUM(H{first}:H{last})"
+    bd[f"C{tot}"].number_format = "#,##0"
+    bd[f"H{tot}"].number_format = "0.00"
+    _fill_cells(bd, "CH", [tot], FORMULA_FILL)
+    for col in "CH":
+        bd[f"{col}{tot}"].font = Font(bold=True)
+    type_dv = DataValidation(type="list", formula1=f"={RA}", allow_blank=True, errorStyle="warning",
+                             error="Pick an area type from the Rates tab.")
+    num_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                            errorStyle="warning", error="A plain number, 0 or more.")
+    pct_dv = DataValidation(type="decimal", operator="between", formula1="0", formula2="0.99", allow_blank=True,
+                            errorStyle="warning", error="Type the margin as a percent under 100% (20%, not 20).")
+    vis_dv = DataValidation(type="whole", operator="between", formula1="1", formula2="7", allow_blank=False,
+                            errorStyle="warning", error="Visits per week, 1 to 7.")
+    for dv in (type_dv, num_dv, pct_dv, vis_dv):
+        bd.add_data_validation(dv)
+    type_dv.add(f"B{first}:B{last}")
+    num_dv.add(f"C{first}:D{last}")
+    num_dv.add("B3")
+    num_dv.add("B4")
+    num_dv.add("B6:B7")
+    pct_dv.add("B5")
+    vis_dv.add("B2")
+
+    # Bid tab: price block (labels in A, formulas in B, how in C)
+    p = tot + 2  # 43
+    H = f"H{tot}"
+    _summary_block(bd, "A", "B", [
+        (p, "Hours per month", f"={H}*52/12", "0.00"),
+        (p + 1, "Labor per month", f"=ROUND(B{p}*N(B3),2)", USD),
+        (p + 2, "Supplies per month", f"=ROUND(B{p + 1}*N(B4),2)", USD),
+        (p + 3, "Cost per month", f"=B{p + 1}+B{p + 2}", USD),
+        (p + 4, "Price before rounding", f'=IF(OR(N({H})=0,NOT(ISNUMBER(B5)),N(B5)<0,N(B5)>=1),"",B{p + 3}/(1-B5))', USD),
+        (p + 5, "Monthly price",
+         f'=IF(B{p + 4}="","",MAX(N(B6),IF(N(B7)>0,ROUNDUP(B{p + 4}/B7,0)*B7,ROUND(B{p + 4},2))))', USD),
+        (p + 6, "Visits per month", "=N(B2)*52/12", "0.00"),
+        (p + 7, "Price per visit", f'=IF(OR(B{p + 5}="",N(B{p + 6})=0),"",ROUND(B{p + 5}/B{p + 6},2))', USD),
+        (p + 8, "Price per sq ft per month", f'=IF(OR(B{p + 5}="",N(C{tot})=0),"",ROUND(B{p + 5}/C{tot},3))',
+         '"$"#,##0.000'),
+        (p + 9, "Profit per month", f'=IF(B{p + 5}="","",B{p + 5}-B{p + 3})', USD),
+        (p + 10, "Margin (profit / price)", f'=IF(OR(B{p + 5}="",N(B{p + 5})=0),"",B{p + 9}/B{p + 5})', "0.0%"),
+        (p + 11, "Hours per visit (average)", f'=IF(N(B2)=0,"",ROUND({H}/B2,2))', "0.00"),
+        (p + 12, "Area rows showing Check", f'=COUNTIF(J{first}:J{last},"Check*")', "0"),
+        (p + 13, "Check",
+         '=IF(OR(NOT(ISNUMBER(B2)),N(B2)<1,N(B2)>7),"Check: visits per week must be 1 to 7",'
+         'IF(N(B3)<=0,"Check: type a labor cost per hour",'
+         'IF(OR(NOT(ISNUMBER(B4)),N(B4)<0,N(B4)>=1),"Check: supplies % (type 8%, not 8)",'
+         'IF(OR(NOT(ISNUMBER(B5)),N(B5)<0,N(B5)>=1),"Check: margin must be under 100% (type 20%, not 20)",'
+         f'IF(N({H})=0,"Check: no areas priced yet",'
+         f'IF(B{p + 12}>0,"Check the area rows marked Check","OK"))))))', "@"),
+    ])
+    hows = ["Hours per week (H41) x 52 / 12", "Hours x labor cost, to the cent", "Labor x supplies %",
+            "Labor + supplies", "Cost / (1 - margin)",
+            "Rounded up to B7, never under the minimum in B6", "Visits per week x 52 / 12",
+            "Monthly price / visits per month", "Monthly price / total sq ft (C41)", "Price - cost",
+            "Profit / price", "Hours per week / visits per week", "Rows with Check in column J"]
+    for i, t in enumerate(hows):
+        bd[f"C{p + i}"] = t
+        bd[f"C{p + i}"].font = Font(italic=True)
+    bd[f"B{p + 5}"].font = Font(bold=True)
+    bd[f"A{p + 5}"].font = Font(bold=True, size=12)
+    bd["B1"].alignment = Alignment(horizontal="left")
+    bd.conditional_formatting.add(f"J{first}:J{last}", FormulaRule(formula=[f'LEFT($J{first},5)="Check"'],
+                                                                   fill=ALERT_FILL))
+    bd.conditional_formatting.add("B5", FormulaRule(formula=["OR(NOT(ISNUMBER($B$5)),$B$5<0,$B$5>=1)"],
+                                                    fill=ALERT_FILL))
+    ck = f"B{p + 13}"
+    bd[ck].alignment = Alignment(horizontal="left")
+    bd.conditional_formatting.add(ck, FormulaRule(formula=[f'${ck[0]}${ck[1:]}<>"OK"'], fill=ALERT_FILL))
+    bd.conditional_formatting.add(ck, FormulaRule(formula=[f'${ck[0]}${ck[1:]}="OK"'], fill=DONE_FILL))
+    bd[f"A{p + 15}"] = (f"To hand the customer a price without your costs, hide rows {p}-{p + 4} "
+                        "(select them, right-click > Hide) before printing.")
+    bd[f"A{p + 15}"].font = Font(italic=True)
+    bd.freeze_panes = f"A{first}"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Commercial Cleaning Bid From Production Rates (Monthly Price With Profit Margin)",
+        "",
+        f"1. Rates tab: one row per area type with the square feet one cleaner finishes in an hour (rows {rf}-{rl}). The sample rates are made up: time your own crew on each kind of area.",
+        f"2. Bid tab: customer, visits per week, labor cost per hour, supplies % of labor, profit margin, minimum monthly price and round-up step in B1:B7 (yellow).",
+        f"3. Area rows {first}-{last}: area name, area type (dropdown from Rates), square feet, and times per week only when it is not every visit (a conference room twice a week, storage once).",
+        f"4. Each row: sq ft per hour from Rates (INDEX/MATCH), minutes per cleaning = sq ft / rate x 60, hours per week = sq ft / rate x times per week, and its share of the hours.",
+        f"5. Price block: hours per month = hours per week x 52 / 12; labor and supplies rounded to the cent; price = cost / (1 - margin), rounded up to B7 with ROUNDUP, and never under the minimum in B6.",
+        "6. In the sample (fictional office, 8 areas, 9,310 sq ft, 5 nights a week): 18.80 hours a week, 81.45 hours a month, labor $1,954.73, supplies $156.38, cost $2,111.11, price $2,640.00 a month ($121.85 a visit). Restrooms are 360 of 9,310 sq ft (3.9%) but 4.00 of the 18.80 hours (21.3%).",
+        "7. Common mistakes: one blended 2,800 sq ft an hour for every area gives $2,335.00 (restrooms priced like carpet); 4 weeks a month instead of 52 / 12 gives $2,440.00; a 20% markup on cost instead of a 20% margin gives $2,535.00 (a real margin of 16.7%).",
+        "8. Check (column J and B56): an area type not on Rates (often a trailing space), sq ft missing, more times a week than visits, a margin typed as 20 instead of 20%. 0 times a week leaves the area out (a note, not a Check).",
+        f"9. More than {last - first + 1} areas: insert rows above row {last} so the totals in row {tot} still include them. More area types: use the empty Rates rows up to row {rl}.",
+        f"10. To show the customer only the price, hide rows {p}-{p + 4} (hours, labor, supplies, cost, price before rounding) before printing.",
+        "11. Labor cost per hour is one number you type; the sheet does not say what it should include. No advice on wages, payroll taxes, insurance or contract terms.",
+        "",
+        "Sample data is fictional (customer, areas, production rates, costs and prices). Type over the yellow cells with your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    rt.print_title_rows = f"{rf - 1}:{rf - 1}"
+    bd.page_setup.orientation = "landscape"
+    bd.page_setup.fitToHeight = 1
+    bd.print_title_rows = None
+    bd.print_area = f"A1:J{p + 15}"
+    wb.save(OUT / "tidy-tabs-cleaning-bid-calculator.xlsx")
+
+
+CCS_FIRST, CCS_LAST = 5, 504
+CCS_WK_FIRST, CCS_WK_LAST = 5, 56
+CCS_CS_FIRST, CCS_CS_LAST = 6, 105
+CCS_CLASSES = [("A", 4), ("B", 13), ("C", 26)]
+CCS_ITEMS = [
+    # (SKU, item, bin, class) - fictional online tea and kitchen goods shop
+    ("TK-101", "Earl Grey loose tea 4 oz", "A1-01", "A"), ("TK-102", "Sencha green tea 4 oz", "A1-02", "B"),
+    ("TK-103", "Chamomile tea 2 oz", "A1-03", "C"), ("TK-104", "Glass teapot 32 oz", "A1-04", "C"),
+    ("TK-105", "Bamboo tea scoop", "A1-05", "B"), ("TK-106", "Mesh tea infuser", "A2-01", "A"),
+    ("TK-107", "Cast iron teapot", "A2-02", "C"), ("TK-108", "Matcha whisk", "A2-03", "B"),
+    ("TK-109", "Ceramic mug 12 oz", "A2-04", "A"), ("TK-110", "Tea tin 4 oz", "A2-05", "C"),
+    ("TK-111", "Honey dipper", "B1-01", "C"), ("TK-112", "Breakfast blend tea 8 oz", "B1-02", "B"),
+    ("TK-113", "Gift box small", "B1-03", "A"), ("TK-114", "Gift box large", "B1-04", "C"),
+    ("TK-115", "Paper tea filters 100 ct", "B1-05", "C"), ("TK-116", "Travel tumbler 16 oz", "B2-01", "B"),
+    ("TK-117", "Rooibos tea 4 oz", "B2-02", "C"), ("TK-118", "Peppermint tea 2 oz", "B2-03", "B"),
+    ("TK-119", "Oolong tea 4 oz", "B2-04", "A"), ("TK-120", "Chai blend 8 oz", "B2-05", "C"),
+    ("TK-121", "Tea towel set", "C1-01", "C"), ("TK-122", "Kettle thermometer", "C1-02", "B"),
+    ("TK-123", "Glass mug 10 oz", "C1-03", "C"), ("TK-124", "Matcha bowl", "C1-04", "C"),
+    ("TK-125", "Sugar cubes 1 lb", "C1-05", "A"), ("TK-126", "Wooden tray", "C2-01", "C"),
+    ("TK-127", "Tea sampler 6 pack", "C2-02", "B"), ("TK-128", "Cold brew pitcher", "C2-03", "C"),
+    ("TK-129", "Hibiscus tea 2 oz", "C2-04", "C"), ("TK-130", "Jasmine pearls 2 oz", "C2-05", "B"),
+    ("TK-131", "Tea cozy", "D1-01", "C"), ("TK-132", "Measuring spoons", "D1-02", "A"),
+    ("TK-133", "Tea journal", "D1-03", "C"), ("TK-134", "Gift card holder", "D1-04", "C"),
+    ("TK-135", "Lemon ginger tea 4 oz", "D1-05", "B"), ("TK-136", "Decaf black tea 4 oz", "D2-01", "C"),
+    ("TK-137", "Spice grinder", "D2-02", "C"), ("TK-138", "Tasting cups set", "D2-03", "B"),
+    ("TK-139", "Linen napkins 4 pack", "D2-04", "C"), ("TK-140", "Brass tea strainer", "D2-05", "C"),
+]
+CCS_PARETO_URL = "https://tidytabs.blogspot.com/2026/10/how-to-find-products-that-make-up-80.html"
+
+
+def cycle_count_schedule():
+    wb = Workbook()
+    st = wb.active
+    st.title = "Settings"
+    it = wb.create_sheet("Items")
+    wk = wb.create_sheet("Weeks")
+    cs = wb.create_sheet("Count Sheet")
+    f, l = CCS_FIRST, CCS_LAST
+    wf, wl = CCS_WK_FIRST, CCS_WK_LAST
+    cf, cl = CCS_CS_FIRST, CCS_CS_LAST
+    IA, ID, IG, IJ, IK, IL, IM = (f"Items!${c}${f}:${c}${l}" for c in "ADGJKLM")
+    WKN = "'Count Sheet'!$B$1"
+
+    # Settings tab: dates, class table, check and the how-to notes (4 tabs only)
+    _settings_rows(st, [
+        (1, "Week 1 starts (Monday)", date(2027, 1, 4), US_DATE,
+         "Yellow. The Monday of the first counting week."),
+        (2, "Weeks in plan", 52, "0", "Yellow. Whole number from 1 to 52."),
+    ])
+    _head_row(st, 4, ["Class", "Count every (weeks)", "Counts per item (at least)", "Items",
+                      "Counts in plan", "Average per week"], [24, 12, 12, 9, 11, 11], height=46)
+    st.column_dimensions["G"].width = 44
+    for i, (cls, every) in enumerate(CCS_CLASSES):
+        r = 5 + i
+        st[f"A{r}"], st[f"B{r}"] = cls, every
+        st[f"A{r}"].fill = st[f"B{r}"].fill = INPUT_FILL
+        st[f"A{r}"].alignment = Alignment(horizontal="center")
+        st[f"C{r}"] = f'=IF(OR(N(B{r})<1,N($B$2)<1),"",INT($B$2/B{r}))'
+        st[f"D{r}"] = f'=IF(A{r}="","",COUNTIF({ID},A{r}))'
+        st[f"E{r}"] = f'=IF(A{r}="","",SUMIF({ID},A{r},{IJ}))'
+        st[f"F{r}"] = f'=IF(OR(E{r}="",N($B$2)<1),"",ROUND(E{r}/$B$2,2))'
+        st[f"F{r}"].number_format = "0.00"
+        _fill_cells(st, "CDEF", [r], FORMULA_FILL)
+    st["G5"] = "Yellow A:B. Fast sellers (A) are counted most often."
+    st["G5"].font = Font(italic=True)
+    st["A8"] = "Total"
+    st["A8"].font = Font(bold=True)
+    st["D8"], st["E8"] = "=SUM(D5:D7)", "=SUM(E5:E7)"
+    st["F8"] = '=IF(N($B$2)<1,"",ROUND(E8/$B$2,2))'
+    st["F8"].number_format = "0.00"
+    _fill_cells(st, "DEF", [8], FORMULA_FILL)
+    st["A9"] = "Settings check"
+    st["A9"].font = Font(bold=True)
+    st.merge_cells("B9:G9")
+    st["B9"] = ('=IF(NOT(ISNUMBER(B1)),"Check: type the week 1 date",'
+                'IF(OR(NOT(ISNUMBER(B2)),B2<1,B2>52,B2<>INT(B2)),"Check: weeks in plan must be a whole number from 1 to 52",'
+                'IF(OR(A5="",A6="",A7=""),"Check: class name blank",'
+                'IF(OR(A5=A6,A5=A7,A6=A7),"Check: class listed twice",'
+                'IF(OR(NOT(ISNUMBER(B5)),NOT(ISNUMBER(B6)),NOT(ISNUMBER(B7)),N(B5)<1,N(B6)<1,N(B7)<1,'
+                'N(B5)<>INT(N(B5)),N(B6)<>INT(N(B6)),N(B7)<>INT(N(B7))),'
+                '"Check: count every must be a whole number of weeks, 1 or more",'
+                'IF(MAX(B5:B7)>B2,"Check: an interval is longer than the plan (some items never counted)",'
+                f'IF(SUMPRODUCT((LEFT({IM},5)="Check")*1)>0,"Check the Items rows marked Check",'
+                'IF(WEEKDAY(B1,2)<>1,"OK (note: week 1 does not start on a Monday)","OK"))))))))')
+    st["B9"].fill = FORMULA_FILL
+    st.conditional_formatting.add("B9", FormulaRule(formula=['LEFT($B$9,2)<>"OK"'], fill=ALERT_FILL))
+    st.conditional_formatting.add("B9", FormulaRule(formula=['LEFT($B$9,2)="OK"'], fill=DONE_FILL))
+    sd_dv = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                           errorStyle="warning", error="Type a date, such as 01/04/2027.")
+    wn_dv = DataValidation(type="whole", operator="between", formula1="1", formula2="52", allow_blank=True,
+                           errorStyle="warning", error="A whole number of weeks from 1 to 52.")
+    iv_dv = DataValidation(type="whole", operator="between", formula1="1", formula2="52", allow_blank=True,
+                           errorStyle="warning", error="A whole number of weeks, such as 4 or 13.")
+    for d in (sd_dv, wn_dv, iv_dv):
+        st.add_data_validation(d)
+    sd_dv.add("B1")
+    wn_dv.add("B2")
+    iv_dv.add("B5:B7")
+    notes = [
+        ("Tidy Tabs: Inventory Cycle Count Schedule by A/B/C Class", True),
+        ("1. Settings: the Monday of week 1, the weeks in the plan, and how often each class is counted "
+         "(A every 4 weeks, B every 13, C every 26 in the sample). Gray cells are formulas.", False),
+        (f"2. Items: one row per item with SKU, item, bin and class (A, B or C). Classes usually come from sales: "
+         f"see How to Find the Products That Make Up 80 Percent of Your Sales ({CCS_PARETO_URL}).", False),
+        (f"3. How the spread works: Position in class E{f} =COUNTIF($D${f}:D{f},D{f}) numbers the items inside each "
+         f"class. Slot G{f} =MOD(E{f}-1,F{f}). An item is due in week w when MOD(w-1, its interval) equals its slot, "
+         f"so each class is spread evenly over its own interval.", False),
+        ("4. Weeks: COUNTIFS on class and slot gives the items due each week. Count Sheet: type a week number in "
+         "B1 and print; the list fills itself (Counted and Notes are blank for a pen).", False),
+        ("5. Sample (fictional shop, 40 items: 7 A, 11 B, 22 C): 179 counts in 2027 (A 91, B 44, C 44), 3.44 a week "
+         "on average, never more than 4 and never fewer than 1. Week 3 (01/18/2027) lists TK-107, TK-108, TK-109 "
+         "and TK-132.", False),
+        ("6. Common mistake: starting every item in week 1 puts all 40 items in week 1 and 33 in week 27, and leaves "
+         "36 of 52 weeks with nothing to count. Numbering by row instead of inside each class gives weeks of 1 to 7 "
+         "items and puts 4 of the 7 A items in the same week.", False),
+        ("7. New items: add them at the bottom. A new item's first count week may already be past; it is next due "
+         "in the next week with its slot (the Weeks tab shows which). A discontinued item: type X as its class (not "
+         "counted, the row stays for your records). Deleting the row or typing X both move every later item in that "
+         "class up one slot; to keep everyone's weeks, type a new item of the same class over the old row instead.", False),
+        ("8. Check (Items column M): SKU blank or listed twice, class blank or not on Settings. Settings check (B9) "
+         "and Count Sheet C1 flag bad settings and a week number outside the plan. Class letters are not "
+         "case-sensitive (a = A).", False),
+        ("9. This is a counting schedule only. It is not an inventory valuation for taxes or books. Ask your "
+         "accountant whether you still need a full year-end count.", False),
+        ("Sample data is fictional (shop, items and bins). Type over the yellow cells with your own.", False),
+        ("Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.", False),
+        ("Google Sheets: File > Import > Upload this .xlsx.", False),
+    ]
+    for i, (text, bold) in enumerate(notes):
+        r = 11 + i
+        st.merge_cells(f"A{r}:G{r}")
+        st[f"A{r}"] = text
+        st[f"A{r}"].alignment = Alignment(wrap_text=True, vertical="top")
+        st[f"A{r}"].font = Font(bold=True, size=13) if bold else Font()
+        st.row_dimensions[r].height = 15 * max(1, -(-len(text) // 105)) + (6 if bold else 2)
+
+    # Items tab
+    it["A1"] = "Items: one row per item, with its class"
+    it["A1"].font = Font(bold=True, size=13)
+    it["A2"] = ("Yellow A:D. Add new items at the bottom. Type X as the class for a discontinued item (not counted). "
+                "Gray columns are formulas.")
+    it["A2"].font = Font(italic=True)
+    _head_row(it, f - 1, ["SKU", "Item", "Bin", "Class", "Position in class", "Count every (weeks)", "Slot",
+                          "First count week", "First count date", "Counts in plan", "In chosen week",
+                          "List #", "Check"], [10, 26, 8, 7, 9, 9, 6, 9, 11, 8, 8, 6, 44], height=46)
+    for r in range(f, l + 1):
+        for col in "ABCD":
+            it[f"{col}{r}"].fill = INPUT_FILL
+        it[f"D{r}"].alignment = Alignment(horizontal="center")
+        it[f"E{r}"] = f'=IF(D{r}="","",COUNTIF($D${f}:D{r},D{r}))'
+        it[f"F{r}"] = (f'=IF(D{r}="","",IF(ISNUMBER(MATCH(D{r},Settings!$A$5:$A$7,0)),'
+                       f'N(INDEX(Settings!$B$5:$B$7,MATCH(D{r},Settings!$A$5:$A$7,0))),""))')
+        it[f"G{r}"] = f'=IF(OR(E{r}="",N(F{r})<1),"",MOD(E{r}-1,F{r}))'
+        it[f"H{r}"] = f'=IF(G{r}="","",G{r}+1)'
+        it[f"I{r}"] = f'=IF(OR(H{r}="",NOT(ISNUMBER(Settings!$B$1))),"",Settings!$B$1+(H{r}-1)*7)'
+        it[f"J{r}"] = f'=IF(OR(H{r}="",N(Settings!$B$2)<1),"",INT((Settings!$B$2-H{r})/F{r})+1)'
+        it[f"K{r}"] = (f'=IF(G{r}="","",IF(OR(NOT(ISNUMBER({WKN})),N({WKN})<1,N({WKN})>N(Settings!$B$2),'
+                       f'N({WKN})<>INT(N({WKN}))),0,IF(MOD({WKN}-1,F{r})=G{r},1,0)))')
+        it[f"L{r}"] = f'=IF(K{r}=1,COUNTIF($K${f}:K{r},1),"")'
+        it[f"M{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}=""),"",IF(A{r}="","Check: SKU blank",'
+                       f'IF(COUNTIF($A${f}:$A${l},A{r})>1,"Check: SKU listed twice",'
+                       f'IF(D{r}="","Check: class blank (not scheduled)",'
+                       f'IF(F{r}="",IF(D{r}="X","Note: discontinued (X), not counted",'
+                       f'"Check: class not on Settings (not scheduled)"),'
+                       f'IF(G{r}="","Check: no interval for this class on Settings",'
+                       f'IF(N(J{r})=0,"Note: first count week is after the plan ends",'
+                       f'"")))))))')
+        it[f"I{r}"].number_format = US_DATE
+        _fill_cells(it, "EFGHIJKLM", [r], FORMULA_FILL, align_right=False)
+        for col in "EFGHIJKL":
+            it[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, row in enumerate(CCS_ITEMS):
+        for col, v in zip("ABCD", row):
+            it[f"{col}{f + i}"] = v
+    it.conditional_formatting.add(f"M{f}:M{l}", FormulaRule(formula=[f'LEFT($M{f},5)="Check"'], fill=ALERT_FILL))
+    it.conditional_formatting.add(f"A{f}:L{l}", FormulaRule(formula=[f'$K{f}=1'], fill=DONE_FILL))
+    c_dv = DataValidation(type="list", formula1="=Settings!$A$5:$A$7", allow_blank=True, errorStyle="warning",
+                          error="Pick a class from the Settings tab (X = discontinued, not counted).")
+    it.add_data_validation(c_dv)
+    c_dv.add(f"D{f}:D{l}")
+    it.freeze_panes = f"B{f}"
+
+    # Weeks tab
+    wk["A1"] = "Weeks: items to count each week"
+    wk["A1"].font = Font(bold=True, size=13)
+    wk["A2"] = "All gray. The week chosen on the Count Sheet is shaded green."
+    wk["A2"].font = Font(italic=True)
+    _head_row(wk, wf - 1, ["Week", "Week of", "A items", "B items", "C items", "Total"],
+              [9, 12, 9, 9, 9, 12], height=32)
+    for r in range(wf, wl + 1):
+        wk[f"A{r}"] = f'=IF(ROW()-{wf - 1}>N(Settings!$B$2),"",ROW()-{wf - 1})'
+        wk[f"B{r}"] = f'=IF(OR(A{r}="",NOT(ISNUMBER(Settings!$B$1))),"",Settings!$B$1+(A{r}-1)*7)'
+        for col, sr in zip("CDE", (5, 6, 7)):
+            wk[f"{col}{r}"] = (f'=IF(A{r}="","",IF(OR(Settings!$A${sr}="",N(Settings!$B${sr})<1),0,'
+                               f'COUNTIFS({ID},Settings!$A${sr},{IG},MOD(A{r}-1,Settings!$B${sr}))))')
+        wk[f"F{r}"] = f'=IF(A{r}="","",SUM(C{r}:E{r}))'
+        wk[f"B{r}"].number_format = US_DATE
+        _fill_cells(wk, "ABCDEF", [r], FORMULA_FILL)
+    for col, sr in zip("CDE", (5, 6, 7)):
+        wk[f"{col}{wf - 1}"] = f'=Settings!$A${sr}&" items"'
+    wk.conditional_formatting.add(f"A{wf}:F{wl}", FormulaRule(formula=[f'AND(ISNUMBER($A{wf}),$A{wf}={WKN})'],
+                                                              fill=DONE_FILL))
+    R = f"F{wf}:F{wl}"
+    for r, label, fml, fmt in [
+        (wl + 2, "Counts in plan", f"=SUM({R})", "0"),
+        (wl + 3, "Most in a week", f"=MAX({R})", "0"),
+        (wl + 4, "Fewest in a week", f"=MIN({R})", "0"),
+        (wl + 5, "Busiest week of", f'=IF(COUNT({R})=0,"",INDEX(B{wf}:B{wl},MATCH(F{wl + 3},{R},0)))', US_DATE),
+        (wl + 6, "Weeks with nothing to count", f"=COUNTIF({R},0)", "0"),
+    ]:
+        wk.merge_cells(f"A{r}:E{r}")
+        wk[f"A{r}"] = label
+        wk[f"A{r}"].font = Font(bold=True)
+        wk[f"A{r}"].alignment = Alignment(horizontal="right")
+        wk[f"F{r}"] = fml
+        wk[f"F{r}"].number_format = fmt
+        wk[f"F{r}"].fill = FORMULA_FILL
+        wk[f"F{r}"].alignment = Alignment(horizontal="right")
+    wk.freeze_panes = f"A{wf}"
+
+    # Count Sheet tab
+    for r, label in [(1, "Week #"), (2, "Week of"), (3, "Items to count")]:
+        cs[f"A{r}"] = label
+        cs[f"A{r}"].font = Font(bold=True)
+        cs[f"B{r}"].alignment = Alignment(horizontal="right")
+    cs["B1"] = 3
+    cs["B1"].fill = INPUT_FILL
+    cs["B2"] = (f'=IF(OR(NOT(ISNUMBER(B1)),NOT(ISNUMBER(Settings!$B$1)),N(B1)<1,N(B1)>N(Settings!$B$2),'
+                f'B1<>INT(B1)),"",Settings!$B$1+(B1-1)*7)')
+    cs["B3"] = f"=COUNTIF({IK},1)"
+    cs["B2"].number_format = US_DATE
+    cs["B2"].fill = cs["B3"].fill = FORMULA_FILL
+    cs.merge_cells("C1:G1")
+    cs["C1"] = ('=IF(OR(NOT(ISNUMBER(B1)),N(B1)<1,N(B1)>N(Settings!$B$2),B1<>INT(B1)),'
+                '"Check: week # must be a whole number from 1 to "&N(Settings!$B$2),'
+                f'IF(B3>{cl - cf + 1},"Check: more than {cl - cf + 1} items; only the first {cl - cf + 1} are listed",'
+                'IF(LEFT(Settings!$B$9,2)<>"OK","Check: see Settings B9","OK")))')
+    cs["C1"].fill = FORMULA_FILL
+    cs.conditional_formatting.add("C1", FormulaRule(formula=['$C$1<>"OK"'], fill=ALERT_FILL))
+    cs["C1"].alignment = Alignment(horizontal="left")
+    cs["C2"] = "Counted by: ______________________"
+    cs["C3"] = "Date counted: ____________________"
+    _head_row(cs, cf - 1, ["#", "SKU", "Item", "Bin", "Class", "Counted", "Notes"],
+              [14, 10, 28, 8, 7, 10, 26], height=22)
+    for r in range(cf, cl + 1):
+        cs[f"A{r}"] = f'=IF(ROW()-{cf - 1}>$B$3,"",ROW()-{cf - 1})'
+        for col, src in zip("BCDE", "ABCD"):
+            cs[f"{col}{r}"] = (f'=IF(A{r}="","",INDEX(Items!${src}${f}:${src}${l},'
+                               f'MATCH(A{r},{IL},0))&"")')
+        cs[f"A{r}"].alignment = Alignment(horizontal="left")
+        cs[f"E{r}"].alignment = Alignment(horizontal="center")
+    cs.print_options.gridLines = True
+    w_dv = DataValidation(type="whole", operator="between", formula1="1", formula2="52", allow_blank=False,
+                          errorStyle="warning", error="A week number from 1 to 52.")
+    cs.add_data_validation(w_dv)
+    w_dv.add("B1")
+    cs.freeze_panes = f"A{cf}"
+
+    finish_letter(wb)
+    it.page_setup.orientation = "landscape"
+    it.print_title_rows = f"{f - 1}:{f - 1}"
+    wk.print_title_rows = f"{wf - 1}:{wf - 1}"
+    cs.print_title_rows = f"{cf - 1}:{cf - 1}"
+    wb.save(OUT / "tidy-tabs-cycle-count-schedule.xlsx")
+
+
+DWO_FIRST, DWO_LAST = 5, 504
+DWO_DAY_FIRST, DWO_DAY_LAST = 5, 54
+DWO_TOT_FIRST, DWO_TOT_LAST = 58, 67
+DWO_WALKS = [
+    # (walker, date, start, end, dog, price) - fictional walkers and dogs, in the order typed
+    ("Jess", date(2026, 12, 7), time(9, 0), time(9, 45), "Biscuit", 25.00),
+    ("Jess", date(2026, 12, 7), time(9, 0), time(10, 0), "Luna", 30.00),
+    ("Jess", date(2026, 12, 7), time(9, 30), time(10, 15), "Max", 25.00),
+    ("Marco", date(2026, 12, 7), time(8, 30), time(9, 30), "Bella", 30.00),
+    ("Marco", date(2026, 12, 7), time(8, 45), time(9, 15), "Duke", 20.00),
+    ("Jess", date(2026, 12, 7), time(10, 30), time(11, 0), "Pepper", 20.00),
+    ("Jess", date(2026, 12, 7), time(11, 0), time(11, 30), "Rocky", 20.00),
+    ("Jess", date(2026, 12, 7), time(11, 10), time(11, 25), "Daisy", 15.00),
+    ("Marco", date(2026, 12, 7), time(9, 15), time(10, 0), "Zoe", 25.00),
+    ("Jess", date(2026, 12, 7), time(13, 0), time(14, 0), "Cooper", 30.00),
+    ("Marco", date(2026, 12, 7), time(12, 0), time(12, 45), "Milo", 25.00),
+    ("Jess", date(2026, 12, 8), time(9, 15), time(10, 0), "Biscuit", 25.00),
+    ("Jess", date(2026, 12, 8), time(9, 0), time(10, 0), "Luna", 30.00),
+    ("Jess", date(2026, 12, 8), time(10, 0), time(10, 30), "Max", 20.00),
+    ("Jess", date(2026, 12, 8), time(14, 30), time(15, 30), "Pepper", 30.00),
+    ("Jess", date(2026, 12, 8), time(14, 0), time(15, 0), "Cooper", 30.00),
+    ("Marco", date(2026, 12, 8), time(8, 30), time(9, 30), "Bella", 30.00),
+    ("Marco", date(2026, 12, 8), time(9, 0), time(9, 30), "Duke", 20.00),
+    ("Marco", date(2026, 12, 8), time(12, 0), time(12, 45), "Milo", 25.00),
+    ("Marco", date(2026, 12, 8), time(12, 15), time(13, 0), "Zoe", 25.00),
+]
+DWO_DAYS = [("Jess", date(2026, 12, 7)), ("Marco", date(2026, 12, 7)),
+            ("Jess", date(2026, 12, 8)), ("Marco", date(2026, 12, 8))]
+DWO_WALKERS = ["Jess", "Marco"]
+
+
+def dog_walk_hours_overlap():
+    wb = Workbook()
+    wk = wb.active
+    wk.title = "Walks"
+    dy = wb.create_sheet("Days")
+    first, last = DWO_FIRST, DWO_LAST
+    df, dl = DWO_DAY_FIRST, DWO_DAY_LAST
+    tf, tl = DWO_TOT_FIRST, DWO_TOT_LAST
+    W = lambda col: f"Walks!${col}${first}:${col}${last}"  # noqa: E731
+    A, B, G, H, J = (f"${c}${first}:${c}${last}" for c in "ABGHJ")
+    D = lambda col: f"${col}${df}:${col}${dl}"  # noqa: E731
+
+    # Walks tab
+    wk["A1"] = "Walks: one row per dog per walk (group walks overlap)"
+    wk["A1"].font = Font(bold=True, size=13)
+    wk["A2"] = ("Yellow. Rows can be in any order. Gray columns count each minute a walker was out once, "
+                "however many dogs were along.")
+    wk["A2"].font = Font(italic=True)
+    _head_row(wk, first - 1, ["Walker", "Date", "Start", "End", "Dog", "Price", "Start min (after midnight)",
+                              "End min", "Walk minutes (this dog)", "Row",
+                              "Covered until (min; walks that started earlier)", "New minutes (walker time)",
+                              "Overlap minutes", "Check"],
+              [11, 11, 10, 10, 11, 9, 10, 8, 9, 6, 13, 10, 9, 46], height=74)
+    for r in range(first, last + 1):
+        for col in "ABCDEF":
+            wk[f"{col}{r}"].fill = INPUT_FILL
+        ok = f'OR(A{r}="",NOT(ISNUMBER(B{r})),NOT(ISNUMBER(C{r})),NOT(ISNUMBER(D{r})))'
+        wk[f"G{r}"] = f'=IF({ok},"",ROUND(MOD(C{r},1)*1440,0))'
+        wk[f"H{r}"] = f'=IF({ok},"",ROUND(MOD(D{r},1)*1440,0))'
+        wk[f"I{r}"] = f'=IF(OR(G{r}="",H{r}=""),"",IF(H{r}>G{r},H{r}-G{r},""))'
+        wk[f"J{r}"] = "=ROW()"
+        wk[f"K{r}"] = (f'=IF(I{r}="","",MAX(_xlfn.MAXIFS({H},{A},A{r},{B},B{r},{G},"<"&G{r}),'
+                       f'_xlfn.MAXIFS({H},{A},A{r},{B},B{r},{G},G{r},{J},"<"&J{r})))')
+        wk[f"L{r}"] = f'=IF(I{r}="","",MAX(0,H{r}-MAX(G{r},K{r})))'
+        wk[f"M{r}"] = f'=IF(I{r}="","",I{r}-L{r})'
+        wk[f"N{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}=""),"",'
+                       f'IF(OR(A{r}="",B{r}=""),"Check: walker or date blank",'
+                       f'IF(NOT(ISNUMBER(B{r})),"Check: date typed as text (retype it as a date)",'
+                       f'IF(OR(C{r}="",D{r}=""),"Check: start or end blank",'
+                       f'IF(OR(NOT(ISNUMBER(C{r})),NOT(ISNUMBER(D{r}))),"Check: time typed as text (retype it, 9:00 AM)",'
+                       f'IF(H{r}<=G{r},"Check: end not after start (past midnight: split into two rows)",'
+                       f'IF(AND(E{r}<>"",COUNTIFS({A},A{r},{B},B{r},{G},G{r},$E${first}:$E${last},E{r})>1),'
+                       f'"Check: same dog and start twice","")))))))')
+        wk[f"B{r}"].number_format = US_DATE
+        wk[f"C{r}"].number_format = wk[f"D{r}"].number_format = "h:mm AM/PM"
+        wk[f"F{r}"].number_format = USD
+        for col in "GHIJKLM":
+            wk[f"{col}{r}"].number_format = "0"
+        _fill_cells(wk, "GHIJKLMN", [r], FORMULA_FILL, align_right=False)
+        for col in "GHIJKLM":
+            wk[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, row in enumerate(DWO_WALKS):
+        for col, v in zip("ABCDEF", row):
+            wk[f"{col}{first + i}"] = v
+    wk.conditional_formatting.add(f"N{first}:N{last}",
+                                  FormulaRule(formula=[f'LEFT($N{first},5)="Check"'], fill=ALERT_FILL))
+    wk.conditional_formatting.add(f"L{first}:L{last}",
+                                  FormulaRule(formula=[f'AND(ISNUMBER($L{first}),$L{first}=0)'], fill=DONE_FILL))
+    d_dv = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                          errorStyle="warning", error="Type a date, such as 12/07/2026.")
+    t_dv = DataValidation(type="time", operator="between", formula1="0", formula2="0.999988426",
+                          allow_blank=True, errorStyle="warning", error="Type a time, such as 9:00 AM.")
+    p_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                          errorStyle="warning", error="A plain number, 0 or more.")
+    for dv, rng in ((d_dv, f"B{first}:B{last}"), (t_dv, f"C{first}:D{last}"), (p_dv, f"F{first}:F{last}")):
+        wk.add_data_validation(dv)
+        dv.add(rng)
+    wk.freeze_panes = f"A{first}"
+
+    # Days tab
+    dy["A1"] = "Days: hours out per walker per day"
+    dy["A1"].font = Font(bold=True, size=13)
+    dy["A2"] = ("Yellow: type each walker and date once. Walker hours count overlapping walks once; "
+                "dog-walk hours add up every row.")
+    dy["A2"].font = Font(italic=True)
+    heads = ["Walker", "Date", "Walks", "Dog-walk hours (rows added up)", "Walker hours (overlap once)",
+             "First start to last end (hours)", "Gaps (hours)", "Revenue", "Revenue per walker hour",
+             "Dogs at once (average)", "Rows not counted", "Check"]
+    widths = [12, 11, 7, 11, 11, 11, 8, 11, 11, 11, 8, 40]
+    _head_row(dy, df - 1, heads, widths, height=58)
+    crit = lambda r: f"{W('A')},$A{r},{W('B')},$B{r}"  # noqa: E731
+    for r in range(df, dl + 1):
+        nok = f'OR(A{r}="",NOT(ISNUMBER(B{r})))'
+        dy[f"A{r}"].fill = dy[f"B{r}"].fill = INPUT_FILL
+        dy[f"C{r}"] = f'=IF({nok},"",COUNTIFS({crit(r)},{W("I")},">0"))'
+        dy[f"D{r}"] = f'=IF({nok},"",SUMIFS({W("I")},{crit(r)})/60)'
+        dy[f"E{r}"] = f'=IF({nok},"",SUMIFS({W("L")},{crit(r)})/60)'
+        dy[f"F{r}"] = (f'=IF(N(C{r})=0,"",(_xlfn.MAXIFS({W("H")},{crit(r)},{W("I")},">0")'
+                       f'-_xlfn.MINIFS({W("G")},{crit(r)},{W("I")},">0"))/60)')
+        dy[f"G{r}"] = f'=IF(F{r}="","",F{r}-E{r})'
+        dy[f"H{r}"] = f'=IF({nok},"",SUMIFS({W("F")},{crit(r)},{W("I")},">0"))'
+        dy[f"I{r}"] = f'=IF(N(E{r})=0,"",ROUND(H{r}/E{r},2))'
+        dy[f"J{r}"] = f'=IF(N(E{r})=0,"",ROUND(D{r}/E{r},2))'
+        dy[f"K{r}"] = f'=IF({nok},"",COUNTIFS({crit(r)})-C{r})'
+        dy[f"L{r}"] = (f'=IF(AND(A{r}="",B{r}=""),"",IF(OR(A{r}="",NOT(ISNUMBER(B{r}))),"Check: walker or date missing",'
+                       f'IF(COUNTIFS({D("A")},A{r},{D("B")},B{r})>1,"Check: walker and date listed twice",'
+                       f'IF(N(C{r})=0,"Check: no walks for this walker and date (spelling or a space)",'
+                       f'IF(N(K{r})>0,"Check: some walks not counted (see Check on Walks)","")))))')
+        dy[f"B{r}"].number_format = US_DATE
+        for col in "CK":
+            dy[f"{col}{r}"].number_format = "0"
+        for col in "DEFGJ":
+            dy[f"{col}{r}"].number_format = "0.00"
+        dy[f"H{r}"].number_format = dy[f"I{r}"].number_format = USD
+        _fill_cells(dy, "CDEFGHIJKL", [r], FORMULA_FILL, align_right=False)
+        for col in "CDEFGHIJK":
+            dy[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, (w, d) in enumerate(DWO_DAYS):
+        dy[f"A{df + i}"], dy[f"B{df + i}"] = w, d
+    dy.conditional_formatting.add(f"L{df}:L{dl}", FormulaRule(formula=[f'LEFT($L{df},5)="Check"'], fill=ALERT_FILL))
+
+    # Walker totals (per-hour columns from the totals, not averaged)
+    th = tf - 1
+    for i, t in enumerate(["Walker totals", "Days", "Walks", "Dog-walk hours", "Walker hours",
+                           "First to last (hours)", "Gaps (hours)", "Revenue", "Revenue per walker hour",
+                           "Dogs at once (average)"], start=1):
+        c = dy.cell(row=th, column=i)
+        c.value, c.fill, c.font = t, HEADER_FILL, HEADER_FONT
+        c.alignment = Alignment(vertical="center", wrap_text=True)
+    dy.row_dimensions[th].height = 58
+    for r in list(range(tf, tl + 2)):
+        if r <= tl:
+            dy[f"A{r}"].fill = INPUT_FILL
+            dy[f"B{r}"] = f'=IF(A{r}="","",COUNTIF({D("A")},A{r}))'
+            for col in "CDEFGH":
+                dy[f"{col}{r}"] = f'=IF(A{r}="","",SUMIF({D("A")},A{r},{D(col)}))'
+        else:
+            dy[f"A{r}"] = "All walkers"
+            dy[f"A{r}"].font = Font(bold=True)
+            dy[f"B{r}"] = f'=COUNTA({D("A")})'
+            for col in "CDEFGH":
+                dy[f"{col}{r}"] = f"=SUM({D(col)})"
+        dy[f"I{r}"] = f'=IF(N(E{r})=0,"",ROUND(H{r}/E{r},2))'
+        dy[f"J{r}"] = f'=IF(N(E{r})=0,"",ROUND(D{r}/E{r},2))'
+        for col in "BC":
+            dy[f"{col}{r}"].number_format = "0"
+        for col in "DEFGJ":
+            dy[f"{col}{r}"].number_format = "0.00"
+        dy[f"H{r}"].number_format = dy[f"I{r}"].number_format = USD
+        _fill_cells(dy, "BCDEFGHIJ", [r], FORMULA_FILL)
+    for i, w in enumerate(DWO_WALKERS):
+        dy[f"A{tf + i}"] = w
+    sr = tl + 3
+    _summary_block(dy, "A", "E", [
+        (sr, "Walks on the Walks tab (valid times)", f'=COUNT({W("I")})', "0"),
+        (sr + 1, "Walks counted on the Days rows", f'=SUM({D("C")})', "0"),
+        (sr + 2, "Walks rows showing Check", f'=SUMPRODUCT((LEFT({W("N")},5)="Check")*1)', "0"),
+        (sr + 3, "Days rows showing Check", f'=SUMPRODUCT((LEFT({D("L")},5)="Check")*1)', "0"),
+        (sr + 4, "Check",
+         f'=IF(E{sr + 2}>0,"Check the Walks rows marked Check",'
+         f'IF(E{sr}>E{sr + 1},"Check: walks on no Days row: "&(E{sr}-E{sr + 1})&" (add that walker and date)",'
+         f'IF(E{sr + 3}>0,"Check the Days rows marked Check",'
+         f'IF(ROUND(SUM(E{tf}:E{tl})-E{tl + 1},6)<>0,"Check: a walker on the Days rows is not in the totals list","OK"))))', "@"),
+    ])
+    dy.merge_cells(f"E{sr + 4}:L{sr + 4}")
+    dy[f"E{sr + 4}"].alignment = Alignment(horizontal="left")
+    dy.conditional_formatting.add(f"E{sr + 4}", FormulaRule(formula=[f'$E${sr + 4}<>"OK"'], fill=ALERT_FILL))
+    dy.conditional_formatting.add(f"E{sr + 4}", FormulaRule(formula=[f'$E${sr + 4}="OK"'], fill=DONE_FILL))
+    dy[f"A{sr + 6}"] = ("Walker hours: time the walker was out, each minute once. Walk time for planning, "
+                        "not paid hours or payroll.")
+    dy[f"A{sr + 6}"].font = Font(italic=True)
+    dv = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                        errorStyle="warning", error="Type a date, such as 12/07/2026.")
+    dy.add_data_validation(dv)
+    dv.add(f"B{df}:B{dl}")
+    dy.freeze_panes = f"A{df}"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Total Hours Without Double-Counting Overlapping Walks (Dog Walker Log)",
+        "",
+        "1. Walks tab: one row per dog per walk: walker, date, start, end, dog, price (yellow). Rows can be in any order; a group walk is one row per dog with overlapping times.",
+        f"2. Start min and End min, G{DWO_FIRST} and H{DWO_FIRST}: =ROUND(MOD(time, 1) x 1440, 0) turns each time into whole minutes after midnight (MOD drops a date typed with the time), so 9:15 AM is 555 and equal times compare exactly.",
+        f"3. Covered until, K{DWO_FIRST}: MAXIFS finds the latest end of this walker's walks that day that started earlier (or at the same minute in a row above). New minutes, L{DWO_FIRST}: =MAX(0, end - MAX(start, covered until)), only the minutes past what was already counted.",
+        "4. Days tab: type each walker and date once. Walks, dog-walk hours (every row added up), walker hours (new minutes added up), first start to last end, gaps, revenue, revenue per walker hour and dogs at once. Walker totals below recompute the per-hour columns from the totals.",
+        "5. In the sample (fictional walkers Jess and Marco, 20 walks on 12/07/2026 and 12/08/2026): Jess was out 3.25 + 3.00 = 6.25 hours, Marco 2.25 + 2.00 = 4.25. Adding up the rows says Jess 9.00 hours. Jess earned $300.00, $48.00 per walker hour (the row sum says $33.33). Duke's walk inside Bella's, Daisy's inside Rocky's and Biscuit's inside Luna's add 0 minutes.",
+        "6. Common mistakes: adding up the walk rows counts shared minutes twice (Jess 9.00 hours). First start to last end counts the gaps between walks (Jess 11.50 hours). Comparing each row only with the row above needs sorted rows (Jess 12/08 shows 2.25 hours, not 3.00, because Cooper was typed after Pepper).",
+        "7. Check (Walks column N): walker or date blank, a date or time typed as text, end not after start (a walk past midnight: split it into two rows), the same dog and start twice. Days Check: no walks for that walker and date (often a trailing space in the name), a row listed twice.",
+        f"8. The log has {DWO_LAST - DWO_FIRST + 1} rows ({DWO_FIRST} to {DWO_LAST}) and Days {DWO_DAY_LAST - DWO_DAY_FIRST + 1} rows. For more, insert rows above the last row so every range grows. Seconds are rounded to the nearest minute.",
+        "9. Walk time is for planning (schedule, price per hour); it is not paid hours or payroll.",
+        "",
+        "Sample data is fictional (walkers, dogs, times and prices). Type over the yellow cells with your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    for ws, hr in ((wk, first - 1), (dy, df - 1)):
+        ws.page_setup.orientation = "landscape"
+        ws.print_title_rows = f"{hr}:{hr}"
+    wb.save(OUT / "tidy-tabs-dog-walk-hours-overlap.xlsx")
+
+
+OEE_P_FIRST, OEE_P_LAST = 5, 104
+OEE_FIRST, OEE_LAST = 5, 504
+OEE_S_FIRST, OEE_S_LAST = 5, 14
+OEE_PARTS = [
+    # (part #, description, ideal cycle time in seconds per part) - fictional shop and parts
+    ("P-100", "Bracket", 45), ("P-220", "Bushing", 30), ("P-310", "Housing", 150),
+]
+OEE_LOG = [
+    # (date, machine, part #, shift minutes, planned breaks, downtime, total parts, scrap and rework parts)
+    (date(2026, 12, 7), "Mill 1", "P-310", 480, 30, 45, 150, 4),
+    (date(2026, 12, 7), "Lathe 2", "P-220", 480, 30, 30, 760, 10),
+    (date(2026, 12, 8), "Mill 1", "P-310", 480, 30, 120, 110, 2),
+    (date(2026, 12, 8), "Lathe 2", "P-220", 480, 30, 90, 600, 30),
+    (date(2026, 12, 9), "Mill 1", "P-100", 480, 30, 60, 420, 15),
+    (date(2026, 12, 9), "Lathe 2", "P-220", 480, 30, 0, 820, 5),
+    (date(2026, 12, 10), "Mill 1", "P-100", 480, 30, 20, 500, 8),
+    (date(2026, 12, 10), "Lathe 2", "P-220", 240, 15, 15, 380, 2),
+    (date(2026, 12, 11), "Mill 1", "P-310", 120, 0, 75, 15, 3),
+]
+OEE_MACHINES = ["Mill 1", "Lathe 2"]
+
+
+def oee_shift_log():
+    wb = Workbook()
+    pa = wb.active
+    pa.title = "Parts"
+    lg = wb.create_sheet("Log")
+    su = wb.create_sheet("Summary")
+    pf, pl = OEE_P_FIRST, OEE_P_LAST
+    lf, ll = OEE_FIRST, OEE_LAST
+    sf, sl = OEE_S_FIRST, OEE_S_LAST
+    PA, PC = (f"Parts!${c}${pf}:${c}${pl}" for c in "AC")
+    L = lambda col: f"Log!${col}${lf}:${col}${ll}"  # noqa: E731
+
+    # Parts tab
+    pa["A1"] = "Parts: the ideal cycle time of each part (the fastest steady time, seconds per part)"
+    pa["A1"].font = Font(bold=True, size=13)
+    pa["A2"] = "Yellow. Use the time the program and machine can really hold, not a quote estimate padded for safety."
+    pa["A2"].font = Font(italic=True)
+    _head_row(pa, pf - 1, ["Part #", "Description", "Ideal cycle time (seconds per part)", "Check"],
+              [12, 28, 14, 44], height=46)
+    for r in range(pf, pl + 1):
+        for col in "ABC":
+            pa[f"{col}{r}"].fill = INPUT_FILL
+        pa[f"C{r}"].number_format = "0.0"
+        pa[f"D{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}=""),"",IF(A{r}="","Check: part # blank",'
+                       f'IF(COUNTIF($A${pf}:$A${pl},A{r})>1,"Check: part # listed twice",'
+                       f'IF(OR(NOT(ISNUMBER(C{r})),N(C{r})<=0),"Check: ideal cycle time must be seconds above 0",""))))')
+        pa[f"D{r}"].fill = FORMULA_FILL
+    for i, row in enumerate(OEE_PARTS):
+        for col, v in zip("ABC", row):
+            pa[f"{col}{pf + i}"] = v
+    pa.conditional_formatting.add(f"D{pf}:D{pl}", FormulaRule(formula=[f'LEFT($D{pf},5)="Check"'], fill=ALERT_FILL))
+    ct_dv = DataValidation(type="decimal", operator="greaterThan", formula1="0", allow_blank=True,
+                           errorStyle="warning", error="Seconds per part, a number above 0.")
+    pa.add_data_validation(ct_dv)
+    ct_dv.add(f"C{pf}:C{pl}")
+    pa.freeze_panes = f"A{pf}"
+
+    # Log tab
+    lg["A1"] = "Log: one row per machine per shift (one row per part if a shift ran two parts)"
+    lg["A1"].font = Font(bold=True, size=13)
+    lg["A2"] = ("Yellow. Planned breaks are not downtime; stops, waiting and setups are. "
+                "Scrap and rework: parts that were not good the first time.")
+    lg["A2"].font = Font(italic=True)
+    _head_row(lg, lf - 1, ["Date", "Machine", "Part #", "Shift minutes", "Planned breaks (minutes)",
+                           "Downtime (minutes; stops and setups)", "Total parts", "Scrap and rework parts",
+                           "Planned time", "Run time", "Ideal seconds per part", "Good parts",
+                           "Ideal minutes, all parts", "Ideal minutes, good parts", "Availability",
+                           "Performance", "Quality", "OEE", "Check"],
+              [11, 10, 8, 8, 10, 10, 8, 8, 8, 8, 8, 8, 9, 9, 12, 12, 8, 8, 52], height=72)
+    for r in range(lf, ll + 1):
+        for col in "ABCDEFGH":
+            lg[f"{col}{r}"].fill = INPUT_FILL
+        lg[f"A{r}"].number_format = US_DATE
+        lg[f"I{r}"] = f'=IF(NOT(ISNUMBER(D{r})),"",D{r}-N(E{r}))'
+        lg[f"J{r}"] = f'=IF(I{r}="","",I{r}-N(F{r}))'
+        lg[f"K{r}"] = (f'=IF(C{r}="","",IFERROR(IF(N(INDEX({PC},MATCH(C{r},{PA},0)))<=0,"",'
+                       f'INDEX({PC},MATCH(C{r},{PA},0))),""))')
+        lg[f"L{r}"] = f'=IF(NOT(ISNUMBER(G{r})),"",G{r}-N(H{r}))'
+        lg[f"M{r}"] = f'=IF(OR(K{r}="",L{r}=""),"",K{r}*G{r}/60)'
+        lg[f"N{r}"] = f'=IF(M{r}="","",K{r}*L{r}/60)'
+        lg[f"O{r}"] = f'=IF(N(I{r})<=0,"",J{r}/I{r})'
+        lg[f"P{r}"] = f'=IF(OR(M{r}="",N(J{r})<=0),"",M{r}/J{r})'
+        lg[f"Q{r}"] = f'=IF(OR(L{r}="",N(G{r})<=0),"",L{r}/G{r})'
+        lg[f"R{r}"] = f'=IF(OR(N{r}="",N(I{r})<=0),"",N{r}/I{r})'
+        lg[f"S{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}="",E{r}="",F{r}="",G{r}="",H{r}=""),"",'
+                       f'IF(NOT(ISNUMBER(A{r})),"Check: date must be a date",'
+                       f'IF(B{r}="","Check: machine blank",'
+                       f'IF(OR(C{r}="",COUNTIF({PA},C{r})=0),"Check: part # not on the Parts tab",'
+                       f'IF(K{r}="","Check: this part has no ideal cycle time on Parts",'
+                       f'IF(OR(NOT(ISNUMBER(D{r})),N(D{r})<=0),"Check: shift minutes must be a number above 0",'
+                       f'IF(OR(AND(E{r}<>"",NOT(ISNUMBER(E{r}))),AND(F{r}<>"",NOT(ISNUMBER(F{r}))),'
+                       f'AND(H{r}<>"",NOT(ISNUMBER(H{r}))),N(E{r})<0,N(F{r})<0,N(H{r})<0),'
+                       f'"Check: breaks, downtime and scrap must be numbers, 0 or more",'
+                       f'IF(NOT(ISNUMBER(G{r})),"Check: total parts must be a number (0 if none)",'
+                       f'IF(N(E{r})>=D{r},"Check: breaks as long as the shift or longer",'
+                       f'IF(N(F{r})>I{r},"Check: downtime more than planned time",'
+                       f'IF(N(H{r})>G{r},"Check: scrap more than total parts",'
+                       f'IF(AND(G{r}>0,N(J{r})<=0),"Check: parts made but run time 0",'
+                       f'IF(N(P{r})>1,"Check: performance over 100% (ideal cycle time too slow or count wrong)",'
+                       f'IF(COUNTIF(Summary!$A${sf}:$A${sl},B{r})=0,"Note: machine not listed on Summary (not counted)",'
+                       f'IF(G{r}=0,"Note: no parts this shift","")))))))))))))))')
+        for col in "IJLMN":
+            lg[f"{col}{r}"].number_format = "#,##0.0#"
+        lg[f"I{r}"].number_format = lg[f"J{r}"].number_format = lg[f"L{r}"].number_format = "#,##0"
+        lg[f"K{r}"].number_format = "0.0"
+        for col in "OPQR":
+            lg[f"{col}{r}"].number_format = "0.0%"
+        _fill_cells(lg, "IJKLMNOPQRS", [r], FORMULA_FILL, align_right=False)
+        for col in "IJKLMNOPQR":
+            lg[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, row in enumerate(OEE_LOG):
+        for col, v in zip("ABCDEFGH", row):
+            lg[f"{col}{lf + i}"] = v
+    lg.conditional_formatting.add(f"S{lf}:S{ll}", FormulaRule(formula=[f'LEFT($S{lf},5)="Check"'], fill=ALERT_FILL))
+    lm_dv = DataValidation(type="list", formula1=f"Summary!$A${sf}:$A${sl}", allow_blank=True, errorStyle="warning",
+                           error="This machine is not listed on the Summary tab (A5:A14), so it is not counted.")
+    lp_dv = DataValidation(type="list", formula1=PA, allow_blank=True, errorStyle="warning",
+                           error="This part # is not on the Parts tab.")
+    ld_dv = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                           errorStyle="warning", error="Type a date, such as 12/07/2026.")
+    ln_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                           errorStyle="warning", error="A plain number, 0 or more.")
+    for d in (lm_dv, lp_dv, ld_dv, ln_dv):
+        lg.add_data_validation(d)
+    lm_dv.add(f"B{lf}:B{ll}")
+    lp_dv.add(f"C{lf}:C{ll}")
+    ld_dv.add(f"A{lf}:A{ll}")
+    ln_dv.add(f"D{lf}:H{ll}")
+    lg.freeze_panes = f"C{lf}"
+
+    # Summary tab
+    _settings_rows(su, [
+        (1, "From", date(2026, 12, 7), US_DATE, "Yellow. Shifts dated from this day..."),
+        (2, "To", date(2026, 12, 11), US_DATE, "Yellow. ...to this day. Type each machine in A5:A14."),
+    ])
+    _head_row(su, 4, ["Machine", "Planned time (min)", "Run time (min)", "Ideal minutes, all parts",
+                      "Ideal minutes, good parts", "Availability", "Performance", "Quality", "OEE",
+                      "Downtime loss (min)", "Speed loss (min)", "Quality loss (min)", "Biggest loss", "Shifts"],
+              [38, 10, 10, 10, 10, 12, 12, 9, 9, 10, 10, 10, 11, 8], height=46)
+    per = f'{L("A")},">="&$B$1,{L("A")},"<="&$B$2'
+    tot = sl + 2
+    for r in list(range(sf, sl + 1)) + [tot]:
+        if r == tot:
+            su[f"A{r}"] = "Shop"
+            for col in "BCDEN":
+                su[f"{col}{r}"] = f"=SUM({col}{sf}:{col}{sl})"
+        else:
+            su[f"A{r}"].fill = INPUT_FILL
+            for col, src in zip("BCDE", "IJMN"):
+                su[f"{col}{r}"] = f'=IF($A{r}="","",SUMIFS({L(src)},{L("B")},$A{r},{per}))'
+            su[f"N{r}"] = f'=IF($A{r}="","",COUNTIFS({L("B")},$A{r},{per}))'
+        su[f"F{r}"] = f'=IF(N(B{r})=0,"",C{r}/B{r})'
+        su[f"G{r}"] = f'=IF(N(C{r})=0,"",D{r}/C{r})'
+        su[f"H{r}"] = f'=IF(N(D{r})=0,"",E{r}/D{r})'
+        su[f"I{r}"] = f'=IF(N(B{r})=0,"",E{r}/B{r})'
+        su[f"J{r}"] = f'=IF(N(B{r})=0,"",B{r}-C{r})'
+        su[f"K{r}"] = f'=IF(N(B{r})=0,"",C{r}-D{r})'
+        su[f"L{r}"] = f'=IF(N(B{r})=0,"",D{r}-E{r})'
+        su[f"M{r}"] = (f'=IF(N(B{r})=0,"",IF(MAX(J{r}:L{r})<=0,"None",'
+                       f'CHOOSE(MATCH(MAX(J{r}:L{r}),J{r}:L{r},0),"Downtime","Speed","Quality")))')
+        for col in "BCDEJKL":
+            su[f"{col}{r}"].number_format = "#,##0.0#"
+        for col in "FGHI":
+            su[f"{col}{r}"].number_format = "0.0%"
+        su[f"N{r}"].number_format = "0"
+        _fill_cells(su, "BCDEFGHIJKLMN", [r], FORMULA_FILL)
+        su[f"M{r}"].alignment = Alignment(horizontal="center")
+    for col in "ABCDEFGHIJKLMN":
+        su[f"{col}{tot}"].font = Font(bold=True)
+    su[f"I{sf}"].font = Font(bold=True)
+    for i, m in enumerate(OEE_MACHINES):
+        su[f"A{sf + i}"] = m
+    _summary_block(su, "A", "B", [
+        (18, "Log rows From-To, all machines", f'=COUNTIFS({per})', "0"),
+        (19, "Not counted (machine not listed above)", f"=MAX(0,B18-N{tot})", "0"),
+        (20, "Log rows showing Check", f'=SUMPRODUCT((LEFT({L("S")},5)="Check")*1)', "0"),
+        (21, "Check", f'=IF(OR(NOT(ISNUMBER(B1)),NOT(ISNUMBER(B2))),"Check: type From and To dates",'
+                      f'IF(B2<B1,"Check: To is before From",'
+                      f'IF(SUMPRODUCT(($A${sf}:$A${sl}<>"")*(COUNTIF($A${sf}:$A${sl},$A${sf}:$A${sl})>1))>0,'
+                      f'"Check: a machine is listed twice",'
+                      f'IF(B20>0,"Check the Log rows marked Check",'
+                      f'IF(B19>0,"Check: shifts on a machine not listed in A5:A14","OK")))))', "@"),
+    ])
+    su.merge_cells("B21:E21")
+    su["A23"] = ("OEE = availability x performance x quality = ideal minutes of good parts / planned time. "
+                 "Every ratio is taken from the week's totals, so a 2-hour shift weighs a quarter of an 8-hour one.")
+    su["A23"].font = Font(italic=True)
+    su.conditional_formatting.add("B21", FormulaRule(formula=['$B$21<>"OK"'], fill=ALERT_FILL))
+    su.conditional_formatting.add("B21", FormulaRule(formula=['$B$21="OK"'], fill=DONE_FILL))
+    sd_dv = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                           errorStyle="warning", error="Type a date, such as 12/07/2026.")
+    su.add_data_validation(sd_dv)
+    sd_dv.add("B1:B2")
+    su.freeze_panes = "B5"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: OEE From a Shift Log (Availability, Performance, Quality by Machine)",
+        "",
+        "1. Parts tab: one row per part: part #, description and the ideal cycle time in seconds per part (the fastest steady time the machine can hold).",
+        "2. Log tab: one row per machine per shift: date, machine, part #, shift minutes, planned breaks, downtime (stops, waiting and setups), total parts and scrap and rework parts. Planned breaks are not downtime; setups are. If a shift ran two parts, split it into two rows (you decide how the minutes split).",
+        f"3. Gray columns turn each row into minutes: planned time = shift - breaks, run time = planned - downtime, ideal minutes = ideal seconds x parts / 60 (for all parts, M{OEE_FIRST}, and for good parts, N{OEE_FIRST}).",
+        "4. Availability = run / planned. Performance = ideal minutes of all parts / run time. Quality = good / total. OEE = ideal minutes of good parts / planned time (the same as A x P x Q).",
+        "5. Summary tab: type From, To and each machine in A5:A14. SUMIFS adds the minutes per machine, and the ratios come from those totals. Losses in minutes: downtime = planned - run, speed = run - ideal (all parts), quality = ideal (all) - ideal (good). Biggest loss names the largest.",
+        "6. In the sample (fictional shop, 9 shifts 12/07/2026 to 12/11/2026): Mill 1 OEE 69.7% (availability 83.3%, performance 86.1%, quality 97.1%), biggest loss Downtime (320 minutes). Lathe 2 OEE 79.8%, biggest loss Speed (160 minutes). Shop 74.2%.",
+        "7. Common mistakes: averaging the shift OEEs says Mill 1 is at 63.1% (its 2-hour setup shift at 25.0% counts as much as a full shift). Multiplying the averages of A, P and Q says 61.6%. Performance on planned time instead of run time counts downtime twice: Mill 1 58.1%.",
+        "8. Check (Log column S): part # not on Parts, downtime more than planned time, scrap more than total, breaks as long as the shift, parts made with 0 run time, performance over 100% (the ideal cycle time is too slow or the count is wrong). A machine not listed on Summary is a note and is not counted (Summary B19).",
+        "9. A shift with 0 parts shows availability, performance 0.0% and OEE 0.0% (quality blank). What counts as downtime is your call: decide once and log it the same way every shift.",
+        "10. The sheet gives one number per machine from your own log. It makes no benchmark claim and says nothing about safety, staffing or labor.",
+        "",
+        "Sample data is fictional (shop, machines, parts and counts). Type over the yellow cells with your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    lg.page_setup.orientation = "landscape"
+    su.page_setup.orientation = "landscape"
+    pa.print_title_rows = f"{pf - 1}:{pf - 1}"
+    lg.print_title_rows = f"{lf - 1}:{lf - 1}"
+    su.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-oee-shift-log.xlsx")
+
+
+SJR_FIRST, SJR_LAST = 5, 204
+SJR_REPRICE_FILL = PatternFill("solid", fgColor="FCE4D6")
+SJR_PIECES = [
+    # (SKU, item, weight, unit, current price) - fictional silver jewelry shop
+    ("SR-01", "Hammered stacking ring", 1.6, "dwt", 28), ("SR-02", "Wide band ring", 4.2, "dwt", 68),
+    ("SR-03", "Signet ring", 6.5, "dwt", 115), ("CF-01", "Hammered cuff", 1.10, "ozt", 165),
+    ("CF-02", "Skinny cuff", 0.45, "ozt", 85), ("PD-01", "Leaf pendant (no chain)", 3.0, "dwt", 52),
+    ("PD-02", "Bar necklace pendant", 2.4, "dwt", 45), ("ER-01", "Hoop earrings (pair)", 3.8, "dwt", 58),
+    ("ER-02", "Stud earrings (pair)", 0.9, "dwt", 32), ("BR-01", "Chunky link bracelet", 1.25, "oz", 240),
+]
+
+
+def silver_jewelry_repricing():
+    wb = Workbook()
+    st = wb.active
+    st.title = "Settings"
+    pc = wb.create_sheet("Pieces")
+    first, last = SJR_FIRST, SJR_LAST
+    S = lambda c: f"Settings!${c[0]}${c[1:]}"  # noqa: E731
+
+    # Settings tab
+    _settings_rows(st, [
+        (1, "Spot price per troy oz when your prices were set", 24, USD,
+         "Yellow. Made-up sample. Type the spot price you priced from."),
+        (2, "Today's spot price per troy oz", 31.5, USD,
+         "Yellow. Made-up sample. Type today's price from your own source."),
+        (3, "Silver content of sterling", 0.925, "0.0%", "Yellow. Sterling is 92.5% silver."),
+        (4, "Supplier premium over melt value", 0.30, "0%", "Yellow. What your sheet and wire cost above the silver in it."),
+        (5, "Waste and scrap allowance", 0.10, "0%", "Yellow. Filings, sprue and offcuts you buy but do not sell."),
+        (6, "Multiplier on metal cost", 2, "0.0#", "Yellow. Your price includes metal cost x this."),
+        (7, "Reprice when metal cost changes by at least", 3, USD, "Yellow. Per piece. Smaller changes keep their price."),
+        (8, "Round new prices up to", 5, USD, "Yellow. $5.00 makes $121.44 into $125.00."),
+    ])
+    _summary_block(st, "A", "B", [
+        (10, "Cost per troy oz of sterling, old", '=IF(N(B1)<=0,"",B1*B3*(1+B4)*(1+B5))', USD),
+        (11, "Cost per troy oz of sterling, now", '=IF(N(B2)<=0,"",B2*B3*(1+B4)*(1+B5))', USD),
+        (12, "Spot change", '=IF(OR(N(B1)<=0,N(B2)<=0),"",B2/B1-1)', "0.00%"),
+        (13, "Check", '=IF(OR(N(B1)<=0,N(B2)<=0),"Check: type both spot prices (B1 and B2)",'
+                      'IF(OR(N(B3)<=0,N(B3)>1),"Check: silver content as a percent (92.5%)",'
+                      'IF(N(B6)<=0,"Check: multiplier must be more than 0",'
+                      'IF(N(B8)<=0,"Check: round-up step is 0 (prices not rounded)",'
+                      'IF(N(Pieces!M2)>0,"Check the Pieces rows marked Check","OK")))))', "@"),
+    ])
+    st["C10"] = "Gray. Spot x 92.5% x (1 + premium) x (1 + waste)."
+    st["C11"] = "Gray. Same at today's spot price."
+    st["C12"] = "Gray. Do not raise every price by this."
+    for c in ("C10", "C11", "C12"):
+        st[c].font = Font(italic=True)
+    _head_row(st, 14, ["Unit (type it on Pieces)", "Troy oz per unit", "What it is (gray, do not edit)"],
+              [50, 16, 62], height=30)
+    for r, (u, f, note) in enumerate([
+            ("dwt", "=1/20", "Pennyweight: 24 grains, 20 dwt in a troy ounce"),
+            ("ozt", 1, "Troy ounce: 480 grains (the unit spot prices use)"),
+            ("oz", "=437.5/480", "Ounce on a kitchen or postal scale: 437.5 grains, 0.9115 troy oz")], start=15):
+        st[f"A{r}"], st[f"B{r}"], st[f"C{r}"] = u, f, note
+        st[f"B{r}"].number_format = "0.0000"
+        _fill_cells(st, "ABC", [r], FORMULA_FILL, align_right=False)
+        st[f"B{r}"].alignment = Alignment(horizontal="right")
+    st["A19"] = ("If your supplier invoice gives a price per troy oz of sterling, type it straight into B10 and B11 "
+                 "(it replaces the formula).")
+    st["A20"] = "Weigh in dwt, troy oz or kitchen-scale oz. Other units show Check on the Pieces tab."
+    for c in ("A19", "A20"):
+        st[c].font = Font(italic=True)
+    st.conditional_formatting.add("B13", FormulaRule(formula=['$B$13<>"OK"'], fill=ALERT_FILL))
+    st.conditional_formatting.add("B13", FormulaRule(formula=['$B$13="OK"'], fill=DONE_FILL))
+
+    # Pieces tab
+    pc["A1"] = "Silver price list: which pieces to reprice"
+    pc["A1"].font = Font(bold=True, size=13)
+    pc["A2"] = "Totals"
+    pc["A2"].font = Font(bold=True)
+    _head_row(pc, first - 1, ["SKU", "Item", "Weight", "Unit (dwt, ozt, oz)", "Current price", "Troy oz",
+                              "Metal cost at old spot", "Metal cost now", "Change", "Action", "New price",
+                              "Metal share of new price", "Check"],
+              [9, 28, 9, 9, 11, 9, 11, 11, 10, 11, 11, 10, 44], height=46)
+    for col, f, fmt in [("E", f"=SUM(E{first}:E{last})", USD), ("G", f"=SUM(G{first}:G{last})", USD),
+                        ("H", f"=SUM(H{first}:H{last})", USD), ("I", f"=SUM(I{first}:I{last})", USD),
+                        ("J", f'=COUNTIF(J{first}:J{last},"Reprice")', '0" to reprice"'),
+                        ("K", f"=SUM(K{first}:K{last})", USD),
+                        ("M", f'=COUNTIF(M{first}:M{last},"Check*")', '0" rows with Check"')]:
+        pc[f"{col}2"] = f
+        pc[f"{col}2"].number_format = fmt
+        pc[f"{col}2"].fill = FORMULA_FILL
+        pc[f"{col}2"].font = Font(bold=True)
+        pc[f"{col}2"].alignment = Alignment(horizontal="right")
+    b10, b11, b6, b7, b8 = S("B10"), S("B11"), S("B6"), S("B7"), S("B8")
+    units = "Settings!$A$15:$A$17"
+    for r in range(first, last + 1):
+        for col in "ABCDE":
+            pc[f"{col}{r}"].fill = INPUT_FILL
+        pc[f"F{r}"] = (f'=IF(N(C{r})<=0,"",IFERROR(C{r}*INDEX(Settings!$B$15:$B$17,'
+                       f'MATCH(D{r},{units},0)),""))')
+        pc[f"G{r}"] = f'=IF(OR(F{r}="",NOT(ISNUMBER({b10})),NOT(ISNUMBER({b11}))),"",ROUND(F{r}*{b10},2))'
+        pc[f"H{r}"] = f'=IF(G{r}="","",ROUND(F{r}*{b11},2))'
+        pc[f"I{r}"] = f'=IF(OR(G{r}="",H{r}=""),"",ROUND(H{r}-G{r},2))'
+        pc[f"J{r}"] = f'=IF(OR(I{r}="",NOT(ISNUMBER(E{r}))),"",IF(I{r}>={b7},"Reprice",IF(I{r}<=-{b7},"Could lower","Keep")))'
+        pc[f"K{r}"] = (f'=IF(J{r}="","",IF(J{r}<>"Reprice",E{r},'
+                       f'IF(N({b8})<=0,ROUND(E{r}+I{r}*{b6},2),'
+                       f'ROUNDUP(ROUND((E{r}+I{r}*{b6})/{b8},6),0)*{b8})))')
+        pc[f"L{r}"] = f'=IF(OR(N(K{r})<=0,H{r}=""),"",H{r}/K{r})'
+        pc[f"M{r}"] = (f'=IF(AND(A{r}="",B{r}="",C{r}="",D{r}="",E{r}=""),"",'
+                       f'IF(NOT(ISNUMBER(C{r})),"Check: weight blank or not a number",'
+                       f'IF(C{r}<=0,"Check: weight must be more than 0",'
+                       f'IF(OR(D{r}="",ISNA(MATCH(D{r},{units},0))),"Check: unit not on list (dwt, ozt or oz)",'
+                       f'IF(NOT(ISNUMBER(E{r})),"Check: current price blank or not a number",'
+                       f'IF(OR(NOT(ISNUMBER({b10})),NOT(ISNUMBER({b11}))),"Check: spot prices on Settings",""))))))')
+        pc[f"C{r}"].number_format = "0.00"
+        pc[f"F{r}"].number_format = "0.0000"
+        for col in "EGHIK":
+            pc[f"{col}{r}"].number_format = USD
+        pc[f"L{r}"].number_format = "0.0%"
+        _fill_cells(pc, "FGHIJKLM", [r], FORMULA_FILL, align_right=False)
+        for col in "FGHIKL":
+            pc[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, row in enumerate(SJR_PIECES):
+        for col, v in zip("ABCDE", row):
+            pc[f"{col}{first + i}"] = v
+    pc.conditional_formatting.add(f"M{first}:M{last}", FormulaRule(formula=[f'LEFT($M{first},5)="Check"'], fill=ALERT_FILL))
+    pc.conditional_formatting.add(f"J{first}:K{last}", FormulaRule(formula=[f'$J{first}="Reprice"'], fill=SJR_REPRICE_FILL))
+    u_dv = DataValidation(type="list", formula1=units, allow_blank=True, errorStyle="warning",
+                          error="Use dwt, ozt or oz (kitchen scale).")
+    n_dv = DataValidation(type="decimal", operator="greaterThan", formula1="0", allow_blank=True,
+                          errorStyle="warning", error="A plain number more than 0.")
+    pc.add_data_validation(u_dv)
+    pc.add_data_validation(n_dv)
+    u_dv.add(f"D{first}:D{last}")
+    n_dv.add(f"C{first}:C{last}")
+    n_dv.add(f"E{first}:E{last}")
+    pc.freeze_panes = f"C{first}"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Reprice Silver Jewelry When the Spot Price Changes",
+        "",
+        "1. Settings tab: the spot price per troy oz your prices were set at (B1), today's spot price (B2), sterling's silver content (92.5%), your supplier premium, a waste allowance, your multiplier on metal cost, the smallest metal change worth a new price, and the round-up step. Both spot prices are typed by you; the sample ones are made up.",
+        "2. B10 and B11: cost per troy oz of sterling = spot x 92.5% x (1 + premium) x (1 + waste), at the old and at today's spot price.",
+        "3. Pieces tab: one row per piece with its weight and unit. dwt = pennyweight, ozt = troy ounce, oz = an ounce on a kitchen or postal scale (437.5 grains, not a troy ounce's 480). Troy oz F5: weight x the factor from Settings A15:B17.",
+        "4. Metal cost G5 and H5: =ROUND(troy oz x cost per troy oz, 2) at the old and today's price. Change I5 = H5 - G5.",
+        "5. Action J5: Reprice when the metal cost went up by at least B7, Could lower when it fell by at least B7, else Keep. New price K5 = current price + change x multiplier, rounded up to B8. Only Reprice rows change; prices are never lowered by the sheet.",
+        "6. In the sample (fictional shop, 10 pieces, $24.00 to $31.50 spot): 4 pieces to reprice. SR-03 Signet ring $115.00 to $125.00, CF-01 Hammered cuff $165.00 to $190.00, CF-02 Skinny cuff $85.00 to $95.00, BR-01 Chunky link bracelet $240.00 to $265.00. Price list total $888.00 to $958.00.",
+        "7. Common mistakes: raising every price by the spot change (31.25%) makes the list $1,190.00 and the $28.00 stacking ring $40.00 though its metal went up $0.79. Typing kitchen-scale ounces as troy ounces makes BR-01's metal $52.08 instead of $47.47. Spot x weight alone (no 92.5%, premium or waste) makes CF-01's metal $34.65 instead of $45.83.",
+        "8. Check (column M): weight blank, 0 or text, a unit not on the list (oz t, g, grams), price blank or text, spot prices missing. Oz and OZT in capitals work.",
+        "9. A piece with stones, gold parts or a purchased chain: weigh only the silver, or the metal cost is too high. The sheet prices the silver in each piece only.",
+        "10. This sheet uses the spot price you type. It says nothing about where silver prices are going and gives no investment advice.",
+        "",
+        "Sample data is fictional (shop, pieces, weights, prices, premium and both spot prices). Type over the yellow cells with your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    pc.page_setup.orientation = "landscape"
+    pc.print_title_rows = f"{first - 1}:{first - 1}"
+    wb.save(OUT / "tidy-tabs-silver-jewelry-repricing.xlsx")
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     inventory()
@@ -35758,4 +36829,9 @@ if __name__ == "__main__":
     laundromat_collections()
     prime_time_court_rental()
     project_cost_forecast()
+    cleaning_bid_calculator()
+    cycle_count_schedule()
+    dog_walk_hours_overlap()
+    oee_shift_log()
+    silver_jewelry_repricing()
     print("\n".join(sorted(p.name for p in OUT.iterdir())))

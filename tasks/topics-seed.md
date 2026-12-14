@@ -411,3 +411,10 @@
 - How to Check Laundromat Collections Against Meter Readings in Excel and Google Sheets - `2026-12-13-team-03-laundromat-machine-counter-readings-cycles-with-meter-rollover-expected-cash-vs-collected-over-short-by-machine-mod-maxifs-excel-google-sheets`
 - How to Split Court Rental Hours Into Prime Time and Non-Prime Rates in Excel and Google Sheets - `2026-12-13-team-04-court-rental-split-booking-hours-into-prime-time-and-non-prime-weekday-and-weekend-windows-monthly-customer-invoice-min-max-sumifs-excel-google-sheets`
 - How to Forecast a Project's Final Cost From Percent Complete in Excel and Google Sheets - `2026-12-13-team-05-project-budget-forecast-final-cost-from-percent-complete-earned-value-estimate-at-completion-by-cost-line-over-under-budget-excel-google-sheets`
+
+## 2026-12-14 리서처 추가 5개 (검색 데이터 없음 - tasks/search-stats.md 없음, 3-gate 기준만 적용, 예상값은 Python 계획값 - LibreOffice/Excel/Sheets 미확인, 빌더 재계산 값이 우선, 상세는 tasks/team-topics-2026-12-14.md)
+- How to Price a Commercial Cleaning Bid From Production Rates in Excel and Google Sheets - `2026-12-14-team-01-commercial-cleaning-bid-from-production-rates-square-feet-per-hour-by-area-type-visits-per-week-monthly-price-with-profit-margin-roundup-excel-google-sheets`
+- How to Make an Inventory Cycle Count Schedule in Excel and Google Sheets - `2026-12-14-team-02-inventory-cycle-count-schedule-by-abc-class-spread-items-evenly-across-52-weeks-weekly-count-sheet-mod-countifs-excel-google-sheets`
+- How to Total Hours Without Double-Counting Overlapping Time Entries in Excel and Google Sheets - `2026-12-14-team-03-total-hours-without-double-counting-overlapping-time-entries-dog-walker-group-walks-covered-until-maxifs-excel-google-sheets`
+- How to Calculate OEE From a Shift Log in Excel and Google Sheets - `2026-12-14-team-04-oee-overall-equipment-effectiveness-from-shift-log-availability-performance-quality-by-machine-from-totals-sumifs-excel-google-sheets`
+- How to Reprice Silver Jewelry When the Spot Price Changes in Excel and Google Sheets - `2026-12-14-team-05-reprice-sterling-silver-jewelry-when-spot-price-changes-pennyweight-troy-ounce-metal-cost-change-roundup-excel-google-sheets`

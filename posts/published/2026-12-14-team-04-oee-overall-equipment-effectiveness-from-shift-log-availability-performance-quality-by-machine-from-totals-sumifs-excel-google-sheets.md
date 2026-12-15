@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-calculate-oee-from-shift-log-in.html
 title: How to Calculate OEE From a Shift Log in Excel and Google Sheets
 labels: excel-formulas, small-business
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation of the template with its fictional sample data, edge cases and 200 random sets checked against a Python model); not tested in Excel or Google Sheets

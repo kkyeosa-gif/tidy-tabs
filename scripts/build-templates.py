@@ -36498,6 +36498,1046 @@ def silver_jewelry_repricing():
     wb.save(OUT / "tidy-tabs-silver-jewelry-repricing.xlsx")
 
 
+
+def self_storage_occupancy_report():
+    # Fictional facility. Sizes: (size, width ft, length ft, street rate). Units: (unit #, size, status, rent).
+    SSO_SIZES = [("5x5", 5, 5, 45), ("5x10", 5, 10, 65), ("10x10", 10, 10, 110),
+                 ("10x15", 10, 15, 140), ("10x20", 10, 20, 175), ("10x30", 10, 30, 240)]
+    SSO_UNITS = []
+    for prefix, start, size, vals in [
+        ("A", 101, "5x5", [40, 45, 35, 45, 45, 40, "V", 45]),
+        ("A", 109, "5x10", [55, 65, 65, 50, 65, "V", 60, 65, 55, 65]),
+        ("B", 101, "10x10", [95, 110, 110, 85, 100, 110, 110, "U", 95, 110, 105, "V"]),
+        ("C", 101, "10x15", [125, 140, 130, "V", 140, 115, "V", 140]),
+        ("C", 109, "10x20", [150, 175, "V", 160, 175, "V"]),
+        ("D", 101, "10x30", [200, "V", 240, "V"]),
+    ]:
+        for i, v in enumerate(vals):
+            status = {"V": "Vacant", "U": "Unavailable"}.get(v, "Rented")
+            SSO_UNITS.append((f"{prefix}{start + i}", size, status, v if status == "Rented" else None))
+
+    wb = Workbook()
+    rp = wb.active
+    rp.title = "Report"
+    un = wb.create_sheet("Units")
+    sf, sl, tot = 5, 14, 16   # size rows, totals row
+    f, l = 5, 504             # unit rows
+    UA, UB, UC, UD, UG, UI = (f"Units!${c}${f}:${c}${l}" for c in "ABCDGI")
+    RA = f"Report!$A${sf}:$A${sl}"
+
+    # Report tab
+    rp["A1"] = "Occupancy report"
+    rp["A1"].font = Font(bold=True, size=13)
+    rp["A2"] = "As of"
+    rp["A2"].font = Font(bold=True)
+    rp["B2"] = date(2026, 12, 15)
+    rp["B2"].number_format = US_DATE
+    rp["B2"].fill = INPUT_FILL
+    rp["C2"] = "Yellow cells are yours to type. The date is printed only; counts come from the Units tab as it is now."
+    rp["C2"].font = Font(italic=True)
+    _head_row(rp, sf - 1, ["Size", "Width (ft)", "Length (ft)", "Sq ft", "Street rate (monthly)",
+                           "Rentable units", "Rented", "Vacant", "Unavailable", "Unit occupancy",
+                           "Rentable sq ft", "Rented sq ft", "Area occupancy", "Billed rent",
+                           "Potential at street rate", "Economic occupancy", "Average rent per rented unit",
+                           "Rented below street", "Gap to street rate (rented units)", "Vacancy loss", "Check"],
+              [36, 12, 8, 8, 10, 9, 8, 8, 12, 10, 9, 9, 10, 11, 11, 10, 11, 9, 11, 11, 30], height=58)
+    for r in range(sf, sl + 1):
+        for col in "ABCE":
+            rp[f"{col}{r}"].fill = INPUT_FILL
+        rp[f"D{r}"] = f'=IF(OR(N(B{r})<=0,N(C{r})<=0),"",B{r}*C{r})'
+        rp[f"F{r}"] = f'=IF(A{r}="","",G{r}+H{r})'
+        for col, status in zip("GHI", ("Rented", "Vacant", "Unavailable")):
+            rp[f"{col}{r}"] = f'=IF(A{r}="","",COUNTIFS({UB},A{r},{UC},"{status}"))'
+        rp[f"J{r}"] = f'=IF(N(F{r})=0,"",G{r}/F{r})'
+        rp[f"K{r}"] = f'=IF(OR(N(F{r})=0,D{r}=""),"",F{r}*D{r})'
+        rp[f"L{r}"] = f'=IF(K{r}="","",G{r}*D{r})'
+        rp[f"M{r}"] = f'=IF(N(K{r})=0,"",L{r}/K{r})'
+        rp[f"N{r}"] = f'=IF(A{r}="","",SUMIFS({UD},{UB},A{r},{UC},"Rented"))'
+        rp[f"O{r}"] = f'=IF(OR(N(F{r})=0,N(E{r})<=0),"",F{r}*E{r})'
+        rp[f"P{r}"] = f'=IF(N(O{r})=0,"",N{r}/O{r})'
+        rp[f"Q{r}"] = f'=IF(N(G{r})=0,"",ROUND(N{r}/G{r},2))'
+        rp[f"R{r}"] = f'=IF(A{r}="","",COUNTIFS({UB},A{r},{UC},"Rented",{UG},"<0"))'
+        rp[f"S{r}"] = f'=IF(O{r}="","",G{r}*E{r}-N{r})'
+        rp[f"T{r}"] = f'=IF(O{r}="","",H{r}*E{r})'
+        rp[f"U{r}"] = (f'=IF(A{r}="",IF(B{r}&C{r}&E{r}="","","Check: size name blank"),'
+                       f'IF(D{r}="","Check: width and length",'
+                       f'IF(N(E{r})<=0,"Check: street rate missing",'
+                       f'IF(COUNTIF($A${sf}:$A${sl},A{r})>1,"Check: size listed twice","OK"))))')
+        for col in "BCDFGHIKLR":
+            rp[f"{col}{r}"].number_format = "#,##0"
+        for col in "JMP":
+            rp[f"{col}{r}"].number_format = "0.0%"
+        for col in "ENOQST":
+            rp[f"{col}{r}"].number_format = USD
+        _fill_cells(rp, "DFGHIJKLMNOPQRSTU", [r], FORMULA_FILL)
+        rp[f"U{r}"].alignment = Alignment(horizontal="left")
+    for i, (name, w, ln, rate) in enumerate(SSO_SIZES):
+        r = sf + i
+        rp[f"A{r}"], rp[f"B{r}"], rp[f"C{r}"], rp[f"E{r}"] = name, w, ln, rate
+    rp[f"A{tot}"] = "Totals"
+    rp[f"A{tot}"].font = Font(bold=True)
+    for col in "FGHIKLNORST":
+        rp[f"{col}{tot}"] = f"=SUM({col}{sf}:{col}{sl})"
+    ok = f"$B${tot + 9}=0"  # B25: sizes to check
+    rp[f"J{tot}"] = f'=IF(OR(N(F{tot})=0,NOT({ok})),"",G{tot}/F{tot})'
+    rp[f"M{tot}"] = f'=IF(OR(N(K{tot})=0,NOT({ok})),"",L{tot}/K{tot})'
+    rp[f"P{tot}"] = f'=IF(OR(N(O{tot})=0,NOT({ok})),"",N{tot}/O{tot})'
+    rp[f"Q{tot}"] = f'=IF(N(G{tot})=0,"",ROUND(N{tot}/G{tot},2))'
+    for col in "FGHIKLR":
+        rp[f"{col}{tot}"].number_format = "#,##0"
+    for col in "JMP":
+        rp[f"{col}{tot}"].number_format = "0.0%"
+    for col in "NOQST":
+        rp[f"{col}{tot}"].number_format = USD
+    _fill_cells(rp, "FGHIJKLMNOPQRST", [tot], FORMULA_FILL)
+    for col in "AFGHIJKLMNOPQRST":
+        rp[f"{col}{tot}"].font = Font(bold=True)
+    b = tot + 2  # 18
+    _summary_block(rp, "A", "B", [
+        (b, "Unit occupancy", f"=J{tot}", "0.0%"),
+        (b + 1, "Area occupancy", f"=M{tot}", "0.0%"),
+        (b + 2, "Economic occupancy", f"=P{tot}", "0.0%"),
+        (b + 3, "Rent missing vs street-rate potential", f'=IF(OR(N(O{tot})=0,B{b + 7}>0),"",O{tot}-N{tot})', USD),
+        (b + 4, "from vacant units", f'=IF(B{b + 3}="","",T{tot})', USD),
+        (b + 5, "from rents below street rate", f'=IF(B{b + 3}="","",S{tot})', USD),
+        (b + 6, "Unit rows to check", f'=COUNTIF({UI},"Check*")', "0"),
+        (b + 7, "Sizes to check", f'=COUNTIF(U{sf}:U{sl},"Check*")', "0"),
+        (b + 8, "Check",
+         f'=IF(B{b + 7}>0,"Check: fix the sizes marked Check (facility rates left blank)",'
+         f'IF(B{b + 6}>0,"Check: fix the unit rows marked Check on Units (those units are not counted right)",'
+         f'IF(N(F{tot})=0,"Check: no units counted yet","OK")))', "@"),
+    ])
+    hows = [f"Rented units / rentable units (Unavailable left out), G{tot} / F{tot}",
+            f"Rented sq ft / rentable sq ft, L{tot} / K{tot}",
+            f"Billed rent / rentable units at street rate, N{tot} / O{tot}",
+            f"Potential at street rate - billed rent, O{tot} - N{tot}",
+            f"Vacant units x street rate (T{tot})",
+            f"Rented units x street rate - billed rent (S{tot}); rents above street rate count against it",
+            "Rows with Check in Units column I", f"Rows with Check in column U"]
+    for i, t in enumerate(hows):
+        rp[f"C{b + i}"] = t
+        rp[f"C{b + i}"].font = Font(italic=True)
+    for r in range(b, b + 3):
+        rp[f"A{r}"].font = Font(bold=True, size=12)
+        rp[f"B{r}"].font = Font(bold=True)
+    for r in (b + 4, b + 5):
+        rp[f"A{r}"].alignment = Alignment(indent=2)
+        rp[f"A{r}"].font = Font(italic=True)
+    ck = f"B{b + 8}"
+    rp[ck].alignment = Alignment(horizontal="left")
+    rp.conditional_formatting.add(ck, FormulaRule(formula=[f'$B${b + 8}<>"OK"'], fill=ALERT_FILL))
+    rp.conditional_formatting.add(ck, FormulaRule(formula=[f'$B${b + 8}="OK"'], fill=DONE_FILL))
+    rp.conditional_formatting.add(f"U{sf}:U{sl}", FormulaRule(formula=[f'LEFT($U{sf},5)="Check"'], fill=ALERT_FILL))
+    rp[f"A{b + 10}"] = ("Billed rent is the rent typed on Units, not cash collected. The sheet shows the gap to "
+                        "street rate; it does not say whether or when to change a tenant's rent.")
+    rp[f"A{b + 10}"].font = Font(italic=True)
+    num_dv = DataValidation(type="decimal", operator="greaterThan", formula1="0", allow_blank=True,
+                            errorStyle="warning", error="A number above 0.")
+    rp.add_data_validation(num_dv)
+    num_dv.add(f"B{sf}:C{sl}")
+    num_dv.add(f"E{sf}:E{sl}")
+    rp.freeze_panes = f"B{sf}"
+
+    # Units tab
+    un["A1"] = "Units: one row per unit, as of the date on Report"
+    un["A1"].font = Font(bold=True, size=13)
+    un["A2"] = ("Yellow A:D. Status is Rented, Vacant or Unavailable (out of service: left out of every rate). "
+                "Type rent only on rented units. Gray columns are formulas.")
+    un["A2"].font = Font(italic=True)
+    _head_row(un, f - 1, ["Unit #", "Size", "Status", "Monthly rent (rented units only)", "Sq ft",
+                          "Street rate", "Rent minus street rate", "Rent vs street %", "Check"],
+              [9, 9, 12, 13, 8, 10, 12, 10, 48], height=46)
+    for r in range(f, l + 1):
+        for col in "ABCD":
+            un[f"{col}{r}"].fill = INPUT_FILL
+        un[f"E{r}"] = f'=IF(B{r}="","",IFERROR(N(INDEX(Report!$D${sf}:$D${sl},MATCH(B{r},{RA},0))),""))'
+        un[f"F{r}"] = f'=IF(B{r}="","",IFERROR(N(INDEX(Report!$E${sf}:$E${sl},MATCH(B{r},{RA},0))),""))'
+        un[f"G{r}"] = f'=IF(AND(C{r}="Rented",ISNUMBER(D{r}),N(F{r})>0),D{r}-F{r},"")'
+        un[f"H{r}"] = f'=IF(G{r}="","",G{r}/F{r})'
+        un[f"I{r}"] = (f'=IF(A{r}&B{r}&C{r}&D{r}="","",IF(A{r}="","Check: unit # blank",'
+                       f'IF(ISNA(MATCH(B{r},{RA},0)),"Check: size not on Report",'
+                       f'IF(AND(C{r}<>"Rented",C{r}<>"Vacant",C{r}<>"Unavailable"),'
+                       f'"Check: status must be Rented, Vacant or Unavailable",'
+                       f'IF(AND(C{r}="Rented",N(D{r})<=0),"Check: rented unit has no rent",'
+                       f'IF(AND(C{r}<>"Rented",D{r}<>""),"Check: rent typed on a unit that is not rented",'
+                       f'IF(COUNTIF($A${f}:$A${l},A{r})>1,"Check: unit # listed twice","")))))))')
+        un[f"D{r}"].number_format = USD
+        un[f"E{r}"].number_format = "#,##0"
+        un[f"F{r}"].number_format = USD
+        un[f"G{r}"].number_format = '"$"#,##0.00;-"$"#,##0.00'
+        un[f"H{r}"].number_format = "0.0%"
+        _fill_cells(un, "EFGHI", [r], FORMULA_FILL)
+        un[f"I{r}"].alignment = Alignment(horizontal="left")
+    for i, (unit, size, status, rent) in enumerate(SSO_UNITS):
+        r = f + i
+        un[f"A{r}"], un[f"B{r}"], un[f"C{r}"] = unit, size, status
+        if rent is not None:
+            un[f"D{r}"] = rent
+    un.conditional_formatting.add(f"I{f}:I{l}", FormulaRule(formula=[f'LEFT($I{f},5)="Check"'], fill=ALERT_FILL))
+    un.conditional_formatting.add(f"G{f}:G{l}", FormulaRule(formula=[f'AND(ISNUMBER($G{f}),$G{f}<0)'],
+                                                            fill=PatternFill("solid", fgColor="FCE4C4")))
+    size_dv = DataValidation(type="list", formula1=f"={RA}", allow_blank=True, errorStyle="warning",
+                             error="Pick a size from the Report tab.")
+    st_dv = DataValidation(type="list", formula1='"Rented,Vacant,Unavailable"', allow_blank=True,
+                           errorStyle="warning", error="Rented, Vacant or Unavailable.")
+    rent_dv = DataValidation(type="decimal", operator="greaterThan", formula1="0", allow_blank=True,
+                             errorStyle="warning", error="Monthly rent, a number above 0.")
+    for dv in (size_dv, st_dv, rent_dv):
+        un.add_data_validation(dv)
+    size_dv.add(f"B{f}:B{l}")
+    st_dv.add(f"C{f}:C{l}")
+    rent_dv.add(f"D{f}:D{l}")
+    un.freeze_panes = f"A{f}"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Self-Storage Occupancy Report (Units, Square Feet and Rent at Street Rates)",
+        "",
+        f"1. Report tab: one row per unit size (rows {sf}-{sl}) with width, length and street rate (the monthly rent you ask a new tenant today). Yellow cells are yours.",
+        f"2. Units tab: one row per unit (rows {f}-{l}) with unit #, size (dropdown), status (Rented, Vacant or Unavailable) and the monthly rent for rented units.",
+        "3. Unavailable means out of service (a roof leak, used as your office). It is left out of every rate, so it does not count as vacant.",
+        "4. Each size row counts rented, vacant and unavailable units with COUNTIFS and adds billed rent with SUMIFS. The three facility rates are taken from the totals: rented units / rentable units, rented sq ft / rentable sq ft, and billed rent / (rentable units x street rate).",
+        "5. Rent missing = potential at street rate - billed rent. It splits exactly into vacant units x street rate plus the gap of rented units below street rate.",
+        "6. Sample (fictional facility, 48 units, 1 unavailable): 47 rentable, 38 rented, 9 vacant. Unit occupancy 80.9%, area occupancy 72.7% (3,925 of 5,400 sq ft), economic occupancy 70.3% ($3,760.00 billed of $5,350.00). Missing $1,590.00 a month = $1,330.00 from vacant units + $260.00 from 18 units rented below street rate.",
+        "7. Common mistakes: averaging the six size rates says 76.7% instead of 80.9%; counting the unavailable unit as vacant says 79.2% and 68.9%; quoting unit occupancy alone hides that the 10x30s are half empty.",
+        f"8. Check (Units column I, Report column U, Report B{b + 8}): unit # blank or listed twice, a size not on Report (a space or 10 x 10), a status other than the three words (a trailing space counts), a rented unit with no rent, rent on a unit that is not rented, a size with no width, length or street rate, a size listed twice. The facility rates stay blank until every size row says OK. Sizes and statuses are not case-sensitive (10X10 = 10x10, rented = Rented).",
+        f"9. More than {l - f + 1} units or {sl - sf + 1} sizes: insert rows inside the ranges (above row {l} on Units, above row {sl} on Report) so every formula still includes them.",
+        "10. Billed rent is the rent you typed, not cash collected; late payments are not in this sheet. The sheet shows the gap to street rate and does not say whether or when to change a tenant's rent. Economic occupancy has more than one definition in use; this sheet uses billed rent / rentable units at street rate.",
+        "",
+        "Sample data is fictional (facility, units, street rates and rents). Type over the yellow cells with your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    rp.page_setup.orientation = "landscape"
+    rp.page_setup.fitToHeight = 1
+    rp.print_title_rows = None
+    rp.print_area = f"A1:U{b + 10}"
+    un.print_title_rows = f"{f - 1}:{f - 1}"
+    wb.save(OUT / "tidy-tabs-self-storage-occupancy-report.xlsx")
+
+
+def delivery_route_nearest_stop():
+    # Fictional orders and addresses; points in central Ohio, not real customers.
+    DRN_STOPS = [
+        ("Order 1201 Patel", "118 Linden Ave", 40.0105, -83.0410),
+        ("Order 1202 Brooks", "42 Mill St", 39.9620, -82.9790),
+        ("Order 1203 Nguyen", "905 Ridge Rd", 40.0310, -83.0050),
+        ("Order 1204 Garcia", "27 Oak Ct", 39.9480, -83.0620),
+        ("Order 1205 Kim", "310 Park Pl", 39.9905, -82.9600),
+        ("Order 1206 Walsh", "61 Hilltop Dr", 40.0450, -83.0580),
+        ("Order 1207 Rivera", "14 Elm St", 39.9710, -83.0390),
+        ("Order 1208 Cohen", "220 Grove Ave", 40.0180, -82.9720),
+        ("Order 1209 Foster", "77 Water St", 39.9350, -83.0150),
+        ("Order 1210 Adams", "1500 West Ln", 40.0020, -83.0880),
+        ("Order 1211 Lopez", "9 Market St", 39.9560, -83.0010),
+        ("Order 1212 Shah", "402 North Rd", 40.0560, -82.9900),
+    ]
+    MAPS_HELP = "https://support.google.com/maps/answer/18539"
+    MAX_STOPS = 25
+    wb = Workbook()
+    sp = wb.active
+    sp.title = "Stops"
+    ro = wb.create_sheet("Route")
+    ds = wb.create_sheet("Distances")
+    f, l = 7, 6 + MAX_STOPS           # Stops rows 7-31
+    GRID = "Distances!$D$5:$AC$30"     # 26 x 26, index 0 = start
+    SF, SD, SE, SB, SC = (f"Stops!${c}${f}:${c}${l}" for c in "FDEBC")
+    MILES = "0.00"
+    LATLON = "0.0000"
+
+    # Stops tab
+    _settings_rows(sp, [
+        (1, "Start name", "Shop", "@", "Yellow. Where the van leaves from."),
+        (2, "Start latitude", 39.9850, LATLON, "Copy latitude and longitude from Google Maps (Google's steps: "
+                                               "Maps Help, link in C3). Latitude is the first number."),
+        (3, "Start longitude", -83.0200, LATLON, MAPS_HELP),
+        (4, "Back to start at the end?", "Yes", "@", "Yellow. Yes adds the drive back to the start."),
+        (5, "Flag stops farther than (miles)", 25, "0", "Yellow. A stop farther than this from the start gets a Check "
+                                                        "(often a typo in a coordinate)."),
+    ])
+    sp["C3"].hyperlink = MAPS_HELP
+    sp["C3"].font = Font(italic=True, color="0563C1", underline="single")
+    _head_row(sp, f - 1, ["Stop #", "Stop (customer or order)", "Address (for the driver)", "Latitude", "Longitude",
+                          "Use", "Miles from previous stop (order typed)", "Last used stop so far", "Check"],
+              [30, 24, 22, 10, 11, 6, 12, 9, 46], height=58)
+    for r in range(f, l + 1):
+        n = r - f + 1
+        sp[f"A{r}"] = n
+        for col in "BCDE":
+            sp[f"{col}{r}"].fill = INPUT_FILL
+        sp[f"F{r}"] = f'=IF(AND(B{r}<>"",ISNUMBER(D{r}),ISNUMBER(E{r})),1,0)'
+        sp[f"G{r}"] = f'=IF(F{r}=0,"",INDEX({GRID},N(H{r - 1})+1,A{r}+1))'
+        sp[f"H{r}"] = f'=IF(F{r}=1,A{r},N(H{r - 1}))'
+        sp[f"I{r}"] = (f'=IF(B{r}&C{r}&D{r}&E{r}="","",IF(B{r}="","Check: stop name blank",'
+                       f'IF(NOT(AND(ISNUMBER(D{r}),ISNUMBER(E{r}))),"Check: latitude and longitude must be numbers",'
+                       f'IF(OR(ABS(D{r})>90,ABS(E{r})>180),"Check: coordinate out of range",'
+                       f'IF(D{r}<0,"Check: latitude should be positive in the US",'
+                       f'IF(E{r}>0,"Check: longitude needs its minus sign in the US",'
+                       f'IF(AND(ISNUMBER($B$5),N(INDEX(Distances!$D$5:$AC$5,A{r}+1))>$B$5),'
+                       f'"Check: farther than "&$B$5&" miles from the start","")))))))')
+        sp[f"D{r}"].number_format = sp[f"E{r}"].number_format = LATLON
+        sp[f"G{r}"].number_format = MILES
+        _fill_cells(sp, "AFGHI", [r], FORMULA_FILL)
+        sp[f"A{r}"].alignment = Alignment(horizontal="center")
+        sp[f"I{r}"].alignment = Alignment(horizontal="left")
+    for i, (stop, addr, lat, lon) in enumerate(DRN_STOPS):
+        r = f + i
+        sp[f"B{r}"], sp[f"C{r}"], sp[f"D{r}"], sp[f"E{r}"] = stop, addr, lat, lon
+    sp[f"A{l + 2}"] = "Start check"
+    sp[f"A{l + 2}"].font = Font(bold=True)
+    sp[f"B{l + 2}"] = '=IF(AND(ISNUMBER(B2),ISNUMBER(B3)),"","Check: start latitude and longitude")'
+    sp[f"B{l + 2}"].fill = FORMULA_FILL
+    sp.conditional_formatting.add(f"I{f}:I{l}", FormulaRule(formula=[f'LEFT($I{f},5)="Check"'], fill=ALERT_FILL))
+    sp.conditional_formatting.add(f"B{l + 2}", FormulaRule(formula=[f'LEFT($B${l + 2},5)="Check"'], fill=ALERT_FILL))
+    yn_dv = DataValidation(type="list", formula1='"Yes,No"', allow_blank=False, errorStyle="warning",
+                           error="Yes or No.")
+    lat_dv = DataValidation(type="decimal", operator="between", formula1="-90", formula2="90", allow_blank=True,
+                            errorStyle="warning", error="Latitude: a number such as 40.0105.")
+    lon_dv = DataValidation(type="decimal", operator="between", formula1="-180", formula2="180", allow_blank=True,
+                            errorStyle="warning", error="Longitude: a number such as -83.0410 (minus sign in the US).")
+    mi_dv = DataValidation(type="decimal", operator="greaterThan", formula1="0", allow_blank=True,
+                           errorStyle="warning", error="Miles, a number above 0.")
+    for dv in (yn_dv, lat_dv, lon_dv, mi_dv):
+        sp.add_data_validation(dv)
+    yn_dv.add("B4")
+    lat_dv.add("B2")
+    lat_dv.add(f"D{f}:D{l}")
+    lon_dv.add("B3")
+    lon_dv.add(f"E{f}:E{l}")
+    mi_dv.add("B5")
+    sp.freeze_panes = f"A{f}"
+
+    # Distances tab: 26 x 26 straight-line miles (index 0 = start, 1-25 = stop #)
+    ds["A1"] = "Distances: straight-line miles from the stop # in column A to the stop # in row 4 (0 = start). All formulas."
+    ds["A1"].font = Font(bold=True, size=13)
+    ds["D1"] = "Haversine formula with Earth's mean radius 3958.8 miles. Blank = stop not used."
+    ds["D1"].font = Font(italic=True)
+    for r, label in [(2, "Latitude"), (3, "Longitude")]:
+        ds[f"C{r}"] = label
+        ds[f"C{r}"].font = Font(bold=True)
+        ds[f"C{r}"].alignment = Alignment(horizontal="right")
+    ds["A4"], ds["B4"], ds["C4"] = "From", "Latitude", "Longitude"
+    ds["A4"].font = ds["B4"].font = ds["C4"].font = Font(bold=True)
+    ds.column_dimensions["A"].width = 7
+    ds.column_dimensions["B"].width = 10
+    ds.column_dimensions["C"].width = 11
+    ok_start = "AND(ISNUMBER(Stops!$B$2),ISNUMBER(Stops!$B$3))"
+    for i in range(MAX_STOPS + 1):
+        r = 5 + i
+        ds[f"A{r}"] = i
+        ds[f"B{r}"] = (f'=IF($A{r}=0,IF({ok_start},Stops!$B$2,""),'
+                       f'IF(INDEX({SF},$A{r})=1,INDEX({SD},$A{r}),""))')
+        ds[f"C{r}"] = (f'=IF($A{r}=0,IF({ok_start},Stops!$B$3,""),'
+                       f'IF(INDEX({SF},$A{r})=1,INDEX({SE},$A{r}),""))')
+        ds[f"B{r}"].number_format = ds[f"C{r}"].number_format = LATLON
+        ds[f"A{r}"].font = Font(bold=True)
+        ds[f"A{r}"].alignment = Alignment(horizontal="center")
+        _fill_cells(ds, "BC", [r], FORMULA_FILL)
+    from openpyxl.utils import get_column_letter
+    for j in range(MAX_STOPS + 1):
+        c = get_column_letter(4 + j)
+        ds.column_dimensions[c].width = 9
+        ds[f"{c}4"] = j
+        ds[f"{c}4"].font = Font(bold=True)
+        ds[f"{c}4"].alignment = Alignment(horizontal="center")
+        ds[f"{c}2"] = f"=INDEX($B$5:$B$30,{c}$4+1)"
+        ds[f"{c}3"] = f"=INDEX($C$5:$C$30,{c}$4+1)"
+        ds[f"{c}2"].number_format = ds[f"{c}3"].number_format = LATLON
+        _fill_cells(ds, c, [2, 3], FORMULA_FILL)
+        for i in range(MAX_STOPS + 1):
+            r = 5 + i
+            ds[f"{c}{r}"] = (f'=IF(OR($B{r}="",{c}$2=""),"",2*3958.8*ASIN(MIN(1,SQRT(SIN(RADIANS({c}$2-$B{r})/2)^2'
+                             f'+COS(RADIANS($B{r}))*COS(RADIANS({c}$2))*SIN(RADIANS({c}$3-$C{r})/2)^2))))')
+            ds[f"{c}{r}"].number_format = MILES
+            ds[f"{c}{r}"].fill = FORMULA_FILL
+    ds.freeze_panes = "D5"
+
+    # Route tab
+    _summary_block(ro, "A", "B", [
+        (1, "Stops to visit", f"=SUM({SF})", "0"),
+        (2, "Back to start", "=Stops!$B$4", "@"),
+        (3, "Check",
+         f'=IF(Stops!$B${l + 2}<>"",Stops!$B${l + 2},'
+         f'IF($B$1=0,"Check: no stop has a name and numbers for latitude and longitude",'
+         f'IF(COUNTIF(Stops!$I${f}:$I${l},"Check*")>0,"Check: fix the stops marked Check on Stops (column I)","OK")))',
+         "@"),
+    ])
+    ro["B3"].alignment = Alignment(horizontal="left")
+    ro.conditional_formatting.add("B3", FormulaRule(formula=['$B$3<>"OK"'], fill=ALERT_FILL))
+    ro.conditional_formatting.add("B3", FormulaRule(formula=['$B$3="OK"'], fill=DONE_FILL))
+    _head_row(ro, 5, ["Step", "Stop #", "Stop", "Address", "Miles from previous", "Running miles", "Map"],
+              [15, 8, 24, 22, 11, 11, 8], height=32)
+    ro["A6"], ro["B6"], ro["C6"], ro["D6"], ro["F6"] = 0, 0, "=Stops!$B$1", "Start", 0
+    ro["F6"].number_format = MILES
+    ro["H3"] = "Candidate miles: each step's row looks along the row of the stop it is at; visited stops are blank."
+    ro["H3"].font = Font(italic=True)
+    for j in range(MAX_STOPS):
+        c = get_column_letter(8 + j)
+        ro.column_dimensions[c].width = 6
+        ro[f"{c}4"] = j + 1
+        ro[f"{c}4"].font = Font(bold=True)
+        ro[f"{c}4"].alignment = Alignment(horizontal="center")
+        for r in range(7, 7 + MAX_STOPS):
+            ro[f"{c}{r}"] = (f'=IF(OR($A{r}>$B$1,$B{r - 1}=""),"",IF(INDEX({SF},{c}$4)=0,"",'
+                             f'IF(COUNTIF($B$6:$B{r - 1},{c}$4)>0,"",INDEX({GRID},$B{r - 1}+1,{c}$4+1))))')
+            ro[f"{c}{r}"].number_format = MILES
+            ro[f"{c}{r}"].fill = FORMULA_FILL
+    ro.column_dimensions.group("H", get_column_letter(7 + MAX_STOPS), hidden=False, outline_level=1)
+    for r in range(7, 7 + MAX_STOPS):
+        ro[f"A{r}"] = f"=ROW()-6"
+        ro[f"B{r}"] = (f'=IF(OR($A{r}>$B$1,COUNT(H{r}:AF{r})=0),"",'
+                       f'INDEX($H$4:$AF$4,MATCH(MIN(H{r}:AF{r}),H{r}:AF{r},0)))')
+        ro[f"C{r}"] = f'=IF(B{r}="","",INDEX({SB},B{r}))'
+        ro[f"D{r}"] = f'=IF(B{r}="","",INDEX({SC},B{r})&"")'
+        ro[f"E{r}"] = f'=IF(B{r}="","",INDEX({GRID},B{r - 1}+1,B{r}+1))'
+        ro[f"F{r}"] = f'=IF(B{r}="","",N(F{r - 1})+E{r})'
+        ro[f"G{r}"] = (f'=IF(B{r}="","",HYPERLINK("https://www.google.com/maps/search/?api=1&query="'
+                       f'&INDEX({SD},B{r})&","&INDEX({SE},B{r}),"Map"))')
+        ro[f"E{r}"].number_format = ro[f"F{r}"].number_format = MILES
+        _fill_cells(ro, "ABCDEF", [r], FORMULA_FILL, align_right=False)
+        for col in "ABEF":
+            ro[f"{col}{r}"].alignment = Alignment(horizontal="right")
+        ro[f"G{r}"].font = Font(color="0563C1", underline="single")
+    s = 7 + MAX_STOPS + 1  # 33
+    ro[f"A{s}"] = "Back to start"
+    ro[f"A{s}"].font = Font(bold=True)
+    ro[f"B{s}"] = f'=IF(OR($B$2<>"Yes",$B$1=0),"",INDEX($B$6:$B$31,$B$1+1))'
+    ro[f"C{s}"] = f'=IF(B{s}="","",Stops!$B$1)'
+    ro[f"E{s}"] = f'=IF(B{s}="","",N(INDEX({GRID},B{s}+1,1)))'
+    ro[f"E{s}"].number_format = MILES
+    _fill_cells(ro, "BCE", [s], FORMULA_FILL, align_right=False)
+    ro[f"E{s}"].alignment = Alignment(horizontal="right")
+    start_bad = f'Stops!$B${l + 2}<>""'
+    for r, label, fml in [
+        (s + 2, "Straight-line miles, this order",
+         f'=IF({start_bad},"",N(INDEX($F$6:$F$31,$B$1+1))+N(E{s}))'),
+        (s + 3, "Straight-line miles, order typed",
+         f'=IF({start_bad},"",SUM(Stops!$G${f}:$G${l})+IF(AND($B$2="Yes",$B$1>0),'
+         f'N(INDEX({GRID},MAX(Stops!$H${f}:$H${l})+1,1)),0))'),
+        (s + 4, "Saved", f'=IF({start_bad},"",E{s + 3}-E{s + 2})'),
+    ]:
+        ro.merge_cells(f"A{r}:D{r}")
+        ro[f"A{r}"] = label
+        ro[f"A{r}"].font = Font(bold=True)
+        ro[f"E{r}"] = fml
+        ro[f"E{r}"].number_format = MILES
+        ro[f"E{r}"].fill = FORMULA_FILL
+        ro[f"E{r}"].font = Font(bold=True)
+        ro[f"E{r}"].alignment = Alignment(horizontal="right")
+    ro[f"A{s + 5}"] = "Straight-line miles. Road miles are longer; use them to compare orders, not to bill."
+    ro[f"A{s + 5}"].font = Font(italic=True)
+    ro.freeze_panes = "A6"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Delivery Route by Nearest Next Stop (Straight-Line Miles From Latitude and Longitude)",
+        "",
+        f"1. Stops tab: start name and coordinates in B1:B3, Yes or No in B4 for the drive back, and a distance in B5 that flags typos. Up to {MAX_STOPS} stops in rows {f}-{l}: name, address, latitude, longitude, in the order the orders came in.",
+        f"2. Coordinates: copy them from Google Maps. Google's steps are on Maps Help: {MAPS_HELP}. In the US, latitude is positive and longitude has a minus sign.",
+        "3. Distances tab: a 26 x 26 grid of straight-line miles between the start (0) and every stop (haversine formula, Earth radius 3958.8 miles, RADIANS, SIN, COS, SQRT and ASIN). Nothing to type there.",
+        "4. Route tab: step 1 looks along the start's row and takes the closest stop with MIN and MATCH. Each later step looks along the row of the stop it is at and skips stops already on the route (COUNTIF on the steps above). Columns H:AF show the candidate miles for each step.",
+        "5. Each route row has a Map link (HYPERLINK to a Google Maps search for the coordinates). Print the Route tab for the driver: the print area is A1:G38.",
+        "6. Sample (fictional orders, 12 stops): nearest next stop gives 25.77 miles between stops plus 3.79 back to the shop = 29.56 straight-line miles. In the order typed it is 70.68 miles, so the sheet saves 41.12.",
+        "7. Nearest next stop is a quick rule of thumb, not the shortest possible route. An exact search in Python (not in this sheet) found 28.67 miles for the sample, about 0.9 mile (3.1%) shorter, by swapping the last two stops.",
+        "8. Check (Stops column I, Route B3): stop name blank, coordinates typed as text (that stop is left out), a coordinate out of range, a latitude below 0 or a longitude above 0 (a lost minus sign puts a stop thousands of miles away; it stays on the route until you fix it), a stop farther than B5 from the start.",
+        "9. A tie (two stops exactly the same distance away, such as two orders at one address) goes to the lower stop #; the other one comes next at 0.00 miles.",
+        "10. Straight-line miles only: road miles are longer, and the sheet knows nothing about one-way streets, traffic or delivery windows. Use the miles to compare orders, not to bill.",
+        "",
+        "Sample data is fictional (orders, names, addresses and coordinates). Type over the yellow cells with your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    sp.page_setup.orientation = "landscape"
+    sp.print_title_rows = f"{f - 1}:{f - 1}"
+    sp.print_area = f"A1:I{l + 2}"
+    ro.print_title_rows = "5:5"
+    ro.print_area = f"A1:G{s + 5}"
+    ds.page_setup.orientation = "landscape"
+    ds.print_title_rows = "4:4"
+    wb.save(OUT / "tidy-tabs-delivery-route-nearest-stop.xlsx")
+
+
+def same_store_sales_growth():
+    # Sample: fictional bagel shop with five locations (store, opened, closed or None)
+    stores = [
+        ("Downtown", date(2019, 3, 1), None), ("Riverside", date(2021, 8, 15), None),
+        ("Mall kiosk", date(2018, 4, 1), date(2025, 6, 30)), ("Eastgate", date(2025, 5, 15), None),
+        ("Northside", date(2026, 3, 10), None),
+    ]
+    # (store, first month (year, month), monthly sales in order) - fictional, whole dollars
+    runs = [
+        ("Downtown", (2025, 1), [34440, 35700, 39900, 42000, 44100, 45360, 44520, 43680, 42000, 42840, 41160,
+                                 48300, 35470, 36770, 41100, 43260, 45420, 46720, 45860, 44990, 43260, 44130,
+                                 42390]),
+        ("Riverside", (2025, 1), [25420, 26350, 29450, 31000, 32550, 33480, 32860, 32240, 31000, 31620, 30380,
+                                  35650, 25170, 26090, 29160, 30690, 32220, 33150, 32530, 31920, 30690, 31300,
+                                  30080]),
+        ("Mall kiosk", (2025, 1), [9840, 10200, 11400, 12000, 12600, 12960]),
+        ("Eastgate", (2025, 5), [12730, 23870, 23430, 22980, 22100, 22540, 21660, 25410, 23450, 24310, 27170,
+                                 28600, 30030, 30890, 30320, 29740, 28600, 29170, 28030]),
+        ("Northside", (2026, 3), [14560, 21600, 22680, 23330, 22900, 22460, 21600, 22030, 21170]),
+    ]
+    sales = []
+    for name, (y, m), vals in runs:
+        for i, v in enumerate(vals):
+            yy, mm = y + (m - 1 + i) // 12, (m - 1 + i) % 12 + 1
+            sales.append((name, date(yy, mm, 1), v))
+    sales.sort(key=lambda t: (t[1], [s[0] for s in stores].index(t[0])))
+
+    tf, tl = 5, 24      # Stores rows
+    sf, sl = 5, 1004    # Sales rows
+    mf, ml = 6, 17      # Summary month rows
+    tot = 19
+    pf, pl = 23, 42     # Summary per-store rows
+    wb = Workbook()
+    su = wb.active
+    su.title = "Summary"
+    sa = wb.create_sheet("Sales")
+    st = wb.create_sheet("Stores")
+    SA, SB, SC = (f"Stores!${c}${tf}:${c}${tl}" for c in "ABC")
+    S = lambda col: f"Sales!${col}${sf}:${col}${sl}"  # noqa: E731
+
+    # Stores tab
+    st["A1"] = "Stores: one row per location with the day it opened and the day it closed"
+    st["A1"].font = Font(bold=True, size=13)
+    st["A2"] = "Yellow. Leave Closed blank while the store is open. One row per store (a remodel reopening keeps the same row)."
+    st["A2"].font = Font(italic=True)
+    _head_row(st, tf - 1, ["Store", "Opened", "Closed (blank if open)", "Status", "Check"],
+              [22, 12, 13, 9, 40], height=44)
+    for r in range(tf, tl + 1):
+        for col in "ABC":
+            st[f"{col}{r}"].fill = INPUT_FILL
+        st[f"B{r}"].number_format = st[f"C{r}"].number_format = US_DATE
+        st[f"D{r}"] = f'=IF(A{r}="","",IF(C{r}="","Open","Closed"))'
+        st[f"E{r}"] = (f'=IF(A{r}&B{r}&C{r}="","",IF(A{r}="","Check: store name blank",'
+                       f'IF(NOT(ISNUMBER(B{r})),"Check: opened date",'
+                       f'IF(AND(C{r}<>"",NOT(ISNUMBER(C{r}))),"Check: closed date",'
+                       f'IF(AND(ISNUMBER(C{r}),C{r}<B{r}),"Check: closed before opened",'
+                       f'IF(COUNTIF($A${tf}:$A${tl},A{r})>1,"Check: store listed twice",""))))))')
+        _fill_cells(st, "DE", [r], FORMULA_FILL, align_right=False)
+    for i, (name, op, cl) in enumerate(stores):
+        r = tf + i
+        st[f"A{r}"], st[f"B{r}"] = name, op
+        if cl is not None:
+            st[f"C{r}"] = cl
+    st.conditional_formatting.add(f"E{tf}:E{tl}", FormulaRule(formula=[f'LEFT($E{tf},5)="Check"'], fill=ALERT_FILL))
+    st_dv = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                           errorStyle="warning", error="Type a date, such as 05/15/2025.")
+    st.add_data_validation(st_dv)
+    st_dv.add(f"B{tf}:C{tl}")
+    st.freeze_panes = f"A{tf}"
+
+    # Sales tab
+    sa["A1"] = "Sales: one row per store per month"
+    sa["A1"].font = Font(bold=True, size=13)
+    sa["A2"] = ("Yellow. Month: any date in the month (the first is easiest). "
+                "Gray columns decide whether the row counts as a comparable (comp) month.")
+    sa["A2"].font = Font(italic=True)
+    _head_row(sa, sf - 1, ["Store", "Month (any date in the month)", "Sales", "Month start", "Opened",
+                           "Closed", "Comp (this-year side)", "Comp base (last-year side)", "Check"],
+              [18, 12, 13, 11, 11, 11, 10, 11, 44], height=58)
+    for r in range(sf, sl + 1):
+        for col in "ABC":
+            sa[f"{col}{r}"].fill = INPUT_FILL
+        sa[f"D{r}"] = f'=IF(NOT(ISNUMBER(B{r})),"",DATE(YEAR(B{r}),MONTH(B{r}),1))'
+        sa[f"E{r}"] = (f'=IF(A{r}="","",IF(ISNUMBER(MATCH(A{r},{SA},0)),'
+                       f'N(INDEX({SB},MATCH(A{r},{SA},0))),""))')
+        sa[f"F{r}"] = (f'=IF(E{r}="","",IF(N(INDEX({SC},MATCH(A{r},{SA},0)))=0,"",'
+                       f'N(INDEX({SC},MATCH(A{r},{SA},0)))))')
+        sa[f"G{r}"] = (f'=IF(OR(D{r}="",N(E{r})=0),"",IF(AND(E{r}<=EDATE(D{r},-Summary!$B$3),'
+                       f'OR(F{r}="",F{r}>EOMONTH(D{r},0))),1,0))')
+        sa[f"H{r}"] = (f'=IF(OR(D{r}="",N(E{r})=0),"",IF(AND(E{r}<=EDATE(D{r},12-Summary!$B$3),'
+                       f'OR(F{r}="",F{r}>EOMONTH(D{r},12))),1,0))')
+        sa[f"I{r}"] = (f'=IF(A{r}&B{r}&C{r}="","",IF(E{r}="","Check: store not on Stores",'
+                       f'IF(N(E{r})=0,"Check: store has no opened date on Stores",'
+                       f'IF(D{r}="","Check: month is not a date",'
+                       f'IF(NOT(ISNUMBER(C{r})),"Check: sales not a number",'
+                       f'IF(COUNTIFS($A${sf}:$A${sl},A{r},$D${sf}:$D${sl},D{r})>1,"Check: same store and month twice",'
+                       f'IF(OR(D{r}<DATE(YEAR(E{r}),MONTH(E{r}),1),AND(F{r}<>"",D{r}>F{r})),'
+                       f'"Check: month outside open dates","")))))))')
+        sa[f"B{r}"].number_format = US_DATE
+        sa[f"C{r}"].number_format = USD
+        sa[f"D{r}"].number_format = "mmm yyyy"
+        sa[f"E{r}"].number_format = sa[f"F{r}"].number_format = US_DATE + ";;"
+        sa[f"G{r}"].number_format = sa[f"H{r}"].number_format = "0"
+        _fill_cells(sa, "DEFGHI", [r], FORMULA_FILL, align_right=False)
+        for col in "DEFGH":
+            sa[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, (name, d, v) in enumerate(sales):
+        r = sf + i
+        sa[f"A{r}"], sa[f"B{r}"], sa[f"C{r}"] = name, d, v
+    sa.conditional_formatting.add(f"I{sf}:I{sl}", FormulaRule(formula=[f'LEFT($I{sf},5)="Check"'], fill=ALERT_FILL))
+    s_store_dv = DataValidation(type="list", formula1=SA, allow_blank=True, errorStyle="warning",
+                                error="This store is not on the Stores tab (check spelling and spaces).")
+    s_date_dv = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True,
+                               errorStyle="warning", error="Type a date in the month, such as 01/01/2026.")
+    s_num_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                              errorStyle="warning", error="Sales for the month, a plain number.")
+    for dv in (s_store_dv, s_date_dv, s_num_dv):
+        sa.add_data_validation(dv)
+    s_store_dv.add(f"A{sf}:A{sl}")
+    s_date_dv.add(f"B{sf}:B{sl}")
+    s_num_dv.add(f"C{sf}:C{sl}")
+    sa.freeze_panes = f"B{sf}"
+
+    # Summary tab: settings and checks
+    _settings_rows(su, [
+        (1, "Report year", 2026, "0", ""),
+        (2, "Through month", 11, "0", ""),
+        (3, "Months open before a store counts", 12, "0", ""),
+    ], note_col="C")
+    su["C1"] = "Compared with the year before"
+    su["C2"] = "11 = Jan to Nov"
+    su["C3"] = "12 = open 12 full months"
+    for c in ("C1", "C2", "C3"):
+        su[c].font = Font(italic=True)
+    _summary_block(su, "F", "J", [
+        (1, "Sales rows showing Check", f'=COUNTIF({S("I")},"Check*")', "0"),
+        (2, "Store rows showing Check", f'=COUNTIF(Stores!$E${tf}:$E${tl},"Check*")', "0"),
+        (3, "Check",
+         '=IF(OR(NOT(ISNUMBER(B1)),B1<1900,B1<>INT(B1)),"Check: report year",'
+         'IF(OR(NOT(ISNUMBER(B2)),B2<1,B2>12,B2<>INT(B2)),"Check: through month must be 1 to 12",'
+         'IF(OR(NOT(ISNUMBER(B3)),B3<12,B3<>INT(B3)),"Check: months open must be a whole number, 12 or more",'
+         'IF(J2>0,"Check the Stores rows marked Check",'
+         'IF(J1>0,"Check the Sales rows marked Check",'
+         f'IF(COUNTIF(K{mf}:K{ml},"Check*")>0,"Check: a comparable store is missing a month","OK"))))))', "@"),
+    ])
+    su["J3"].alignment = Alignment(horizontal="left")
+    su.conditional_formatting.add("J3", FormulaRule(formula=['$J$3<>"OK"'], fill=ALERT_FILL))
+    su.conditional_formatting.add("J3", FormulaRule(formula=['$J$3="OK"'], fill=DONE_FILL))
+    yr_dv = DataValidation(type="whole", operator="between", formula1="1900", formula2="9999", allow_blank=False,
+                           errorStyle="warning", error="A year, such as 2026.")
+    mo_dv = DataValidation(type="whole", operator="between", formula1="1", formula2="12", allow_blank=False,
+                           errorStyle="warning", error="The last month in the report, 1 to 12.")
+    rule_dv = DataValidation(type="whole", operator="greaterThanOrEqual", formula1="12", allow_blank=False,
+                             errorStyle="warning", error="Whole months, 12 or more (a store needs the same month last year).")
+    for dv in (yr_dv, mo_dv, rule_dv):
+        su.add_data_validation(dv)
+    yr_dv.add("B1")
+    mo_dv.add("B2")
+    rule_dv.add("B3")
+
+    # Summary tab: month table
+    _head_row(su, mf - 1, ["Month", "In report", "All stores this year", "All stores last year", "Total growth",
+                           "Comp stores", "Comp sales this year", "Comp sales last year", "Comp growth",
+                           "Base stores", "Check"],
+              [33, 8, 13, 13, 9, 13, 13, 13, 9, 8, 42], height=46)
+    for r in range(mf, ml + 1):
+        su[f"A{r}"] = f"=DATE($B$1,ROW()-{mf - 1},1)"
+        su[f"B{r}"] = f'=IF(MONTH(A{r})<=$B$2,"Yes","")'
+        su[f"C{r}"] = f'=IF(B{r}="","",SUMIFS({S("C")},{S("D")},A{r}))'
+        su[f"D{r}"] = f'=IF(B{r}="","",SUMIFS({S("C")},{S("D")},EDATE(A{r},-12)))'
+        su[f"E{r}"] = f'=IF(N(D{r})=0,"",C{r}/D{r}-1)'
+        su[f"F{r}"] = f'=IF(B{r}="","",COUNTIFS({S("D")},A{r},{S("G")},1))'
+        su[f"G{r}"] = f'=IF(B{r}="","",SUMIFS({S("C")},{S("D")},A{r},{S("G")},1))'
+        su[f"H{r}"] = f'=IF(B{r}="","",SUMIFS({S("C")},{S("D")},EDATE(A{r},-12),{S("H")},1))'
+        su[f"I{r}"] = f'=IF(N(H{r})=0,"",G{r}/H{r}-1)'
+        su[f"J{r}"] = f'=IF(B{r}="","",COUNTIFS({S("D")},EDATE(A{r},-12),{S("H")},1))'
+        su[f"K{r}"] = f'=IF(B{r}="","",IF(F{r}<>J{r},"Check: a comparable store is missing a month","OK"))'
+        su[f"A{r}"].number_format = "mmm yyyy"
+        for col in "CDGH":
+            su[f"{col}{r}"].number_format = USD
+        for col in "EI":
+            su[f"{col}{r}"].number_format = "0.00%"
+        su[f"F{r}"].number_format = su[f"J{r}"].number_format = "0"
+        _fill_cells(su, "ABCDEFGHIJK", [r], FORMULA_FILL)
+        su[f"K{r}"].alignment = Alignment(horizontal="left")
+    su[f"A{tot}"] = f'="Jan to "&TEXT(DATE($B$1,$B$2,1),"mmm")'
+    for col in "CDGH":
+        su[f"{col}{tot}"] = f"=SUM({col}{mf}:{col}{ml})"
+        su[f"{col}{tot}"].number_format = USD
+    su[f"E{tot}"] = f'=IF(N(D{tot})=0,"",C{tot}/D{tot}-1)'
+    su[f"I{tot}"] = f'=IF(N(H{tot})=0,"",G{tot}/H{tot}-1)'
+    su[f"E{tot}"].number_format = su[f"I{tot}"].number_format = "0.00%"
+    _fill_cells(su, "ACDEGHI", [tot], FORMULA_FILL)
+    for col in "ACDEGHI":
+        su[f"{col}{tot}"].font = Font(bold=True)
+    su[f"I{tot}"].font = Font(bold=True, size=12)
+    su.conditional_formatting.add(f"K{mf}:K{ml}", FormulaRule(formula=[f'LEFT($K{mf},5)="Check"'], fill=ALERT_FILL))
+
+    # Summary tab: per store
+    su[f"A{pf - 2}"] = "By store, report months only (comp months are the months the store counts)"
+    su[f"A{pf - 2}"].font = Font(bold=True)
+    for i, t in enumerate(["Store", "Comp months", "Comp sales this year", "Comp base last year", "Comp growth",
+                           "All sales this year"]):
+        c = su.cell(row=pf - 1, column=i + 1)
+        c.value, c.fill, c.font = t, HEADER_FILL, HEADER_FONT
+        c.alignment = Alignment(vertical="center", wrap_text=True)
+    su.row_dimensions[pf - 1].height = 32
+    ty = f'{S("D")},">="&DATE($B$1,1,1),{S("D")},"<="&DATE($B$1,$B$2,1)'
+    ly = f'{S("D")},">="&DATE($B$1-1,1,1),{S("D")},"<="&DATE($B$1-1,$B$2,1)'
+    for i, r in enumerate(range(pf, pl + 1)):
+        su[f"A{r}"] = f'=IF(Stores!A{tf + i}="","",Stores!A{tf + i})'
+        su[f"B{r}"] = f'=IF(A{r}="","",COUNTIFS({S("A")},A{r},{S("G")},1,{ty}))'
+        su[f"C{r}"] = f'=IF(A{r}="","",SUMIFS({S("C")},{S("A")},A{r},{S("G")},1,{ty}))'
+        su[f"D{r}"] = f'=IF(A{r}="","",SUMIFS({S("C")},{S("A")},A{r},{S("H")},1,{ly}))'
+        su[f"E{r}"] = f'=IF(N(D{r})=0,"",C{r}/D{r}-1)'
+        su[f"F{r}"] = f'=IF(A{r}="","",SUMIFS({S("C")},{S("A")},A{r},{ty}))'
+        su[f"B{r}"].number_format = "0"
+        for col in "CDF":
+            su[f"{col}{r}"].number_format = USD
+        su[f"E{r}"].number_format = "0.00%"
+        _fill_cells(su, "ABCDEF", [r], FORMULA_FILL)
+        su[f"A{r}"].alignment = Alignment(horizontal="left")
+    su["A44"] = ("Comp growth = comparable sales this year / the same stores' sales in the same months last year - 1, "
+                 "taken from the totals. The rule in B3 is your choice; it is not an accounting standard.")
+    su["A44"].font = Font(italic=True)
+    su.freeze_panes = f"B{mf}"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Same-Store Sales Growth (Comparable Locations Only)",
+        "",
+        f"1. Stores tab: one row per location (rows {tf}-{tl}) with the day it opened and, if it closed, the day it closed.",
+        f"2. Sales tab: one row per store per month (rows {sf}-{sl}): store (dropdown from Stores), any date in the month, and the month's sales. Keep last year's months too: they are the base.",
+        "3. Summary tab: report year (B1), through month (B2, 11 = January to November) and the rule (B3): how many full months a store must be open before it counts. 12 is the sample setting and the smallest the sheet accepts (under 12, the same month last year was before the store opened); some owners use 13 or more.",
+        "4. Every sales row gets two flags. Comp (G): the store opened on or before the same day B3 months before this month (EDATE) and did not close by the end of the month (EOMONTH). Comp base (H): the same test from next year's side, so last year's month counts only if the store is comparable in the same month this year.",
+        "5. Summary rows 6-17: SUMIFS adds all sales and comp sales per month; growth comes from the totals in row 19, not from an average of the monthly rates. Comp stores (F) and base stores (J) must match; K says Check when a comparable store is missing a month on one side.",
+        "6. In the sample (fictional bagel shop, five locations, 80 rows): all stores January to November $1,305,010.00 vs $1,010,360.00 = +29.16%; comparable stores $979,120.00 vs $928,630.00 = +5.44%. Eastgate (opened 05/15/2025) counts from June; the Mall kiosk (closed 06/30/2025) and Northside (opened 03/10/2026) never count.",
+        "7. Common mistakes: total growth (+29.16%) mixes in a new store and a closed one; averaging the 11 monthly comp rates says +4.87% (a small month weighs as much as a big one); counting every store opened before this year says +18.20% (Eastgate's January to April sales are compared with nothing).",
+        "8. A store that closes partway through a month does not count that month, and the same month last year leaves the base too.",
+        "9. A store that closed for a remodel and reopened keeps one row and one date range here; the sheet does not take a second opening date (out of scope). Decide how you treat it and note it.",
+        "10. Check (Sales column I): store not on Stores (often a trailing space), month typed as text, sales not a number, the same store and month twice, a month before the store opened or after it closed.",
+        "11. This is a management comparison. It is not a reporting standard and makes no accounting or investor-reporting claim.",
+        "",
+        "Sample data is fictional (stores, dates and sales). Type over the yellow cells with your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    su.page_setup.fitToHeight = 1
+    su.print_title_rows = None
+    su.print_area = "A1:K44"
+    st.print_title_rows = f"{tf - 1}:{tf - 1}"
+    sa.print_title_rows = f"{sf - 1}:{sf - 1}"
+    sa.page_setup.orientation = "landscape"
+    wb.save(OUT / "tidy-tabs-same-store-sales-growth.xlsx")
+
+
+def bom_cost_rollup():
+    # Sample items (code, description, level, unit, purchase cost, labor minutes, price) - fictional shop
+    items = [
+        ("WO-BF", "White oak lumber", 0, "bd ft", 9.50, None, None),
+        ("GLUE", "Wood glue", 0, "oz", 0.35, None, None),
+        ("SAND", "Sanding disc", 0, "each", 0.90, None, None),
+        ("SCREW", "Wood screw 2-1/2 in", 0, "each", 0.12, None, None),
+        ("FIG8", "Tabletop fastener", 0, "each", 0.65, None, None),
+        ("LEVEL", "Leveling foot", 0, "each", 1.75, None, None),
+        ("OIL", "Hardwax oil", 0, "qt", 42.00, None, None),
+        ("LEG-T", "Table leg", 1, "each", None, 35, None),
+        ("APR-L", "Long apron", 1, "each", None, 20, None),
+        ("APR-S", "Short apron", 1, "each", None, 15, None),
+        ("TOP-72", "Tabletop 72 x 38 in", 1, "each", None, 240, None),
+        ("LEG-B", "Bench leg", 1, "each", None, 20, None),
+        ("TOP-B60", "Bench top 60 x 14 in", 1, "each", None, 75, None),
+        ("BASE-T", "Table base", 2, "each", None, 90, None),
+        ("TBL-72", "Farmhouse table 72 in", 3, "each", None, 120, 2400),
+        ("BEN-60", "Farmhouse bench 60 in", 2, "each", None, 60, 650),
+    ]
+    # BOM lines (parent, component, qty per parent)
+    bom = [
+        ("LEG-T", "WO-BF", 3.5), ("LEG-T", "SAND", 1), ("APR-L", "WO-BF", 3), ("APR-S", "WO-BF", 1.6),
+        ("TOP-72", "WO-BF", 28), ("TOP-72", "GLUE", 6), ("TOP-72", "SAND", 4), ("LEG-B", "WO-BF", 1.5),
+        ("TOP-B60", "WO-BF", 9), ("TOP-B60", "GLUE", 2), ("TOP-B60", "SAND", 2),
+        ("BASE-T", "LEG-T", 4), ("BASE-T", "APR-L", 2), ("BASE-T", "APR-S", 2), ("BASE-T", "SCREW", 16),
+        ("BASE-T", "GLUE", 2),
+        ("TBL-72", "TOP-72", 1), ("TBL-72", "BASE-T", 1), ("TBL-72", "FIG8", 8), ("TBL-72", "LEVEL", 4),
+        ("TBL-72", "OIL", 0.5),
+        ("BEN-60", "TOP-B60", 1), ("BEN-60", "LEG-B", 4), ("BEN-60", "SCREW", 8), ("BEN-60", "LEVEL", 4),
+        ("BEN-60", "OIL", 0.2),
+    ]
+    itf, itl = 5, 204   # Items rows
+    bf, bl = 5, 504     # BOM rows
+    wb = Workbook()
+    it = wb.active
+    it.title = "Items"
+    bm = wb.create_sheet("BOM")
+    IA, IC = (f"Items!${c}${itf}:${c}${itl}" for c in "AC")
+    B = lambda col: f"BOM!${col}${bf}:${col}${bl}"  # noqa: E731
+
+    # Items tab
+    _settings_rows(it, [(1, "Shop rate per hour", 40, USD, "Your own number for labor and overhead")])
+    _summary_block(it, "A", "B", [(2, "Rows to check", f'=COUNTIF(Q{itf}:Q{itl},"Check*")+COUNTIF({B("J")},"Check*")', "0")])
+    it["C2"] = ('=IF(OR(NOT(ISNUMBER(B1)),N(B1)<=0),"Check: type a shop rate per hour (labor counts as $0.00 now)",'
+                'IF(B2>0,"Check the rows marked Check (Items column Q, BOM column J)","OK"))')
+    it["C2"].fill = FORMULA_FILL
+    it.conditional_formatting.add("C2", FormulaRule(formula=['$C$2<>"OK"'], fill=ALERT_FILL))
+    it.conditional_formatting.add("C2", FormulaRule(formula=['$C$2="OK"'], fill=DONE_FILL))
+    it["A3"] = ("Level 0 = bought. 1 = made from bought parts. 2 and 3 = made from lower levels. "
+                "Each cost column reads only the level below it, so there is no circular reference.")
+    it["A3"].font = Font(italic=True)
+    _head_row(it, itf - 1, ["Item code", "Description", "Level (0-3)", "Unit", "Purchase cost per unit (level 0)",
+                            "Labor minutes per unit (level 1-3)", "Price (items you sell)", "Labor cost",
+                            "Cost through level 0", "Cost through level 1", "Cost through level 2",
+                            "Cost through level 3", "Unit cost", "Margin at price", "Used in (BOM lines)",
+                            "Made from (BOM lines)", "Check"],
+              [18, 24, 7, 7, 11, 10, 11, 10, 10, 10, 10, 10, 11, 9, 8, 8, 46], height=58)
+    for r in range(itf, itl + 1):
+        for col in "ABCDEFG":
+            it[f"{col}{r}"].fill = INPUT_FILL
+        it[f"H{r}"] = f'=IF(A{r}="","",N(F{r})/60*N($B$1))'
+        it[f"I{r}"] = f'=IF(A{r}="","",IF(AND(ISNUMBER(C{r}),C{r}=0),N(E{r}),""))'
+        it[f"J{r}"] = (f'=IF(A{r}="","",IF(C{r}<1,I{r},IF(C{r}=1,H{r}+SUMIFS({B("F")},{B("A")},A{r}),"")))')
+        it[f"K{r}"] = (f'=IF(A{r}="","",IF(C{r}<2,J{r},IF(C{r}=2,H{r}+SUMIFS({B("G")},{B("A")},A{r}),"")))')
+        it[f"L{r}"] = (f'=IF(A{r}="","",IF(C{r}<3,K{r},IF(C{r}=3,H{r}+SUMIFS({B("H")},{B("A")},A{r}),"")))')
+        it[f"M{r}"] = f'=IF(A{r}="","",L{r})'
+        it[f"N{r}"] = f'=IF(OR(N(G{r})<=0,N(M{r})=0),"",(G{r}-M{r})/G{r})'
+        it[f"O{r}"] = f'=IF(A{r}="","",COUNTIF({B("B")},A{r}))'
+        it[f"P{r}"] = f'=IF(A{r}="","",COUNTIF({B("A")},A{r}))'
+        it[f"Q{r}"] = (f'=IF(A{r}&B{r}&C{r}&E{r}&F{r}&G{r}="","",IF(A{r}="","Check: item code blank",'
+                       f'IF(OR(NOT(ISNUMBER(C{r})),C{r}<>INT(C{r}),C{r}<0,C{r}>3),"Check: level must be 0, 1, 2 or 3",'
+                       f'IF(COUNTIF($A${itf}:$A${itl},A{r})>1,"Check: item code listed twice",'
+                       f'IF(AND(C{r}=0,N(E{r})<=0),"Check: bought part has no purchase cost",'
+                       f'IF(AND(C{r}=0,P{r}>0),"Check: a level 0 part has BOM lines",'
+                       f'IF(AND(C{r}>0,P{r}=0),"Check: made item has no BOM lines","")))))))')
+        it[f"C{r}"].number_format = "0"
+        it[f"C{r}"].alignment = Alignment(horizontal="center")
+        it[f"F{r}"].number_format = "#,##0"
+        for col in "EGHIJKLM":
+            it[f"{col}{r}"].number_format = USD
+        it[f"N{r}"].number_format = "0.0%"
+        it[f"O{r}"].number_format = it[f"P{r}"].number_format = "0"
+        _fill_cells(it, "HIJKLMNOPQ", [r], FORMULA_FILL, align_right=False)
+        for col in "HIJKLMNOP":
+            it[f"{col}{r}"].alignment = Alignment(horizontal="right")
+        it[f"M{r}"].font = Font(bold=True)
+    for i, row in enumerate(items):
+        for col, v in zip("ABCDEFG", row):
+            if v is not None:
+                it[f"{col}{itf + i}"] = v
+    it.conditional_formatting.add(f"Q{itf}:Q{itl}", FormulaRule(formula=[f'LEFT($Q{itf},5)="Check"'], fill=ALERT_FILL))
+    lv_dv = DataValidation(type="whole", operator="between", formula1="0", formula2="3", allow_blank=True,
+                           errorStyle="warning", error="Level 0, 1, 2 or 3.")
+    num_dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+                            errorStyle="warning", error="A plain number, 0 or more.")
+    for dv in (lv_dv, num_dv):
+        it.add_data_validation(dv)
+    lv_dv.add(f"C{itf}:C{itl}")
+    num_dv.add(f"E{itf}:G{itl}")
+    num_dv.add("B1")
+    it.column_dimensions.group("I", "L", hidden=True, outline_level=1)
+    it.freeze_panes = f"C{itf}"
+
+    # BOM tab
+    bm["A1"] = "BOM: one row per component per parent (what goes into one of the parent item)"
+    bm["A1"].font = Font(bold=True, size=13)
+    bm["A2"] = ("Yellow. List only the direct parts: the table lists the tabletop, not the tabletop's lumber. "
+                "Gray columns price each line one level at a time.")
+    bm["A2"].font = Font(italic=True)
+    _head_row(bm, bf - 1, ["Parent", "Component", "Qty per parent", "Parent level", "Component level",
+                           "Line cost for level 1 parents", "Line cost for level 2 parents",
+                           "Line cost for level 3 parents", "Line cost", "Check"],
+              [12, 12, 9, 8, 9, 11, 11, 11, 11, 56], height=58)
+
+    def lvl(col):
+        m = f"MATCH({col},{IA},0)"
+        return (f'=IF({col}="","",IF(ISNUMBER({m}),IF(ISNUMBER(INDEX({IC},{m})),INDEX({IC},{m}),"no level"),""))')
+
+    for r in range(bf, bl + 1):
+        for col in "ABC":
+            bm[f"{col}{r}"].fill = INPUT_FILL
+        bm[f"D{r}"] = lvl(f"A{r}")
+        bm[f"E{r}"] = lvl(f"B{r}")
+        for col, src in zip("FGHI", "IJKM"):
+            bm[f"{col}{r}"] = (f'=IF(OR(A{r}="",E{r}=""),"",N(C{r})*N(INDEX(Items!${src}${itf}:${src}${itl},'
+                               f'MATCH(B{r},{IA},0))))')
+        bm[f"J{r}"] = (f'=IF(A{r}&B{r}&C{r}="","",IF(D{r}="","Check: parent not on Items",'
+                       f'IF(E{r}="","Check: component not on Items",'
+                       f'IF(A{r}=B{r},"Check: item used in itself",'
+                       f'IF(OR(NOT(ISNUMBER(D{r})),NOT(ISNUMBER(E{r}))),"Check: fix the level on Items first",'
+                       f'IF(N(E{r})>=N(D{r}),"Check: component level must be lower than parent level",'
+                       f'IF(N(C{r})<=0,"Check: quantity must be above 0",'
+                       f'IF(COUNTIFS($A${bf}:$A${bl},A{r},$B${bf}:$B${bl},B{r})>1,'
+                       f'"Check: same component twice under this parent (add the quantities)",""))))))))')
+        bm[f"C{r}"].number_format = "General"
+        for col in "FGHI":
+            bm[f"{col}{r}"].number_format = USD
+        bm[f"D{r}"].number_format = bm[f"E{r}"].number_format = "0"
+        _fill_cells(bm, "DEFGHIJ", [r], FORMULA_FILL, align_right=False)
+        for col in "DEFGHI":
+            bm[f"{col}{r}"].alignment = Alignment(horizontal="right")
+    for i, row in enumerate(bom):
+        for col, v in zip("ABC", row):
+            bm[f"{col}{bf + i}"] = v
+    bm.conditional_formatting.add(f"J{bf}:J{bl}", FormulaRule(formula=[f'LEFT($J{bf},5)="Check"'], fill=ALERT_FILL))
+    code_dv = DataValidation(type="list", formula1=IA, allow_blank=True, errorStyle="warning",
+                             error="This item code is not on the Items tab.")
+    qty_dv = DataValidation(type="decimal", operator="greaterThan", formula1="0", allow_blank=True,
+                            errorStyle="warning", error="Quantity per parent, a number above 0.")
+    for dv in (code_dv, qty_dv):
+        bm.add_data_validation(dv)
+    code_dv.add(f"A{bf}:B{bl}")
+    qty_dv.add(f"C{bf}:C{bl}")
+    bm.freeze_panes = f"A{bf}"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Bill of Materials Cost Rollup (Parts, Subassemblies, Finished Products)",
+        "",
+        "1. Items tab: your shop rate per hour in B1 (your own number for labor and overhead). Then one row per item: code, description, level, unit, purchase cost (bought parts) or labor minutes (made items), and a price for items you sell.",
+        "2. Levels: 0 = bought (lumber, glue, screws). 1 = made only from bought parts (a table leg). 2 and 3 = made from lower levels (a table base from legs and aprons, a table from the base and the top). A level 2 item may also use level 0 parts directly.",
+        f"3. BOM tab: one row per component per parent with the quantity that goes into one parent (rows {bf}-{bl}). List only direct parts: the table lists the tabletop, not the tabletop's lumber, or the lumber is counted twice.",
+        "4. Cost columns (Items I:L, grouped and hidden: click the + button above the column letters to show them): cost through level 0 is the purchase cost; each next column adds labor plus SUMIFS of the BOM lines priced at the column before. Unit cost (M) is the last one, so the table's cost includes each leg's lumber and labor.",
+        "5. Why not one column? A unit cost that both prices the BOM lines and adds them up depends on itself: a circular reference. One column per level only ever looks one level down.",
+        "6. In the sample (fictional furniture shop, shop rate $40.00 an hour): table leg $57.48, tabletop $431.70, table base $426.62, farmhouse table $971.52 (59.5% margin at $2,400.00), farmhouse bench $304.69 (53.1% at $650.00).",
+        "7. Change one input and everything above it moves: white oak at $11.25 a board foot instead of $9.50 makes the table $1,061.12 (55.8%) and the bench $330.94 (49.1%).",
+        "8. Common mistakes: listing the tabletop's lumber, glue and discs again under the table says $1,243.22; one leg per base instead of 4 says $799.07; labor only on the finished product says $611.52.",
+        "9. Check (Items column Q, BOM column J, Items C2): a level that is not 0 to 3, a component at the same level as its parent or higher, a component or parent not on Items, a quantity of 0, the same component twice under one parent, a made item with no BOM lines, a bought part with no cost, and a blank shop rate.",
+        "10. More than 4 levels: add one more cost column on Items and one more line cost column on BOM, the same way.",
+        "11. The shop rate is one number you type. The sheet says nothing about wages, payroll taxes or what overhead must include, and it is not an inventory valuation for your books or taxes.",
+        "",
+        "Sample data is fictional (items, lumber prices and the 2027 quote). Type over the yellow cells with your own.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+    finish_letter(wb)
+    it.page_setup.orientation = "landscape"
+    bm.page_setup.orientation = "landscape"
+    it.print_title_rows = f"{itf - 1}:{itf - 1}"
+    bm.print_title_rows = f"{bf - 1}:{bf - 1}"
+    wb.save(OUT / "tidy-tabs-bom-cost-rollup.xlsx")
+
+
+def booklet_page_order():
+    f, l = 13, 62  # sheet table rows 13-62: up to 50 sheets of paper (200 pages)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Booklet"
+    J, K, L, M = (f"${c}${f}:${c}${l}" for c in "JKLM")
+
+    # Inputs (yellow) and results (gray)
+    for r, label, v in [(1, "Pages in your document", 22), (2, "Blank pages go", "Before back cover"),
+                        (3, "Sheets per signature (0 = all sheets in one fold)", 0)]:
+        ws[f"A{r}"], ws[f"B{r}"] = label, v
+        ws[f"A{r}"].font = Font(bold=True)
+        ws[f"B{r}"].fill = INPUT_FILL
+        ws[f"B{r}"].alignment = Alignment(horizontal="right")
+    ws.merge_cells("B2:C2")
+    _summary_block(ws, "A", "B", [
+        (5, "Pages in booklet", f'=IF(OR(N(B1)<1,N(B1)<>INT(N(B1))),"",ROUNDUP(B1/4,0)*4)', "0"),
+        (6, "Blank pages added", '=IF(B5="","",B5-B1)', "0"),
+        (7, "Sheets of paper", '=IF(B5="","",B5/4)', "0"),
+        (8, "Sheets per signature used", '=IF(B5="","",IF(N(B3)<1,B7,MIN(INT(B3),B7)))', "0"),
+        (9, "Signatures", '=IF(B5="","",ROUNDUP(B7/B8,0))', "0"),
+        (10, "Check", '=IF(B5="","Check: pages must be a whole number from 1",'
+                      'IF(B5>200,"Check: up to 200 pages (50 sheets)",'
+                      'IF(AND(B2<>"Before back cover",B2<>"At the end"),"Check: pick where blank pages go",'
+                      'IF(B1<3,"Note: under 3 pages, blanks go at the end","OK"))))', "General"),
+    ])
+    ws["B10"].alignment = Alignment(horizontal="left")
+    ws.merge_cells("B10:I10")
+    ws.conditional_formatting.add("B10", FormulaRule(formula=['LEFT($B$10,5)="Check"'], fill=ALERT_FILL))
+    ws.conditional_formatting.add("B10", FormulaRule(formula=['$B$10="OK"'], fill=DONE_FILL))
+    for r in (1, 2, 3):
+        ws[f"A{r}"].alignment = Alignment(wrap_text=True, vertical="center")
+    ws.row_dimensions[3].height = 30
+    b2_dv = DataValidation(type="list", formula1='"Before back cover,At the end"', allow_blank=False)
+    p_dv = DataValidation(type="whole", operator="between", formula1="1", formula2="200", allow_blank=False,
+                          errorStyle="warning", error="A whole number of pages from 1 to 200.")
+    s_dv = DataValidation(type="whole", operator="between", formula1="0", formula2="50", allow_blank=True,
+                          errorStyle="warning", error="A whole number of sheets, 0 for one fold.")
+    for d in (b2_dv, p_dv, s_dv):
+        ws.add_data_validation(d)
+    b2_dv.add("B2")
+    p_dv.add("B1")
+    s_dv.add("B3")
+
+    # Find a page (proofing): which sheet and side holds a document page
+    for r, label in [(1, "Find page"), (2, "Sheet"), (3, "Side")]:
+        ws[f"D{r}"] = label
+        ws[f"D{r}"].font = Font(bold=True)
+        ws[f"D{r}"].alignment = Alignment(horizontal="right")
+    ws["E1"] = 7
+    ws["E1"].fill = INPUT_FILL
+    ws["E2"] = (f'=IF(OR(N(E1)<1,$A${f}=""),"",IFERROR(MATCH(E1,{J},0),IFERROR(MATCH(E1,{K},0),'
+                f'IFERROR(MATCH(E1,{L},0),IFERROR(MATCH(E1,{M},0),"Not in booklet")))))')
+    ws["E3"] = (f'=IF(OR(N(E1)<1,$A${f}=""),"",IF(ISNUMBER(MATCH(E1,{J},0)),"Front, left",'
+                f'IF(ISNUMBER(MATCH(E1,{K},0)),"Front, right",IF(ISNUMBER(MATCH(E1,{L},0)),"Back, left",'
+                f'IF(ISNUMBER(MATCH(E1,{M},0)),"Back, right","")))))')
+    for c in ("E1", "E2", "E3"):
+        ws[c].alignment = Alignment(horizontal="right")
+    ws["E2"].fill = ws["E3"].fill = FORMULA_FILL
+
+    # Page order in one line (for a print dialog's custom page range or a proof list)
+    ws["A11"] = "Page order"
+    ws["A11"].font = Font(bold=True)
+    ws["A11"].alignment = Alignment(vertical="top")
+    ws.merge_cells("B11:O11")
+    ws["B11"] = f'=IF(OR($A${f}="",N(B7)=0),"",INDEX($P${f}:$P${l},B7))'
+    ws["B11"].fill = FORMULA_FILL
+    ws["B11"].alignment = Alignment(horizontal="left", wrap_text=True, vertical="top")
+    ws.row_dimensions[11].height = 48
+
+    # Sheet table
+    _head_row(ws, f - 1, ["Sheet", "Signature", "Sheet in signature", "Pages before this signature",
+                          "Pages in this signature", "Front left (position)", "Front right (position)",
+                          "Back left (position)", "Back right (position)", "Front left page",
+                          "Front right page", "Back left page", "Back right page", "Front prints",
+                          "Back prints", "Running page list"],
+              [30, 10, 10, 11, 14, 10, 10, 10, 10, 9, 9, 9, 9, 14, 14, 40], height=46)
+    page = ('=IF({p}="","",IF(OR($B$2="At the end",$B$6=0,$B$1<3),IF({p}<=$B$1,{p},"blank"),'
+            'IF({p}<$B$1,{p},IF({p}=$B$5,$B$1,"blank"))))')
+    for r in range(f, l + 1):
+        ws[f"A{r}"] = (f'=IF(OR($B$7="",LEFT($B$10,5)="Check",ROW()-{f - 1}>N($B$7)),"",ROW()-{f - 1})')
+        ws[f"B{r}"] = f'=IF(A{r}="","",INT((A{r}-1)/$B$8)+1)'
+        ws[f"C{r}"] = f'=IF(A{r}="","",A{r}-(B{r}-1)*$B$8)'
+        ws[f"D{r}"] = f'=IF(A{r}="","",(B{r}-1)*4*$B$8)'
+        ws[f"E{r}"] = f'=IF(A{r}="","",MIN(4*$B$8,$B$5-D{r}))'
+        ws[f"F{r}"] = f'=IF(A{r}="","",D{r}+E{r}-2*(C{r}-1))'
+        ws[f"G{r}"] = f'=IF(A{r}="","",D{r}+2*C{r}-1)'
+        ws[f"H{r}"] = f'=IF(A{r}="","",D{r}+2*C{r})'
+        ws[f"I{r}"] = f'=IF(A{r}="","",D{r}+E{r}-2*C{r}+1)'
+        for pc, dc in zip("FGHI", "JKLM"):
+            ws[f"{dc}{r}"] = page.format(p=f"{pc}{r}")
+        ws[f"N{r}"] = f'=IF(A{r}="","",J{r}&" | "&K{r})'
+        ws[f"O{r}"] = f'=IF(A{r}="","",L{r}&" | "&M{r})'
+        ws[f"P{r}"] = f'=IF(A{r}="","",IF(A{r}=1,"",P{r - 1}&",")&J{r}&","&K{r}&","&L{r}&","&M{r})'
+        _fill_cells(ws, "ABCDEFGHIJKLM", [r], FORMULA_FILL)
+        _fill_cells(ws, "NO", [r], FORMULA_FILL, align_right=False)
+        ws[f"N{r}"].alignment = ws[f"O{r}"].alignment = Alignment(horizontal="center")
+        ws[f"P{r}"].fill = FORMULA_FILL
+        ws[f"N{r}"].font = ws[f"O{r}"].font = Font(bold=True)
+        ws[f"A{r}"].alignment = Alignment(horizontal="center")
+    ws.conditional_formatting.add(f"A{f}:O{l}", FormulaRule(
+        formula=[f'AND(ISNUMBER($A{f}),ISNUMBER($E$2),$A{f}=$E$2)'], fill=DONE_FILL))
+    ws.conditional_formatting.add(f"J{f}:M{l}", FormulaRule(formula=[f'J{f}="blank"'], fill=ALERT_FILL))
+    ws.freeze_panes = f"B{f}"
+
+    notes_sheet(wb, [
+        "Tidy Tabs: Booklet Page Order (which pages print on each sheet, front and back)",
+        "",
+        "1. Booklet tab, yellow cells: B1 the pages in your document, B2 where blank pages go (Before back cover "
+        "or At the end), B3 sheets per signature (0 = fold every sheet together as one booklet).",
+        "2. B5 rounds your page count up to a multiple of 4: =ROUNDUP(B1/4,0)*4. Each sheet of US Letter folded in "
+        "half holds 4 booklet pages (5.5 x 8.5 in), 2 on the front and 2 on the back. B7 is the sheets of paper.",
+        "3. The table lists every sheet. Front prints (column N) and Back prints (column O) are left page | right "
+        "page. \"blank\" means leave that half of the sheet empty.",
+        "4. How the order works: on sheet s of a fold with M pages, the front holds pages M-2(s-1) and 2s-1, the "
+        "back holds 2s and M-2s+1. Columns F:I are those booklet positions; J:M turn them into your document's "
+        "pages, with the blanks placed before the back cover so your last page stays on the outside.",
+        "5. Find page (E1): type a page number; E2 and E3 show the sheet and side that hold it. The sheet's row is "
+        "shaded green. Useful for checking a proof.",
+        "6. Signatures (B3): thick booklets are often folded in groups of sheets that are stacked after folding. "
+        "Each signature gets its own fold order. If B3 does not divide the sheets evenly, the last signature is "
+        "shorter.",
+        "7. Page order (row 11) is the whole order in one line, sheet by sheet: front left, front right, back left, "
+        "back right.",
+        "8. Duplex printing: whether to flip on the short edge or the long edge depends on your printer and its "
+        "driver. Check your printer's manual and print one test sheet before the full run.",
+        "9. Thick booklets: inner pages stick out a little past the outer ones after folding (creep). This sheet "
+        "does not adjust for it.",
+        "10. Check (B10) flags a page count that is blank, text, not a whole number, below 1 or over 200, and a "
+        "blank-pages choice not on the list. Under 3 pages, blanks go at the end.",
+        "",
+        "Sample data is fictional: a 22-page winter craft fair program printed on US Letter and folded to "
+        "5.5 x 8.5 in. Type over the yellow cells with your own numbers.",
+        "Checked in LibreOffice Calc only; not opened in Excel or Google Sheets.",
+        "Google Sheets: File > Import > Upload this .xlsx.",
+    ])
+
+    finish_letter(wb)
+    ws.print_title_rows = f"{f - 1}:{f - 1}"
+    ws.print_area = f"A1:O{l}"
+    wb.save(OUT / "tidy-tabs-booklet-page-order.xlsx")
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     inventory()
@@ -36834,4 +37874,9 @@ if __name__ == "__main__":
     dog_walk_hours_overlap()
     oee_shift_log()
     silver_jewelry_repricing()
+    self_storage_occupancy_report()
+    delivery_route_nearest_stop()
+    same_store_sales_growth()
+    bom_cost_rollup()
+    booklet_page_order()
     print("\n".join(sorted(p.name for p in OUT.iterdir())))

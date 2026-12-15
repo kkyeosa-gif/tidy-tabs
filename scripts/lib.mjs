@@ -67,7 +67,9 @@ const imageHtml = (url, alt, caption) =>
   `</figure>`;
 
 function tableHtml(rows) {
-  const cells = (row) => row.replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+  // "\|" inside a cell is a literal pipe (GitHub-flavored Markdown), not a column break.
+  const cells = (row) =>
+    row.replace(/^\||(?<!\\)\|$/g, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
   const isRule = (row) => /^\|?[\s:|-]+\|?$/.test(row);
   const header = cells(rows[0]);
   const bodyRows = rows.slice(1).filter((r) => !isRule(r)).map(cells);

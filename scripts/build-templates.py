@@ -37263,7 +37263,7 @@ def bom_cost_rollup():
     it.conditional_formatting.add("C2", FormulaRule(formula=['$C$2<>"OK"'], fill=ALERT_FILL))
     it.conditional_formatting.add("C2", FormulaRule(formula=['$C$2="OK"'], fill=DONE_FILL))
     it["A3"] = ("Level 0 = bought. 1 = made from bought parts. 2 and 3 = made from lower levels. "
-                "Each cost column reads only the level below it, so there is no circular reference.")
+                "Each cost column reads only the level below it, so no formula reads its own column.")
     it["A3"].font = Font(italic=True)
     _head_row(it, itf - 1, ["Item code", "Description", "Level (0-3)", "Unit", "Purchase cost per unit (level 0)",
                             "Labor minutes per unit (level 1-3)", "Price (items you sell)", "Labor cost",
@@ -37376,7 +37376,7 @@ def bom_cost_rollup():
         "2. Levels: 0 = bought (lumber, glue, screws). 1 = made only from bought parts (a table leg). 2 and 3 = made from lower levels (a table base from legs and aprons, a table from the base and the top). A level 2 item may also use level 0 parts directly.",
         f"3. BOM tab: one row per component per parent with the quantity that goes into one parent (rows {bf}-{bl}). List only direct parts: the table lists the tabletop, not the tabletop's lumber, or the lumber is counted twice.",
         "4. Cost columns (Items I:L, grouped and hidden: click the + button above the column letters to show them): cost through level 0 is the purchase cost; each next column adds labor plus SUMIFS of the BOM lines priced at the column before. Unit cost (M) is the last one, so the table's cost includes each leg's lumber and labor.",
-        "5. Why not one column? A unit cost that both prices the BOM lines and adds them up depends on itself: a circular reference. One column per level only ever looks one level down.",
+        "5. Why not one column? A unit cost that both prices the BOM lines and adds them up reads its own column, which Excel treats as a circular reference. One column per level only ever looks one level down.",
         "6. In the sample (fictional furniture shop, shop rate $40.00 an hour): table leg $57.48, tabletop $431.70, table base $426.62, farmhouse table $971.52 (59.5% margin at $2,400.00), farmhouse bench $304.69 (53.1% at $650.00).",
         "7. Change one input and everything above it moves: white oak at $11.25 a board foot instead of $9.50 makes the table $1,061.12 (55.8%) and the bench $330.94 (49.1%).",
         "8. Common mistakes: listing the tabletop's lumber, glue and discs again under the table says $1,243.22; one leg per base instead of 4 says $799.07; labor only on the finished product says $611.52.",

@@ -1804,7 +1804,50 @@ def heroes_2026_12_14_05():
          render(compact_copy(src, "Pieces", 14, "sjr", labels=labels), "Pieces", hide_cols="LM", name="sjr"))
 
 
+T_1215 = "templates/"
+D_1215 = "images/2026-12-15-team-0%d-%s/"
+
+
+def heroes_2026_12_15_01():
+    src = T_1215 + "tidy-tabs-self-storage-occupancy-report.xlsx"
+    save(D_1215 % (1, "self-storage-occupancy-report-unit-area-and-economic-occupancy-by-unit-size-vacancy-loss-and-rent-below-street-rate-countifs-sumifs-excel-google-sheets") + "self-storage-occupancy-report-template.png",
+         render(compact_copy(src, "Report", 26, "sso", hide_rows=range(11, 16)), "Report", hide_cols="CIKLNOQRU", widths={"A": 24}, name="sso"))
+
+
+def heroes_2026_12_15_02():
+    src = T_1215 + "tidy-tabs-delivery-route-nearest-stop.xlsx"
+    grid = [c.column_letter for c in load_workbook(src)["Route"][4][7:]]
+    save(D_1215 % (2, "delivery-route-nearest-next-stop-order-from-latitude-longitude-distance-grid-straight-line-miles-vs-typed-order-min-match-countif-excel-google-sheets") + "delivery-route-nearest-stop-template.png",
+         render(compact_copy(src, "Route", 37, "drn", hide_rows=range(19, 33)), "Route", hide_cols=["G"] + grid, name="drn"))
+
+
+def heroes_2026_12_15_03():
+    src = T_1215 + "tidy-tabs-same-store-sales-growth.xlsx"
+    save(D_1215 % (3, "same-store-sales-growth-comparable-locations-only-open-12-full-months-new-and-closed-stores-left-out-edate-eomonth-sumifs-excel-google-sheets") + "same-store-sales-growth-template.png",
+         render(compact_copy(src, "Summary", 27, "ssg", hide_rows=[17], clear=["F1", "F2", "F3"]), "Summary", hide_cols="JK", name="ssg"))
+
+
+def heroes_2026_12_15_04():
+    src = T_1215 + "tidy-tabs-bom-cost-rollup.xlsx"
+    labels = {"C1": "Yellow: your own number", "A3": "Level 0 = bought, 1-3 = made from lower levels"}
+    save(D_1215 % (4, "multi-level-bill-of-materials-cost-rollup-parts-subassemblies-finished-products-level-columns-no-circular-reference-shop-rate-margin-sumifs-excel-google-sheets") + "bom-cost-rollup-template.png",
+         render(compact_copy(src, "Items", 20, "bom", labels=labels), "Items", hide_cols="DOPQ", name="bom"))
+
+
+def heroes_2026_12_15_05():
+    src = T_1215 + "tidy-tabs-booklet-page-order.xlsx"
+    labels = {"A3": "Sheets per signature", "A11": "Page order"}
+    save(D_1215 % (5, "saddle-stitch-booklet-page-order-which-pages-print-on-each-sheet-front-and-back-blank-pages-before-back-cover-signatures-roundup-match-excel-google-sheets") + "booklet-page-order-template.png",
+         render(compact_copy(src, "Booklet", 18, "bpo", labels=labels), "Booklet", hide_cols="CDEFGHIP", widths={"A": 26, "B": 17}, name="bpo"))
+
+
 def main():
+    if "--only-2026-12-15" in sys.argv:
+        for n in "123456789":
+            fn = globals().get(f"heroes_2026_12_15_0{n}")
+            if fn and (not any(a.startswith("--only-2026-12-15-0") for a in sys.argv) or f"--only-2026-12-15-0{n}" in sys.argv):
+                fn()
+        return
     if "--only-2026-12-14" in sys.argv:
         for n in "123456789":
             fn = globals().get(f"heroes_2026_12_14_0{n}")

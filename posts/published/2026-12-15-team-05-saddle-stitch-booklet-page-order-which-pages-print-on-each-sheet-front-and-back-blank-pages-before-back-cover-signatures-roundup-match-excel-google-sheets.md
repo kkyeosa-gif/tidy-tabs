@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-work-out-page-order-for-folded.html
 title: How to Work Out the Page Order for a Folded Booklet in Excel and Google Sheets
 labels: excel-formulas, small-business, printing
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation of the template with its fictional sample data, edge cases including every page count from 1 to 200, and 200 random sets checked against a Python fold simulation); not tested in Excel or Google Sheets

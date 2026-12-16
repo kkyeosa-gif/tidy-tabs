@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-calculate-self-storage-occupancy.html
 title: How to Calculate Self-Storage Occupancy by Units, Square Feet and Rent in Excel and Google Sheets
 labels: excel-formulas, small-business, sales-reports
 tested_in: LibreOffice Calc 24.2.7.2 (Linux, headless recalculation of the template with its fictional sample data, 16 edge cases and 300 random sets checked against a Python model); not tested in Excel or Google Sheets

@@ -1,4 +1,5 @@
 ---
+blogger_url: https://tidytabs.blogspot.com/2026/12/how-to-calculate-food-cost-percentage.html
 title: How to Calculate Food Cost Percentage for a Restaurant Menu in Excel and Google Sheets
 labels: food-business, pricing, formulas
 tested_in: Steps from Microsoft/Google help pages; not hands-on tested.
